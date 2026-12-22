@@ -1,0 +1,171 @@
+from lib import *
+
+
+def pid():
+    return shell(f"pidof {PKG}").strip()
+
+
+def killed():
+    fresh("mid")
+    rec = Recorder()
+    time.sleep(0.5)
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(1)
+    a = pid()
+    shell(f"run-as {PKG} kill -9 {a}")
+    b = until(lambda: pid() not in ("", a) and pid(), 25, 0.5)
+    info("앱이 갑자기 죽은 뒤 다시 살아남", [a, b, round(end_of(t) - time.time(), 1)])
+    check("죽어도 저절로 다시 살아남", b, [a, b])
+    time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+    x = rec.stop("l01_killed")
+    judge("앱이 죽었다 살아나도 제때 소리", rec, x, end_of(t))
+    front()
+    time.sleep(2)
+    check("체크한 것도 그대로", checked() == ["leg_press#1"] and find("남은 5개"), [checked(), texts()])
+
+
+def reopened():
+    fresh("mid")
+    rec = Recorder()
+    time.sleep(0.5)
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(1.5)
+    stop()
+    time.sleep(6)
+    front()
+    time.sleep(2)
+    shot("l02_reopened")
+    check("완전히 껐다 켜도 같은 시간이 이어짐", timer() and abs(timer()["wallEnd"] - t["wallEnd"]) < 50, [t["wallEnd"], (timer() or {}).get("wallEnd")])
+    time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+    x = rec.stop("l02_reopened")
+    judge("껐다 켠 뒤에도 제때 소리", rec, x, end_of(t))
+
+
+def too_late():
+    fresh("tiny")
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(1)
+    stop()
+    time.sleep(max(0, end_of(t) + 6 - time.time()))
+    rec = Recorder()
+    front()
+    time.sleep(3)
+    x = rec.stop("l03_late")
+    short, long = sounds(rec, x)
+    shot("l03_after_end")
+    check("쉬는 시간이 지난 뒤 켜면 조용히 목록만", timer() is None and not short and not long and find("남은 1개"), [timer(), short, long, texts()])
+
+
+def updated():
+    fresh("mid")
+    rec = Recorder()
+    time.sleep(0.5)
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(1)
+    info("다시 설치", install())
+    time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+    x = rec.stop("l04_updated")
+    judge("쉬는 중에 앱을 새로 깔아도 제때 소리", rec, x, end_of(t))
+
+
+def refused():
+    fresh("tiny", grant=False)
+    rec = Recorder()
+    time.sleep(0.5)
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(1)
+    sleep_key()
+    time.sleep(1)
+    s = service()
+    time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+    x = rec.stop("l05_no_notice")
+    check("알림을 꺼도 일꾼은 앞에서 돎", s["front"], s)
+    judge("알림을 꺼도 제때 소리", rec, x, end_of(t))
+
+
+def pool_key():
+    fresh("swim")
+    shot("l06_swim")
+    info("아래 버튼 안내", [t for t in texts() if "버튼" in t])
+    key_back()
+    time.sleep(1.2)
+    check("목록에서 아래 버튼 = 맨 위 줄 체크", checked() == ["warm#1"] and timer() is None, [checked(), timer()])
+    key_back()
+    time.sleep(1.4)
+    t = timer()
+    shot("l07_swim_rest")
+    check("다음 줄도 아래 버튼으로 체크, 쉬는 시간 시작", "kick#1" in checked() and t and t["rest"], [checked(), t])
+    key_back()
+    time.sleep(1.2)
+    check("쉬는 중에 누르면 쉬는 시간만 끝남", timer() is None and len(checked()) == 2, [checked(), timer()])
+    key_back()
+    time.sleep(0.15)
+    key_back()
+    time.sleep(1.4)
+    check("빨리 두 번 눌러도 한 번만", len(checked()) == 3, [checked(), timer()])
+    home()
+    time.sleep(1.5)
+    check("홈 버튼은 앱에서 나감", "WorkoutActivity" not in shell("dumpsys activity activities | grep -m1 topResumedActivity"), shell("dumpsys activity activities | grep -m1 topResumedActivity"))
+    fresh("mid")
+    key_back()
+    time.sleep(1.5)
+    check("근력 날에는 아래 버튼이 체크하지 않음", not checked(), [checked(), shell("dumpsys activity activities | grep -m1 topResumedActivity")])
+
+
+def all_done():
+    fresh("tiny")
+    press("레그프레스")
+    time.sleep(1.2)
+    tap(96, 157)
+    time.sleep(1)
+    press("레그프레스")
+    time.sleep(1.6)
+    shot("l08_feel")
+    check("마지막 줄 뒤에는 쉬는 시간 없이 바로 물어봄", timer() is None and find("오늘 어땠어요"), [timer(), texts()])
+    time.sleep(1)
+    press("힘들었다")
+    time.sleep(3)
+    s = mstate()["sessions"]
+    check("힘들었다로 끝남", len(s) == 1 and s[0]["rating"] == "hard" and s[0]["done"] == 2, s)
+    check("끝나면 일꾼이 물러남", until(lambda: not service()["front"], 8), service())
+    check("전원도 놓음", not locks(), locks())
+    info("남은 알림", notices())
+
+
+def reboot():
+    fresh("long")
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(2)
+    adb("reboot")
+    time.sleep(8)
+    adb("wait-for-device", timeout=180)
+    ok = boot_wait()
+    left = round(end_of(t) - time.time(), 1)
+    check("시계를 껐다 켬", ok, f"쉬는 시간 {left}초 남음")
+    until(lambda: service()["front"], 60, 2)
+    s = service()
+    check("껐다 켜도 앱을 안 열었는데 시간이 이어짐", s["front"], s)
+    rec = Recorder()
+    front()
+    time.sleep(2)
+    shot("l09_after_reboot")
+    check("체크한 것도 그대로", checked() == ["leg_press#1"], checked())
+    t2 = timer()
+    check("끝나는 때도 그대로", t2 and abs(t2["wallEnd"] - t["wallEnd"]) < 1500, [t["wallEnd"], t2 and t2["wallEnd"]])
+    if t2:
+        time.sleep(max(0, min(200, end_of(t2) + 2.4 - time.time())))
+        x = rec.stop("l09_reboot")
+        judge("시계를 껐다 켠 뒤에도 제때 소리", rec, x, end_of(t2))
+
+
+check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
+info("설치", install())
+for part in (killed, reopened, too_late, updated, refused, pool_key, all_done, reboot):
+    step(part)
+finish()
