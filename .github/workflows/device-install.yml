@@ -58,13 +58,13 @@ jobs:
   watch:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     strategy:
       fail-fast: false
       matrix:
-        part: [look]
+        part: [auto, hand]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -83,7 +83,8 @@ jobs:
           wait
           pip install -q numpy
           "$ANDROID_HOME/emulator/emulator" -version | head -1
-          "$S/avdmanager" list device -c | grep -i wear || true
+          keytool -genkeypair -keystore /tmp/other.jks -storepass android -keypass android -alias other -dname CN=other -keyalg RSA -keysize 2048 -validity 1000
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/old-other.apk apks/watch-100.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           df -h / | tail -1; free -m | head -2
       - name: 가상 워치와 폰 켜기

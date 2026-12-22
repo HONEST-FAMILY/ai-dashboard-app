@@ -2,8 +2,10 @@ import http.server
 from lib import *
 
 APKS = HERE + "/../../apks/"
-PACKAGE = APP
 SCREEN = APP + "/.watch.WatchInstallActivity"
+SETTINGS = "com.google.android.apps.wearable.settings"
+OPTIONS = "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
+KEY = f"/data/data/{APP}/no_backup/watch/phone_key"
 serve = {"file": "watch-100.apk", "code": 200, "slow": 0, "cut": 0, "asked": 0}
 
 
@@ -12,18 +14,21 @@ class Device:
         self.serial, self.tag = serial, tag
 
     def adb(self, *args, timeout=60):
-        return run(["adb", "-s", self.serial, *args], timeout)
+        try:
+            return run(["adb", "-s", self.serial, *args], timeout)
+        except subprocess.TimeoutExpired:
+            return "timeout"
 
     def shell(self, command, timeout=60):
         return self.adb("shell", command, timeout=timeout)
 
     def shot(self, name):
         with open(OUT + name + ".png", "wb") as f:
-            subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+            subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], stdout=f, stderr=subprocess.DEVNULL, timeout=60)
 
-    def nodes(self):
+    def nodes(self, tries=4):
         said = ""
-        for _ in range(4):
+        for _ in range(tries):
             said = self.shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", 40)
             text = self.shell("cat /sdcard/u.xml")
             if "<hierarchy" in text:
@@ -56,8 +61,12 @@ class Device:
         until(lambda: "package:" in self.shell("pm path android"), 60, 2)
         return bool(ok)
 
-    def focus(self):
-        return self.shell("dumpsys window | grep -E 'mCurrentFocus' | head -1").strip()
+    def front(self):
+        return self.shell("dumpsys activity activities | grep -m1 -E 'ResumedActivity'").strip()
+
+    def ip(self):
+        m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", self.shell("ip -4 addr show wlan0"))
+        return m[1] if m else None
 
 
 phone = Device("emulator-5554", "폰")
@@ -69,7 +78,7 @@ class Files(http.server.BaseHTTPRequestHandler):
         serve["asked"] += 1
         data = open(APKS + serve["file"], "rb").read()
         self.send_response(serve["code"])
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(len(data) if serve["code"] == 200 else 0))
         self.end_headers()
         if serve["code"] != 200:
             return
@@ -78,6 +87,9 @@ class Files(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data[i:min(end, i + 65536)])
             if serve["slow"]:
                 time.sleep(serve["slow"])
+        if serve["cut"]:
+            self.close_connection = True
+            self.connection.close()
 
     def log_message(self, *a):
         pass
@@ -94,8 +106,7 @@ def scroll(up=False):
 def seek(*words, tries=16):
     seen = []
     for _ in range(tries):
-        rows = watch.nodes()
-        for n in rows:
+        for n in watch.nodes():
             label = n.get("text") or n.get("content-desc") or ""
             if label and label not in seen:
                 seen.append(label)
@@ -113,6 +124,15 @@ def picture(name):
     info(name, [f"{n.get('text') or n.get('content-desc')} {n['bounds']}{' v' if n.get('checked') == 'true' else ''}" for n in watch.nodes() if n.get("text") or n.get("content-desc")])
 
 
+def both(name):
+    phone.shot(name)
+    phone.shell("wm size 1500x1700; wm density 320")
+    time.sleep(3)
+    phone.shot(name + "_fold")
+    phone.shell("wm size 1080x2340; wm density 480")
+    time.sleep(3)
+
+
 def begin():
     check("폰과 워치가 켜짐", phone.booted() and watch.booted(), [d.shell("getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.type").split("\n") for d in (phone, watch)])
     info("adb root", phone.adb("root"))
@@ -122,86 +142,416 @@ def begin():
         phone.adb("reverse", f"tcp:{port}", f"tcp:{port}")
     phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
     phone.shell("wm size 1080x2340; wm density 480")
-    watch.shell("settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; input keyevent 224")
-    for d in (phone, watch):
-        info(d.tag + " 주소", d.shell("ip -4 addr show | grep inet").replace("\n", " "))
-        info(d.tag + " 와이파이", d.shell("cmd wifi status | head -12").replace("\n", " | ")[:600])
-    ip = watch_ip()
-    info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {ip}").split("\n")[-2:])
-    info("폰 앱", phone.adb("install", "-r", "-g", APKS + "app.apk", timeout=240))
-    phone.shell("logcat -c")
+    watch.shell("settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; settings put global development_settings_enabled 1; input keyevent 224")
+    check("워치가 와이파이에 연결됨", join(), watch.ip())
+    check("폰이 와이파이에 연결됨", until(phone.ip, 30, 1), phone.ip())
+    info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {watch.ip()}").split("\n")[-2:])
+    info("폰 앱", phone.adb("install", "-r", "-g", APKS + "app.apk", timeout=240)[-200:])
+    phone.shell("logcat -G 8M; logcat -c")
 
 
-def watch_ip():
-    m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", watch.shell("ip -4 addr show wlan0"))
-    return m[1] if m else "0.0.0.0"
+def join():
+    for _ in range(5):
+        if watch.ip():
+            return True
+        info("워치 와이파이 잇기", watch.shell("settings put global cw_disable_wifimediator 1; cmd wifi set-wifi-enabled enabled; cmd wifi connect-network AndroidWifi open")[:300])
+        until(watch.ip, 25, 1)
+    info("보이는 와이파이", watch.shell("cmd wifi start-scan; sleep 4; cmd wifi list-scan-results; cmd wifi list-networks; cmd wifi status | head -8").split("\n")[:24])
+    return bool(watch.ip())
 
 
-def look():
+def on_watch():
+    return watch.shell("settings get global adb_wifi_enabled") == "1"
+
+
+def wireless(on, name=None):
+    if on_watch() == on and name is None:
+        return True
+    watch.shell(f"input keyevent 224; am force-stop {SETTINGS}; {OPTIONS}")
+    time.sleep(3)
+    watch.tap(seek("Wireless debugging"))
+    time.sleep(2.5)
+    toggle = next((n for n in watch.nodes() if n.get("checkable") == "true"), None)
+    if not toggle:
+        picture("w_no_toggle")
+        return False
+    if (toggle.get("checked") == "true") != on:
+        watch.tap(toggle)
+        time.sleep(2.5)
+    if on and not on_watch():
+        if name:
+            picture(name + "_ask")
+        always = seek("Always allow on this network", tries=4)
+        if always:
+            watch.tap(always)
+            time.sleep(0.8)
+        watch.tap(seek("Allow", "OK", "Turn on", tries=6))
+        time.sleep(2)
+    if name:
+        picture(name)
+    return bool(until(lambda: on_watch() == on, 12, 0.5))
+
+
+def read_code():
+    words = watch.texts()
+    whole = " ".join(words)
+    code = re.search(r"(?<![\d.:])(\d{6})(?![\d.:])", whole)
+    place = re.search(r"(\d+\.\d+\.\d+\.\d+):(\d+)", whole)
+    if not code or not place:
+        info("워치 숫자 화면을 못 읽음", words)
+        return None, None, None
+    return code[1], place[1], place[2]
+
+
+def ask_code(name=None):
+    watch.tap(seek("Pair new device"))
+    until(lambda: read_code()[0], 15, 1)
+    if name:
+        picture(name)
+    return read_code()
+
+
+def screen():
+    phone.shell(f"am start -n {SCREEN}")
+    time.sleep(2.5)
+
+
+def title():
+    n = phone.find(rid="watch_title")
+    return n.get("text") if n else ""
+
+
+def titled(*words, seconds=30):
+    got = until(lambda: next((t for t in [title()] if any(w in t for w in words)), None), seconds, 0.4)
+    return got
+
+
+def press(rid="watch_main"):
+    phone.tap(phone.find(rid=rid))
+    time.sleep(1.2)
+
+
+def notes():
+    return [l.split("WatchInstall: ", 1)[-1] for l in phone.shell("logcat -d -v brief -s WatchInstall").split("\n") if "WatchInstall" in l]
+
+
+def story(name):
+    info(name, notes()[-60:])
+
+
+def version():
+    m = re.search(r"versionCode=(\d+)", watch.shell(f"dumpsys package {APP} | grep versionCode"))
+    return int(m[1]) if m else 0
+
+
+def film(name, words, seconds):
+    end, i, done = time.time() + seconds, 0, None
+    marks = "done, opened"
+    before = sum(marks in n for n in notes())
+    while time.time() < end:
+        phone.shot(f"{name}_{i:02d}")
+        i += 1
+        last = notes()
+        if sum(marks in n for n in last) > before or (last and any(n.split(":")[0].isupper() for n in last[-1:])):
+            break
+    return titled(*words, seconds=20)
+
+
+def to_code(prefix):
+    for page in ("wifi", "options", "switches", "wireless"):
+        press()
+        if prefix:
+            both(f"{prefix}_{page}")
+    return title()
+
+
+def digits(text):
+    phone.shell(f"input text {text}")
+
+
+def installed(name, want):
+    check(f"{name}: 워치에 깔린 번호 {want}", version() == want, version())
+    check(f"{name}: 워치에서 앱이 열림", "WorkoutActivity" in watch.front(), watch.front()[-90:])
+
+
+def auto():
     begin()
-    info("워치 앞 화면", watch.focus())
-    picture("w00_first")
-    info("개발자 옵션 여는 곳", watch.shell("cmd package resolve-activity --brief -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; settings get global development_settings_enabled; settings get global adb_wifi_enabled").split("\n"))
-    watch.shell("settings put global development_settings_enabled 1")
-    info("열기", watch.shell("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"))
-    time.sleep(3)
-    info("워치 앞 화면", watch.focus())
-    picture("w01_options")
-    row = seek("Wireless debugging")
-    picture("w02_row")
-    if not check("워치 설정에 무선 디버깅이 있음", row):
-        info("다른 길", watch.shell("dumpsys package | grep -i 'debug.*activity' | head -20"))
+    check("시작할 때 워치에 앱이 없음", version() == 0, version())
+    wireless(False)
+    screen()
+    both("a00_home")
+    info("첫 화면", phone.texts())
+    info("켜는 화면까지", to_code("a01"))
+    check("켜기 전에는 켜졌다고 하지 않음", not phone.find("켜진 걸 확인했어요"))
+    if not check("워치에서 무선 디버깅을 켬", wireless(True, "w01_on"), watch.shell("getprop service.adb.tls.port; getprop persist.adb.wifi.guid").split("\n")):
         return
-    watch.tap(row)
+    since = time.time()
+    check("폰이 켜진 워치를 저절로 봄", until(lambda: phone.find("켜진 걸 확인했어요"), 30, 0.5), f"{time.time() - since:.0f}초 안")
+    both("a02_seen")
+    press()
+    both("a03_device")
+    code, place, port = ask_code("w02_code")
+    info("워치 숫자 화면", [code, place, port, watch.ip()])
+    if not code:
+        return
+    check("워치에 숫자가 뜨면 폰이 저절로 숫자 적는 화면으로 감", titled("숫자 6자리", seconds=25), title())
+    check("폰이 워치를 찾았다고 말함", until(lambda: phone.find("워치를 찾았어요"), 12, 0.5), phone.texts())
+    both("a04_code")
+    digits("".join(str((int(c) + 1) % 10) for c in code))
+    check("틀린 숫자는 한 문장으로 알려 주고 다시 적게 함", until(lambda: phone.find("숫자가 달라요"), 25, 0.5), title())
+    both("a05_wrong")
+    picture("w03_after_wrong")
+    story("틀린 숫자 기록")
+    again, _, _ = read_code()
+    if not again:
+        again, _, _ = ask_code("w04_code_again")
+        titled("숫자 6자리", seconds=20)
+    info("숫자가 그대로인가", [code, again])
+    since = time.time()
+    digits(again)
+    done = film("a06_run", ["앱이 열렸어요", "설치했어요"], 150)
+    check("맞는 숫자로 이어서 설치까지 끝남", done, f"{done} {time.time() - since:.0f}초")
+    story("첫 설치 기록")
+    both("a07_done")
+    info("끝 화면", phone.texts())
+    picture("w05_app")
+    installed("첫 설치", 100)
+    check("끝나면 워치 무선 디버깅이 꺼짐", not on_watch(), watch.shell("settings get global adb_wifi_enabled"))
+    press()
+    check("끝내기를 누르면 화면이 닫힘", "WatchInstallActivity" not in phone.front(), phone.front()[-80:])
+
+    serve["file"] = "watch-101.apk"
+    screen()
+    check("두 번째는 업데이트 화면으로 열림", "업데이트" in title(), phone.texts())
+    both("b00_update")
+    press()
+    check("무선 디버깅이 꺼져 있으면 켜는 곳을 보여 줌", titled("무선 디버깅", seconds=20), title())
+    both("b01_wireless")
+    wireless(True)
+    done = film("b02_run", ["앱이 열렸어요", "설치했어요"], 120)
+    check("켜면 저절로 이어서 업데이트됨", done, done)
+    story("업데이트 기록")
+    installed("업데이트", 101)
+    press()
+
+    wireless(True)
+    screen()
+    press()
+    done = titled("최신 앱", seconds=60)
+    check("같은 번호면 새로 보내지 않음", done, done)
+    both("b03_same")
+    story("같은 번호 기록")
+    press()
+
+    wireless(True)
+    serve["file"] = "watch-other.apk"
+    screen()
+    press()
+    done = titled("우리 앱이 아니라서", seconds=60)
+    check("서명이 다른 파일은 보내지 않음", done and version() == 101, [done, version()])
+    both("c00_bad_file")
+    press("watch_back")
+    phone.shell("input keyevent 4")
+
+    watch.shell(f"pm uninstall {APP}")
+    info("서명이 다른 예전 앱을 미리 깔기", watch.adb("install", APKS + "old-other.apk", timeout=200)[-120:])
+    serve["file"] = "watch-101.apk"
+    wireless(True)
+    screen()
+    press()
+    done = titled("예전 앱 위에는", seconds=90)
+    check("다른 서명의 앱이 있으면 지울지 물음", done, [done, version()])
+    both("c01_other_maker")
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", seconds=120)
+    check("지우고 새로 설치함", done, done)
+    installed("지우고 설치", 101)
+    story("지우고 설치 기록")
+    press()
+
+    phone.shell(f"am force-stop {APP}; rm -f {KEY}")
+    wireless(True)
+    screen()
+    press()
+    done = titled("워치가 이 폰을 잊었어요", seconds=60)
+    check("열쇠가 달라지면 다시 맞추라고 함", done, done)
+    both("c02_forgotten")
+    story("잊은 워치 기록")
+    press()
+    info("다시 맞추기 화면", title())
+    wireless(True, "w06_again")
+    code, place, port = ask_code("w07_again_code")
+    titled("숫자 6자리", seconds=25)
+    until(lambda: phone.find("워치를 찾았어요"), 12, 0.5)
+    digits(code)
+    done = titled("앱이 열렸어요", "설치했어요", "최신 앱", seconds=120)
+    check("다시 맞추면 이어서 됨", done, done)
+    both("c03_again")
+    story("다시 맞춘 기록")
+
+
+def silence(on):
+    way = "-I" if on else "-D"
+    return phone.shell("; ".join(f"{t} {way} {c} -p udp --dport 5353 -j DROP" for t in ("iptables", "ip6tables") for c in ("INPUT", "OUTPUT")))
+
+
+def clear(rid):
+    node = phone.find(rid=rid)
+    phone.tap(node)
+    time.sleep(0.4)
+    phone.shell("input keyevent 123; input keyevent " + " ".join(["67"] * 24))
+    return node
+
+
+def fill(address, port):
+    clear("watch_address")
+    phone.shell(f"input text {address}")
+    clear("watch_port")
+    phone.shell(f"input text {port}")
+    time.sleep(0.6)
+
+
+def hand():
+    begin()
+    info("워치 찾기 막기", silence(True))
+    wireless(False)
+    screen()
+    to_code(None)
+    check("워치에서 무선 디버깅을 켬", wireless(True, "w01_on"))
+    press()
+    code, place, port = ask_code("w02_code")
+    info("워치 숫자 화면", [code, place, port])
+    press()
+    since = time.time()
+    check("숫자 적는 화면", titled("숫자 6자리"), title())
+    shown = until(lambda: phone.find("주소"), 40, 0.5)
+    check("못 찾으면 주소 칸이 나옴", shown, f"{time.time() - since:.0f}초 뒤 {phone.texts()}")
+    both("h00_by_hand")
+    digits(code) if (phone.find(rid="watch_code") or {}).get("focused") == "true" else (phone.tap(phone.find(rid="watch_code")), digits(code))
+    fill("10.0.2.77", port)
+    both("h01_filled")
+    press()
+    done = titled("대답하지 않아요", "주소에 워치가 없어요", "다른 와이파이", seconds=40)
+    check("없는 주소", done, done)
+    both("h02_no_answer")
+    press()
+    story("없는 주소 기록")
+    info("다음 화면", phone.texts())
+    if "새 기기 등록" in title():
+        press()
+    until(lambda: phone.find("주소"), 30, 0.5)
+    digits(code)
+    fill("192.168.77.5", port)
+    press()
+    done = titled("서로 다른 와이파이", seconds=40)
+    check("다른 와이파이 주소", done, done)
+    both("h03_other_wifi")
+    press()
+    if "새 기기 등록" in title():
+        press()
+    until(lambda: phone.find("주소"), 30, 0.5)
+    watch.shell("input keyevent 4")
+    time.sleep(2)
+    picture("w03_closed")
+    digits(code)
+    fill(place, port)
+    press()
+    done = titled("숫자 화면이 닫혔어요", "대답하지 않아요", "주소에 워치가", seconds=40)
+    check("닫힌 숫자 화면", done and "닫혔" in done, done)
+    both("h04_closed")
+    press()
+    story("닫힌 화면 기록")
+    wireless(True, "w04_again")
+    code, place, port = ask_code("w05_code")
+    if "새 기기 등록" in title():
+        press()
+    until(lambda: phone.find("주소"), 30, 0.5)
+    serve["code"] = 404
+    digits(code)
+    fill(place, port)
+    since = time.time()
+    press()
+    done = titled("내려받지 못했어요", "앱이 열렸어요", "설치했어요", seconds=120)
+    check("주소를 손으로 적어도 맞춰지고 연결됨", any("port " in n or n.startswith("ours") or "NO_INTERNET" in n for n in notes()), f"{done} {time.time() - since:.0f}초")
+    story("손으로 적은 기록")
+    if done and "내려받지" in done:
+        check("파일을 못 받으면 인터넷을 보라고 함", True, done)
+        both("h05_no_internet")
+        serve["code"] = 200
+        press()
+        done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    check("다시 하면 설치됨", done and "내려받지" not in done, done)
+    installed("손으로 적은 설치", 100)
+    story("다시 한 기록")
+    both("h06_done")
+    press()
+
+    silence(False)
+    serve["file"] = "watch-101.apk"
+    phone.shell("svc wifi disable")
     time.sleep(3)
-    info("워치 앞 화면", watch.focus())
-    picture("w03_wireless")
-    phone.shell("logcat -c")
-    info("설치 화면 열기", phone.shell(f"am start -n {SCREEN}"))
-    time.sleep(3)
-    phone.shot("p00_home")
-    info("폰 글", phone.texts())
-    for name in ("p01_wifi", "p02_options", "p03_switches", "p04_wireless"):
-        phone.tap(phone.find(rid="watch_main"))
-        time.sleep(1.5)
-        phone.shot(name)
-        info(name, phone.texts())
-    row = watch.find("Wireless debugging", rid=None)
-    toggles = [n for n in watch.nodes() if n.get("checkable") == "true"]
-    info("스위치", toggles)
-    watch.tap(toggles[0] if toggles else seek("Wireless debugging"))
-    time.sleep(3)
-    picture("w04_after_switch")
-    if watch.shell("settings get global adb_wifi_enabled") != "1":
-        row = seek("Always allow on this network", tries=5)
-        watch.tap(row)
-        time.sleep(1)
-        picture("w05_always")
-        watch.tap(seek("Allow", "OK", tries=6))
-        time.sleep(3)
-        picture("w06_allowed")
-    check("워치 무선 디버깅이 켜짐", watch.shell("settings get global adb_wifi_enabled") == "1", watch.shell("getprop service.adb.tls.port; getprop persist.adb.wifi.guid; getprop persist.adb.tls_server.enable").split("\n"))
+    screen()
+    press()
+    done = titled("와이파이에 연결돼 있지 않아요", "무선 디버깅", seconds=40)
+    info("폰 와이파이를 끄면", [done, phone.texts()])
+    both("h07_no_wifi")
+    press()
+    done = titled("와이파이에 연결돼 있지 않아요", seconds=40)
+    check("폰 와이파이가 꺼져 있으면 말해 줌", done, done)
+    both("h08_no_wifi")
+    phone.shell("svc wifi enable")
+    until(phone.ip, 40, 1)
+    phone.shell(f"am force-stop {APP}")
+
+    wireless(True)
+    screen()
+    press()
+    sending = until(lambda: (lambda n: len(n) > 1 and n[-1].startswith("open ") and n[-2].startswith("ours "))(notes()), 60, 0.1)
+    watch.shell("svc wifi disable")
+    done = titled("연결이 끊겼어요", "대답하지 않아요", "앱이 열렸어요", "설치했어요", seconds=120)
+    info("보내는 중에 워치 와이파이를 끄면", [bool(sending), done, version()])
+    both("h09_cut")
+    story("끊긴 기록")
+    watch.shell("svc wifi enable")
+    join()
+    phone.shell(f"am force-stop {APP}")
+
+    serve["slow"] = 0.15
+    wireless(True)
+    screen()
+    press()
+    until(lambda: any("open " in n for n in notes()[-4:]), 20, 0.3)
     time.sleep(4)
-    phone.shot("p05_seen")
-    check("폰이 워치를 저절로 봄", phone.find("켜진 걸 확인했어요"), phone.shell("logcat -d -s WatchInstall | tail -12").split("\n"))
-    phone.tap(phone.find(rid="watch_main"))
-    time.sleep(1.5)
-    phone.shot("p06_new_device")
-    info("p06", phone.texts())
-    row = seek("Pair new device")
-    picture("w07_pair_row")
-    watch.tap(row)
-    time.sleep(4)
-    picture("w08_code")
-    phone.shot("p07_code")
-    info("p07", phone.texts())
-    info("폰 기록", phone.shell("logcat -d -s WatchInstall | tail -20").split("\n"))
+    both("h10_working")
+    press("watch_second")
+    phone.shot("h11_stop")
+    info("그만하기 물음", phone.texts())
+    phone.tap(phone.find("그만두기"))
+    time.sleep(2)
+    check("그만두면 처음 화면", "업데이트" in title(), title())
+    serve["slow"] = 0
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", "무선 디버깅", seconds=120)
+    if done and "무선 디버깅" in done:
+        wireless(True)
+        done = titled("앱이 열렸어요", "설치했어요", seconds=120)
+    check("그만둔 뒤에도 다시 하면 됨", done, done)
+    installed("그만둔 뒤 설치", 101)
+    story("마지막 기록")
 
 
 part = sys.argv[1]
 try:
     globals()[part]()
+except Exception as e:
+    import traceback
+    check("시험 대본이 끝까지 감", False, traceback.format_exc()[-900:].replace("\n", " / "))
+    phone.shot("z_phone")
+    watch.shot("z_watch")
+    info("그때 폰 글", phone.texts())
+    info("그때 워치 글", watch.texts())
 finally:
+    story("폰 기록")
     open(OUT + "watch_logcat.txt", "w").write(watch.shell("logcat -d -v time", 120))
     info("앱 오류", phone.shell("logcat -d | grep -E 'FATAL|AndroidRuntime' | tail -12").split("\n"))
 finish()
