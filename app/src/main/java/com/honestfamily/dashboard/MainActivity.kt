@@ -37,6 +37,7 @@ import com.honestfamily.dashboard.voice.VoiceOfferActivity
 import com.honestfamily.dashboard.voice.VoicePrefs
 import com.honestfamily.dashboard.voice.VoiceService
 import com.honestfamily.dashboard.voice.VoiceSettingsActivity
+import com.honestfamily.dashboard.watch.WatchInstallActivity
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -342,6 +343,11 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openVoiceSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, VoiceSettingsActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun openWatchInstall() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, WatchInstallActivity::class.java)) }
         }
 
         @JavascriptInterface
