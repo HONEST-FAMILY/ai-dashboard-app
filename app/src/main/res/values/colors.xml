@@ -17,4 +17,8 @@
     <color name="collector_box">#F4F7F2</color>
     <color name="collector_border">#E2E6DE</color>
     <color name="voice_wave_still">#C9D3C6</color>
+    <color name="voice_fill">#047A4A</color>
+    <color name="voice_text_accent">#046B42</color>
+    <color name="voice_text_sub">#465045</color>
+    <color name="voice_switch_off">#727C70</color>
 </resources>

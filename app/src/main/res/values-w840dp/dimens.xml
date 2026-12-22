@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="voice_side">152dp</dimen>
+    <dimen name="voice_card_side">200dp</dimen>
+</resources>

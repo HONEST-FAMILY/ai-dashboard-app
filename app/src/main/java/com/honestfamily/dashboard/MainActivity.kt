@@ -26,7 +26,6 @@ import android.widget.ProgressBar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -34,9 +33,11 @@ import com.honestfamily.dashboard.timer.TimerCenter
 import com.honestfamily.dashboard.timer.TimerNotices
 import com.honestfamily.dashboard.timer.TimerService
 import com.honestfamily.dashboard.voice.VoiceCenter
+import com.honestfamily.dashboard.voice.VoiceOfferActivity
 import com.honestfamily.dashboard.voice.VoicePrefs
 import com.honestfamily.dashboard.voice.VoiceService
 import com.honestfamily.dashboard.voice.VoiceSettingsActivity
+import com.honestfamily.dashboard.watch.WatchInstallActivity
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -243,12 +244,7 @@ class MainActivity : AppCompatActivity() {
     private fun offerVoice() {
         if (VoicePrefs.offered(this) || AppConfig.widgetToken(this) == null) return
         VoicePrefs.setOffered(this)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.voice_offer_title)
-            .setMessage(R.string.voice_offer)
-            .setPositiveButton(R.string.voice_offer_yes) { _, _ -> startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
-            .setNegativeButton(R.string.voice_offer_later, null)
-            .show()
+        startActivity(Intent(this, VoiceOfferActivity::class.java))
     }
 
     override fun onPause() {
@@ -347,6 +343,11 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openVoiceSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, VoiceSettingsActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun openWatchInstall() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, WatchInstallActivity::class.java)) }
         }
 
         @JavascriptInterface

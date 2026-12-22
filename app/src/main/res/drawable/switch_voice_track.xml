@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/voice_fill" />
+            <corners android:radius="14dp" />
+            <size
+                android:width="52dp"
+                android:height="28dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/voice_switch_off" />
+            <corners android:radius="14dp" />
+            <size
+                android:width="52dp"
+                android:height="28dp" />
+        </shape>
+    </item>
+</selector>

@@ -58,7 +58,7 @@ data class WorkoutTimer(
     fun view(now: Long): TimerView {
         if (rest) {
             val done = restEndsAt <= now
-            return TimerView(0, restEndsAt, if (done) "휴식 끝, 시작하세요" else "쉬는 시간", next?.let { "다음: $it" } ?: "", done)
+            return TimerView(0, restEndsAt, if (done) "쉬는 시간 끝, 시작하세요" else "쉬는 시간", next?.let { "다음: $it" } ?: "", done)
         }
         val index = ends.indexOfFirst { it > now }
         if (index < 0) {

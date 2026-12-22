@@ -166,6 +166,13 @@
             android:theme="@style/Theme.HFDashboard.Collector" />
 
         <activity
+            android:name=".voice.VoiceOfferActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/voice_title"
+            android:theme="@style/Theme.HFDashboard.VoiceTalk" />
+
+        <activity
             android:name=".voice.VoiceWakeUpActivity"
             android:excludeFromRecents="true"
             android:exported="false"

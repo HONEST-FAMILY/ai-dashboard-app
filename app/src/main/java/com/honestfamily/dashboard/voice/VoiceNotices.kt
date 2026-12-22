@@ -27,6 +27,13 @@ class VoiceNotices(private val context: Context) {
                 description = "말로 시킨 것이 이슈로 등록되면 알려 줍니다"
             }
         )
+        manager.createNotificationChannel(
+            NotificationChannel(STOPPED, "헤이 어니스트가 꺼졌을 때", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "폰을 껐다 켜서 듣기가 멈추면 알려 줍니다"
+                setSound(null, null)
+                setShowBadge(false)
+            }
+        )
     }
 
     fun listening(state: VoiceState): Notification = base(LISTENING)
@@ -50,10 +57,10 @@ class VoiceNotices(private val context: Context) {
 
     fun hideResult() = manager.cancel(RESULT_ID)
 
-    fun off() {
-        val notice = base(LISTENING)
-            .setContentTitle("헤이 어니스트가 쉬고 있어요")
-            .setContentText("눌러서 다시 켜기")
+    fun off(why: String? = null) {
+        val notice = base(STOPPED)
+            .setContentTitle("헤이 어니스트가 꺼졌어요")
+            .setContentText(listOfNotNull(why, "누르면 다시 켜져요").joinToString(" "))
             .setAutoCancel(true)
             .setContentIntent(screen(VoiceWakeUpActivity::class.java, 14))
             .build()
@@ -62,22 +69,24 @@ class VoiceNotices(private val context: Context) {
 
     fun clearOff() = manager.cancel(OFF_ID)
 
-    private fun show(order: VoiceOrder, quiet: Boolean) {
-        val builder = base(RESULT).setAutoCancel(true).setSilent(quiet)
+    private fun show(order: VoiceOrder, spoken: Boolean) {
+        val builder = base(RESULT).setAutoCancel(true).setSilent(spoken)
         when {
             order.status == "cancelled" -> {
                 manager.cancel(RESULT_ID)
                 return
             }
             order.made -> {
-                builder.setContentTitle(order.title ?: "이슈로 등록했어요")
-                    .setContentText(listOfNotNull(order.project, "이슈로 등록했어요").joinToString(" · "))
+                val made = context.getString(R.string.voice_made)
+                val where = listOfNotNull(made, order.project).joinToString(" · ")
+                builder.setContentTitle(order.title ?: made)
+                    .setContentText(where)
                     .setContentIntent(page(order.issueUrl))
                 if (order.status == "created" || order.status == "need_project") {
-                    builder.addAction(0, "바로 시작", order(OrderReceiver.ACTION_START, order.id, 21))
-                        .addAction(0, "취소", order(OrderReceiver.ACTION_CANCEL, order.id, 22))
+                    if (!spoken) builder.addAction(0, "바로 시작", order(OrderReceiver.ACTION_START, order.id, 21))
+                    builder.addAction(0, context.getString(R.string.voice_cancel), order(OrderReceiver.ACTION_CANCEL, order.id, 22))
                 }
-                order.transcript?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(it).setSummaryText(order.project)) }
+                order.transcript?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText("$where\n“$it”")) }
             }
             else -> return
         }
@@ -137,6 +146,7 @@ class VoiceNotices(private val context: Context) {
         private const val OFF_ID = 2932
         private const val LISTENING = "voice_listening"
         private const val RESULT = "voice_result"
+        private const val STOPPED = "voice_stopped"
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }
