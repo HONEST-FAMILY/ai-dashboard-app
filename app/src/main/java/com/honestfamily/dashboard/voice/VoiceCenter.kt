@@ -16,6 +16,7 @@ data class VoiceState(
     val silenced: Boolean = false,
     val speaking: Boolean = false,
     val order: VoiceOrder? = null,
+    val clip: String? = null,
 )
 
 object VoiceCenter {
