@@ -236,7 +236,10 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
                         checked = { nav.open(Place.Checked) },
                         finish = { nav.open(Place.Finish) },
                         options = { nav.open(Place.Options) },
-                        connect = { nav.open(Place.Connect) },
+                        connect = {
+                            if (repo.pairCode.value.first == null) repo.retry()
+                            nav.open(Place.Connect)
+                        },
                         send = { repo.retry() },
                     )
                 },

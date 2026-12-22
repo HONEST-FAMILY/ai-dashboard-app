@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.SystemClock
+import android.util.Log
+import com.honestfamily.dashboard.wear.BuildConfig
 import com.honestfamily.dashboard.wear.TokenListenerService
 import com.honestfamily.dashboard.wear.WatchApi
 import com.honestfamily.dashboard.wear.WatchPairing
@@ -123,6 +126,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         put(step, now)
         WorkoutService.start(app)
         kick(false)
+        if (BuildConfig.DEBUG) Log.d(TAG, "check key=$key up=${SystemClock.uptimeMillis()} took=${Now.moment(app).up - now.up}ms")
         return true
     }
 
@@ -524,6 +528,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     }
 
     companion object {
+        private const val TAG = "WorkoutRepo"
         private const val FRESH_MS = 45_000L
         private const val RETRY_MS = 25_000L
         private const val CUE_MS = 3_200L
