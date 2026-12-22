@@ -137,6 +137,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     fun comeBack(to: Page, wasUpdating: Boolean) {
         if (page != Page.HOME || to !in STEPS) return
         if (wasUpdating) return update()
+        if (known?.at == 0L) return
         load()
         go(if (to == Page.CODE) Page.NEW_DEVICE else to)
     }
@@ -401,7 +402,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private fun fail(what: Trouble, e: Exception) {
         val why = when {
             what !in ON_THE_WAY -> what
-            !network.ready -> Trouble.NO_WIFI
+            !network.ready || (what == Trouble.CUT_OFF && wifiIsLeaving()) -> Trouble.NO_WIFI
             vpnBlocks() -> Trouble.VPN_ON
             else -> what
         }
@@ -418,6 +419,11 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
                 else -> go(Page.TROUBLE)
             }
         }
+    }
+
+    private fun wifiIsLeaving(): Boolean = (1..5).any {
+        SystemClock.sleep(150)
+        !network.ready
     }
 
     private fun vpnBlocks(): Boolean = leftOn == null && aim?.let(network::throughVpn) == true
