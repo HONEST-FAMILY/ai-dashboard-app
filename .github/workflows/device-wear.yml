@@ -15,49 +15,75 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      KIND: debug
     steps:
       - uses: actions/checkout@v4
-      - id: apk
+      - &cache
+        id: apk
         uses: actions/cache@v4
         with:
-          path: |
-            wear-debug.apk
-            wear-release.apk
-          key: wear-apk-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
-      - if: steps.apk.outputs.cache-hit != 'true'
+          path: apk
+          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+      - &java
+        if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - if: steps.apk.outputs.cache-hit != 'true'
+      - &gradle
+        if: steps.apk.outputs.cache-hit != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.4'
           cache-read-only: false
-      - if: steps.apk.outputs.cache-hit != 'true'
-        name: 워치 앱 만들기
+      - &sdk
+        if: steps.apk.outputs.cache-hit != 'true'
+        name: 빌드 도구
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          gradle :wear:assembleRelease --console=plain
-          BT="$ANDROID_HOME/build-tools/37.0.0"
-          R=wear/build/outputs/apk/release/wear-release-unsigned.apk
-          "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext
-          "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext | grep -q '=false' && echo "PASS 보통 빌드는 암호화 안 된 연결을 막음" || echo "FAIL 보통 빌드의 연결 설정"
-          mkdir -p /tmp/x && unzip -q -o $R 'classes*.dex' -d /tmp/x && (strings -a /tmp/x/*.dex | grep -m1 'api.dashboard.honest-family.com' && ! strings -a /tmp/x/*.dex | grep -q '10.0.2.2' && echo "PASS 보통 빌드는 실제 주소를 씀" || echo "FAIL 보통 빌드의 주소")
-          gradle :wear:testDebugUnitTest :wear:assembleDebug :wear:assembleRelease -PapiBase=http://10.0.2.2:18929/api --console=plain
-          python3 - <<'EOF'
+          mkdir -p apk
+      - if: steps.apk.outputs.cache-hit != 'true'
+        name: 시험용 앱과 단위 시험
+        run: |
+          gradle :wear:testDebugUnitTest :wear:assembleDebug -PapiBase=http://10.0.2.2:18929/api --console=plain
+          python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           t = f = 0
           for p in glob.glob('wear/build/test-results/testDebugUnitTest/*.xml'):
               r = ET.parse(p).getroot()
               t += int(r.get('tests')); f += int(r.get('failures')) + int(r.get('errors'))
           print(('PASS' if t and not f else 'FAIL') + f' 단위 시험 {t}개 중 실패 {f}개')
-          EOF
-          cp wear/build/outputs/apk/debug/wear-debug.apk wear-debug.apk
+          PY
+          cp wear/build/outputs/apk/debug/wear-debug.apk apk/
+          ls -l apk
+
+  small:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KIND: release
+    steps:
+      - uses: actions/checkout@v4
+      - *cache
+      - *java
+      - *gradle
+      - *sdk
+      - if: steps.apk.outputs.cache-hit != 'true'
+        name: 나갈 앱
+        run: |
+          gradle :wear:assembleRelease --console=plain
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          R=wear/build/outputs/apk/release/wear-release-unsigned.apk
+          "$BT/aapt2" dump badging $R | grep -E "^package|application-label:|launchable" | cut -c1-200
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext | grep -q '=false' && echo "PASS 보통 빌드는 암호화 안 된 연결을 막음" || echo "FAIL 보통 빌드의 연결 설정"
+          mkdir -p /tmp/x && unzip -q -o $R 'classes*.dex' -d /tmp/x && (strings -a /tmp/x/*.dex | grep -m1 'api.dashboard.honest-family.com' && ! strings -a /tmp/x/*.dex | grep -q '10.0.2.2' && echo "PASS 보통 빌드는 실제 주소를 씀" || echo "FAIL 보통 빌드의 주소")
+          gradle :wear:assembleRelease -PapiBase=http://10.0.2.2:18929/api --console=plain
           mkdir -p "$HOME/.android"; [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
-          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out wear-release.apk wear/build/outputs/apk/release/wear-release-unsigned.apk
-          ls -l *.apk
+          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out apk/wear-release.apk $R
+          ls -l apk
 
   watch:
     needs: build
@@ -65,22 +91,25 @@ jobs:
     timeout-minutes: 40
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
+      KIND: debug
+      IMAGE: system-images;${{ matrix.os == 'w5' && 'android-34;android-wear' || 'android-36;android-wear-signed' }};x86_64
     strategy:
       fail-fast: false
       matrix:
         size: [454, 384]
         part: [tour-a, tour-b, timer, offline, life]
+        os: [w6]
         include:
-          - size: 454
-            part: release
-    steps:
+          - {size: 384, part: tour-a, os: w5}
+          - {size: 454, part: timer, os: w5}
+          - {size: 454, part: life, os: w5}
+          - {size: 384, part: offline, os: w5}
+    steps: &run
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            wear-debug.apk
-            wear-release.apk
-          key: wear-apk-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          path: apk
+          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |
@@ -88,7 +117,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-36;android-wear-signed;x86_64" > /dev/null
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "$IMAGE" > /dev/null
           pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
           "$ANDROID_HOME/emulator/emulator" -version | head -1
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -96,7 +125,7 @@ jobs:
         run: |
           mkdir -p "$ANDROID_AVD_HOME" out
           D=wearos_large_round; [ "${{ matrix.size }}" = 384 ] && D=wearos_small_round
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n w -k "system-images;android-36;android-wear-signed;x86_64" -d $D --force
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n w -k "$IMAGE" -d $D --force
           printf 'hw.audioInput=no\nhw.audioOutput=yes\nhw.ramSize=2048\nhw.keyboard=no\nhw.rotaryInput=yes\nhw.mainKeys=yes\nhw.lcd.width=${{ matrix.size }}\nhw.lcd.height=${{ matrix.size }}\nhw.lcd.density=320\nhw.lcd.circular=true\ndisk.dataPartition.size=2G\n' >> "$ANDROID_AVD_HOME/w.avd/config.ini"
           [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
           adb start-server; ls "$HOME/.android"
@@ -113,6 +142,21 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: wear-${{ matrix.size }}-${{ matrix.part }}
+          name: wear-${{ matrix.size }}-${{ matrix.part }}${{ matrix.os == 'w5' && '-w5' || '' }}
           path: out
           retention-days: 3
+
+  release:
+    needs: small
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+      KIND: release
+      IMAGE: system-images;android-36;android-wear-signed;x86_64
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [454, 384]
+        part: [release]
+    steps: *run

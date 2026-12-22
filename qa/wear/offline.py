@@ -144,7 +144,7 @@ def signed_out():
     time.sleep(1.5)
     skip_rest()
     check("연결이 풀려도 체크는 계속됨", len(checked()) == 2, checked())
-    n = scroll_to("다시 연결하기", 14, 80)
+    n = bottom("다시 연결하기")
     shot("o06_signed_out")
     check("목록 아래에 다시 연결하기", n, texts())
     press("다시 연결하기")
@@ -197,7 +197,7 @@ def stop_early():
     press("레그프레스")
     time.sleep(1.2)
     skip_rest()
-    scroll_to("여기까지 하고", 14, 80)
+    bottom("여기까지 하고")
     press("여기까지 하고")
     time.sleep(1.2)
     press("끝내기", False)
@@ -210,27 +210,25 @@ def stop_early():
 
 def typed():
     fresh("mid")
-    scroll_to("직접 추가", 14, 80)
+    bottom("직접 추가")
     press("직접 추가")
     time.sleep(3)
     shot("o10_input")
     info("입력 화면", texts())
     press("Keyboard input")
-    time.sleep(3)
+    shown = lambda: "mInputShown=true" in shell("dumpsys input_method | grep mInputShown")
+    if not until(shown, 10, 1):
+        press("Keyboard input")
+        info("자판이 뜸", until(shown, 10, 1))
+    time.sleep(2)
     shot("o11_keyboard")
-    info("자판", texts())
     shell("input text 'swim%s25m%sx3'")
-    time.sleep(1.5)
+    time.sleep(2)
     shot("o12_typed")
-    info("친 뒤", texts())
-    shell("input keyevent 66")
+    tap(159, 56)
     time.sleep(3)
-    seen = texts()
-    info("넣은 뒤", seen)
-    if not any("남은" in t for t in seen):
-        for word in ("Send", "Done", "보내기", "완료"):
-            if press(word):
-                break
+    if shown():
+        shell("input keyevent 66")
         time.sleep(3)
     shot("o13_added")
     extra = ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})

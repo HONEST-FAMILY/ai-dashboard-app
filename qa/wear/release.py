@@ -2,8 +2,8 @@ from lib import *
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 ctl(reset="tiny")
-info("설치", install("wear-release.apk", grant=False))
-info("앱 크기", f"{os.path.getsize('wear-release.apk') / 1e6:.1f}MB")
+info("설치", install("apk/wear-release.apk", grant=False))
+info("앱 크기", f"{os.path.getsize('apk/wear-release.apk') / 1e6:.1f}MB")
 
 
 def whole():

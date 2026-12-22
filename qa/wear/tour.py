@@ -55,7 +55,7 @@ def menu():
         swipe(96, 140, 96, 60, 400)
         time.sleep(0.9)
         shot(P + f"06_scroll{i}")
-    scroll_to("설정", 14, 80)
+    bottom("설정")
     time.sleep(0.5)
     shot(P + "07_menu")
     press("설정", False)
@@ -66,9 +66,9 @@ def menu():
     time.sleep(0.8)
     shot(P + "09_options2")
     leave("설정")
-    for _ in range(8):
-        swipe(96, 60, 96, 150, 200)
-    time.sleep(1)
+    for _ in range(12):
+        swipe(96, 40, 96, 170, 160)
+    time.sleep(1.5)
 
 
 def rest():
@@ -79,21 +79,37 @@ def rest():
     check(P + "체크하면 쉬는 시간이 저절로", t and t["rest"] and t["key"].startswith("leg_press") and t["span"] == 120000, t)
     leave("쉬는 화면")
     shot(P + "11_mini")
-    scroll_to("완료한 것", 14, 80)
+    before = checked()
+    tap(96, 34)
+    time.sleep(1.2)
+    shot(P + "11_mini_opened")
+    skip_rest()
+    check(P + "위쪽 띠를 누르면 쉬는 화면이 다시 열리고 건너뛰기", timer() is None and checked() == before, [timer(), checked()])
+    bottom("완료한 것")
     press("완료한 것")
     time.sleep(1)
     shot(P + "12_checked")
     check(P + "완료한 것 목록", find("누르면 다시 할 일로 돌아가요"), texts())
+    press("레그프레스")
+    time.sleep(1)
+    check(P + "완료한 것에서 누르면 다시 할 일로", not checked(), checked())
+    shot(P + "12_put_back")
     leave("완료한 것")
+    for _ in range(12):
+        swipe(96, 40, 96, 170, 160)
+    time.sleep(1.5)
+    press_row("레그프레스")
+    time.sleep(1.2)
+    skip_rest()
 
 
 def end():
-    scroll_to("여기까지 하고", 14, 80)
+    bottom("여기까지 하고")
     press("여기까지 하고")
     time.sleep(1)
     shot(P + "13_stop")
     leave("끝내기 물음")
-    scroll_to("여기까지 하고", 14, 80)
+    bottom("여기까지 하고")
     press("여기까지 하고")
     time.sleep(1)
     press("끝내기", False)
@@ -238,6 +254,23 @@ def tile():
     seen = texts()
     check(P + "타일에 오늘 운동", any("남은 17개" in t for t in seen), seen)
     home()
+    time.sleep(1)
+    front()
+    time.sleep(1.5)
+    for _ in range(7):
+        n = first_row()
+        if n:
+            poke(*middle(n))
+        time.sleep(1.4)
+        skip_rest()
+    home()
+    time.sleep(4)
+    shell("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0")
+    time.sleep(4)
+    shot(P + "46_tile_half")
+    seen = texts()
+    check(P + "체크하면 타일 숫자도 바뀜", any("남은 10개" in t for t in seen), [len(checked()), seen])
+    home()
 
 
 def launcher():
@@ -258,7 +291,8 @@ def more():
         time.sleep(0.9)
         shot(P + name + "_2")
     fresh("strengthB")
-    press("무릎 대고", ms=900) or (scroll_to("무릎 대고", 14, 60) and press("무릎 대고", ms=900))
+    bottom("무릎 대고")
+    press("무릎 대고", ms=900)
     time.sleep(1.2)
     shot(P + "62_detail_plain")
     fresh("strengthB")
@@ -266,17 +300,34 @@ def more():
     time.sleep(1.2)
     shot(P + "63_detail_dumbbell")
     fresh("swim")
-    scroll_to("접영", 14, 60)
+    bottom("접영")
     press("접영", ms=900)
     time.sleep(1.2)
     shot(P + "64_detail_swim")
     leave("수영 자세히")
+    bottom("접영")
     press("접영")
     time.sleep(1.2)
     shot(P + "65_long_name_rest")
 
 
+def silent():
+    fresh("strength")
+    shell("cmd audio set-volume 3 0")
+    press("레그프레스")
+    time.sleep(3.2)
+    shot(P + "66_muted_rest")
+    check(P + "소리 크기가 0이면 쉬는 화면에 표시", find("시계 소리 크기가 0이에요"), texts())
+    skip_rest()
+    bottom("설정")
+    press("설정", False)
+    time.sleep(1.2)
+    shot(P + "67_muted_options")
+    check(P + "설정에도 소리 크기가 0이라고 적힘", find("시계 소리 크기가 0이에요"), texts())
+    shell("cmd audio set-volume 3 15")
+
+
 shell(f"settings put system font_scale {SCALE}")
-for part in (first, detail, menu, rest, end, quick, swim, days, late, dark, tile, more, *([launcher] if P == "a" else [])):
+for part in (first, detail, menu, rest, end, quick, swim, days, late, dark, tile, more, silent, *([launcher] if P == "a" else [])):
     step(part)
 finish()

@@ -9,7 +9,7 @@ import emulator_controller_pb2_grpc as rpc
 
 OUT = os.environ.get("OUT", HERE + "/out/")
 SERIAL = os.environ.get("SERIAL", "emulator-5554")
-APK = os.environ.get("APK", "wear-debug.apk")
+APK = os.environ.get("APK", "apk/wear-debug.apk")
 PKG = "com.honestfamily.dashboard"
 ACT = PKG + "/com.honestfamily.dashboard.wear.WorkoutActivity"
 TILE = PKG + "/com.honestfamily.dashboard.wear.workout.WorkoutTile"
@@ -337,8 +337,8 @@ def middle(n):
 
 
 def first_row():
-    boxes = [n for n in nodes() if n.get("class", "").endswith("CheckBox") and label(n)]
-    return min(boxes, key=lambda n: middle(n)[1]) if boxes else None
+    rows = [n for n in nodes() if n.get("long-clickable") == "true"]
+    return min(rows, key=lambda n: middle(n)[1]) if rows else None
 
 
 def press(text, part=True, ms=0):
@@ -350,16 +350,28 @@ def press(text, part=True, ms=0):
 
 
 def scroll_to(text, tries=9, step=70):
-    for _ in range(tries):
+    last = None
+    for i in range(tries):
         n = find(text)
         if n:
-            x, y = middle(n)
-            h = size()[1]
-            if h * 0.2 < y < h * 0.8:
+            y, h = middle(n)[1], size()[1]
+            if h * 0.2 < y < h * 0.8 or y == last:
                 return n
-        swipe(96, 130, 96, 130 - step, 350)
-        time.sleep(0.7)
+            last = y
+            if y <= h * 0.2:
+                swipe(96, 130 - step, 96, 130, 350)
+            else:
+                swipe(96, 130, 96, 130 - step, 350)
+        elif i > 2 and tries > 12:
+            swipe(96, 165, 96, 35, 260)
+        else:
+            swipe(96, 130, 96, 130 - step, 350)
+        time.sleep(0.9)
     return find(text)
+
+
+def bottom(text):
+    return scroll_to(text, 30, 45)
 
 
 def press_row(text, tries=9):
@@ -526,7 +538,8 @@ def judge(name, rec, x, end, ticks=5, limit=0.3, strict=True):
     late = round(big[0][0] - end, 2) if big else None
     steps = [round(b[0] - a[0], 2) for a, b in zip(near, near[1:])]
     first = [round(p[0] - end, 2) for p in near]
-    ok = len(near) == ticks and len(big) == 1 and abs(late) <= limit and all(0.9 <= s <= 1.1 for s in steps)
+    ontime = all(abs(p + ticks - i) <= limit for i, p in enumerate(first))
+    ok = len(near) == ticks and len(big) == 1 and abs(late) <= limit and ontime and all(0.8 <= s <= 1.2 for s in steps)
     detail = f"삑 {len(near)}번 {first} · 끝소리 {len(big)}번 {big[0][1] if big else ''}초, 끝나는 때와 {late}초 차이"
     if strict:
         return check(name, ok, detail)
