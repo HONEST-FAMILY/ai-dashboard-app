@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -98,6 +99,10 @@ fun u(value: Int): Dp = (value * unit()).dp
 fun fixed(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
 
 @Composable
+@ReadOnlyComposable
+fun wide(value: Float): TextUnit = (value * unit()).sp
+
+@Composable
 fun LimitedFont(limit: Float, content: @Composable () -> Unit) {
     val now = LocalDensity.current
     val calm = remember(now, limit) { Density(now.density, minOf(now.fontScale, limit)) }
@@ -143,7 +148,7 @@ fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: In
 @Composable
 fun Title(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 2) {
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier, contentAlignment = spot(style)) {
         val width = constraints.maxWidth
         val shown = remember(text, width, style, lines) {
             RowText.keepWords(RowText.fitTitle(text) { fits(measurer, RowText.keepWords(it), style, width, lines) })
@@ -155,7 +160,7 @@ fun Title(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: 
 @Composable
 fun Parts(parts: List<String>, style: TextStyle, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier, contentAlignment = spot(style)) {
         val width = constraints.maxWidth
         val shown = remember(parts, width, style) {
             RowText.lines(parts) { fits(measurer, it, style, width, 1) }.joinToString("\n") { RowText.keepWords(it) }
@@ -163,6 +168,9 @@ fun Parts(parts: List<String>, style: TextStyle, modifier: Modifier = Modifier) 
         Text(text = shown, style = style, color = style.color)
     }
 }
+
+private fun spot(style: TextStyle): Alignment =
+    if (style.textAlign == TextAlign.Center) Alignment.TopCenter else Alignment.TopStart
 
 private fun fits(measurer: TextMeasurer, text: String, style: TextStyle, width: Int, lines: Int): Boolean {
     val result = measurer.measure(text, style, maxLines = lines, constraints = Constraints(maxWidth = width), softWrap = lines > 1)

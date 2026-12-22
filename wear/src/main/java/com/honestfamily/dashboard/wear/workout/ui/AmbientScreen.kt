@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.honestfamily.dashboard.wear.workout.Doc
 import com.honestfamily.dashboard.wear.workout.RowText
 import com.honestfamily.dashboard.wear.workout.WorkoutTimer
@@ -45,15 +44,15 @@ fun AmbientScreen(doc: Doc?, timer: WorkoutTimer?, minute: Int, time: String) {
                 Say(text, digits(fixed(u(56)), Dim, FontWeight.Light), lines = 1)
                 Spacer(Modifier.height(u(2)))
                 val line = if (timer.rest) board?.next?.let { RowText.line(it) } else row?.title
-                Say(if (timer.rest) "쉬는 중" else "하는 중", words(13.sp, FontWeight.Normal, Dimmer), lines = 1)
-                if (line != null) Say(line, words(13.sp, FontWeight.Normal, Dim), lines = 2)
+                Say(if (timer.rest) "쉬는 중" else "하는 중", words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)
+                if (line != null) Say(line, words(wide(12.4f), FontWeight.Normal, Dim), lines = 2)
             } else if (board != null) {
                 val next = board.next
                 if (next != null) {
-                    Say(next.title, words(16.sp, FontWeight.Normal, Dim), lines = 2)
+                    Say(next.title, words(wide(15f), FontWeight.Normal, Dim), lines = 2)
                     val detail = RowText.amount(next)
-                    if (detail.isNotEmpty()) Say(detail, words(13.sp, FontWeight.Normal, Dimmer), lines = 1)
-                    Say("남은 ${board.left.size}개", words(13.sp, FontWeight.Normal, Dimmer), lines = 1)
+                    if (detail.isNotEmpty()) Say(detail, words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)
+                    Say("남은 ${board.left.size}개", words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)
                 }
             }
         }

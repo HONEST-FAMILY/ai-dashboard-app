@@ -75,7 +75,7 @@ class WorkoutRepo private constructor(private val app: Context) {
             pairFailed = true
             publish()
         },
-        onPaired = { },
+        onPaired = { signedIn() },
     )
 
     private val onToken = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -90,6 +90,7 @@ class WorkoutRepo private constructor(private val app: Context) {
             val step = Flow.catchUp(start.saved.settled(now.wall), start.timer, now)
             loaded = true
             put(step, now)
+            if (step.timer == null && start.timer != null) disk.timer(null)
             fetchedAt = start.saved.payload?.at ?: 0
             watchNetwork()
             ready.complete(Unit)
