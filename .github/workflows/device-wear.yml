@@ -70,6 +70,9 @@ jobs:
       matrix:
         size: [454, 384]
         part: [tour, timer, offline, life]
+        include:
+          - size: 454
+            part: release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

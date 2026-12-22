@@ -38,6 +38,13 @@ def detail():
 
 
 def menu():
+    a = texts()
+    rotary(3)
+    time.sleep(0.8)
+    b = texts()
+    check(P + "테두리를 돌리면 목록이 움직임", a != b, b[:3])
+    rotary(-9)
+    time.sleep(0.8)
     for i in range(1, 5):
         swipe(96, 140, 96, 60, 400)
         time.sleep(0.9)
