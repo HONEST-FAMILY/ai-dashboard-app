@@ -173,6 +173,7 @@ class WatchInstallActivity : AppCompatActivity() {
         progress.isVisible = page == Page.WORKING
         lines.isVisible = guide != null
         picture.isVisible = true
+        picture.minimumHeight = if (page == Page.CODE || page == Page.PORT) 0 else resources.getDimensionPixelSize(R.dimen.watch_install_picture_least)
         addressWrong = false
         handler.removeCallbacks(turnLine)
 
