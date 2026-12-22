@@ -1,0 +1,93 @@
+package com.honestfamily.dashboard.voice
+
+import kotlin.math.sqrt
+
+interface WakeScorer {
+    fun accept(pcm: ShortArray, length: Int, onScore: (Float) -> Unit)
+    fun reset()
+}
+
+class WakeWatcher(
+    private val scorer: WakeScorer,
+    private val decider: WakeDecider,
+    private val gate: Double = GATE,
+) {
+    private val past = ShortArray(PAST)
+    private var pastAt = 0
+    private var pastSize = 0
+    private var awakeSamples = 0
+
+    var score = 0f
+        private set
+
+    var loudness = 0.0
+        private set
+
+    val awake: Boolean get() = awakeSamples > 0
+
+    fun accept(pcm: ShortArray, length: Int): Boolean {
+        loudness = loudnessOf(pcm, length)
+        val wasAwake = awake
+        if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
+        var heard = false
+        val take: (Float) -> Unit = {
+            score = maxOf(score * FALL, it)
+            if (decider.push(it)) heard = true
+        }
+        when {
+            awake && !wasAwake -> {
+                scorer.reset()
+                decider.reset()
+                val before = remembered()
+                scorer.accept(before, before.size, take)
+                scorer.accept(pcm, length, take)
+            }
+            awake -> scorer.accept(pcm, length, take)
+            else -> score = 0f
+        }
+        remember(pcm, length)
+        return heard
+    }
+
+    fun reset() {
+        pastAt = 0
+        pastSize = 0
+        awakeSamples = 0
+        score = 0f
+        scorer.reset()
+        decider.reset()
+    }
+
+    private fun remember(pcm: ShortArray, length: Int) {
+        for (i in 0 until length) {
+            past[pastAt] = pcm[i]
+            pastAt = (pastAt + 1) % past.size
+        }
+        pastSize = minOf(past.size, pastSize + length)
+    }
+
+    private fun remembered(): ShortArray {
+        val start = (pastAt - pastSize + past.size) % past.size
+        return ShortArray(pastSize) { past[(start + it) % past.size] }
+    }
+
+    companion object {
+        const val GATE = 40.0
+        private const val PAST = 16000 * 2
+        private const val STAY_AWAKE = 16000 * 3
+        private const val FALL = 0.85f
+
+        fun loudnessOf(pcm: ShortArray, length: Int): Double {
+            if (length <= 0) return 0.0
+            var sum = 0.0
+            var mean = 0.0
+            for (i in 0 until length) mean += pcm[i]
+            mean /= length
+            for (i in 0 until length) {
+                val v = pcm[i] - mean
+                sum += v * v
+            }
+            return sqrt(sum / length)
+        }
+    }
+}

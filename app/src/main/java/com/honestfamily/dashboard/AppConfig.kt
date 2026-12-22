@@ -5,8 +5,8 @@ import android.webkit.CookieManager
 import org.json.JSONObject
 
 object AppConfig {
-    const val BASE_WEB = "https://dashboard.honest-family.com"
-    const val BASE_API = "https://api.dashboard.honest-family.com/api"
+    const val BASE_WEB = BuildConfig.WEB_BASE
+    const val BASE_API = BuildConfig.API_BASE
 
     private const val PREFS = "hf_dashboard"
     private const val KEY_TOKEN = "token"

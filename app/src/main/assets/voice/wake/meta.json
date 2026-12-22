@@ -1,0 +1,12 @@
+{
+  "version": "0.1.0",
+  "embedding": "embedding.onnx",
+  "head": "head.onnx",
+  "average": 2,
+  "refractory": 25,
+  "thresholds": {
+    "low": 0.85,
+    "normal": 0.7,
+    "high": 0.5
+  }
+}

@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def testApi = providers.gradleProperty('apiBase').getOrNull()
+def testWeb = providers.gradleProperty('webBase').getOrNull()
+
 android {
     namespace 'com.honestfamily.dashboard'
     compileSdk 37
@@ -12,6 +15,15 @@ android {
         targetSdk 34
         versionCode 23
         versionName "4.0"
+        buildConfigField 'String', 'WEB_BASE', "\"${testWeb ?: 'https://dashboard.honest-family.com'}\""
+        buildConfigField 'String', 'API_BASE', "\"${testApi ?: 'https://api.dashboard.honest-family.com/api'}\""
+        manifestPlaceholders = [cleartext: testApi || testWeb ? 'true' : 'false']
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            if (testApi) {
+                abiFilters 'x86_64'
+            }
+        }
     }
 
     buildFeatures {
@@ -58,6 +70,7 @@ dependencies {
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     implementation 'com.google.android.gms:play-services-wearable:18.1.0'
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
 }

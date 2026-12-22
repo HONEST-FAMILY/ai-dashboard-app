@@ -1,0 +1,70 @@
+package com.honestfamily.dashboard.voice
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
+
+class WakeWatcherTest {
+    private class FakeScorer : WakeScorer {
+        var fed = 0
+        var resets = 0
+        var next = 0f
+
+        override fun accept(pcm: ShortArray, length: Int, onScore: (Float) -> Unit) {
+            fed += length
+            repeat(length / 1_280) { onScore(next) }
+        }
+
+        override fun reset() {
+            resets++
+        }
+    }
+
+    private val quiet = ShortArray(1_280) { if (it % 2 == 0) 6 else -6 }
+    private val loud = ShortArray(1_280) { (sin(it * 2 * PI * 220 / 16_000) * 3_000).toInt().toShort() }
+
+    @Test
+    fun `a quiet room costs no work`() {
+        val scorer = FakeScorer()
+        val watcher = WakeWatcher(scorer, WakeDecider(0.7f))
+        repeat(200) { assertFalse(watcher.accept(quiet, quiet.size)) }
+        assertEquals(0, scorer.fed)
+    }
+
+    @Test
+    fun `the first sound also brings the two seconds before it`() {
+        val scorer = FakeScorer()
+        val watcher = WakeWatcher(scorer, WakeDecider(0.7f))
+        repeat(50) { watcher.accept(quiet, quiet.size) }
+        watcher.accept(loud, loud.size)
+        assertEquals(1, scorer.resets)
+        assertEquals(32_000 + 1_280, scorer.fed)
+        watcher.accept(loud, loud.size)
+        assertEquals(32_000 + 2_560, scorer.fed)
+    }
+
+    @Test
+    fun `it goes back to rest after three quiet seconds`() {
+        val scorer = FakeScorer()
+        val watcher = WakeWatcher(scorer, WakeDecider(0.7f))
+        watcher.accept(loud, loud.size)
+        repeat(37) { watcher.accept(quiet, quiet.size) }
+        assertTrue(watcher.awake)
+        repeat(2) { watcher.accept(quiet, quiet.size) }
+        assertFalse(watcher.awake)
+        val fed = scorer.fed
+        watcher.accept(quiet, quiet.size)
+        assertEquals(fed, scorer.fed)
+    }
+
+    @Test
+    fun `it answers once for one call`() {
+        val scorer = FakeScorer().apply { next = 0.95f }
+        val watcher = WakeWatcher(scorer, WakeDecider(0.7f, 2, 25))
+        val heard = (0 until 20).count { watcher.accept(loud, loud.size) }
+        assertEquals(1, heard)
+    }
+}

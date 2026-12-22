@@ -1,0 +1,64 @@
+package com.honestfamily.dashboard.voice
+
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class Capture(file: File, private val detector: SpeechDetector, private val end: SpeechEnd) {
+    private val aac = AacFile(file)
+    private val finished = CountDownLatch(1)
+    private var closed = false
+
+    @Volatile
+    var blocks = 0
+        private set
+
+    @Volatile
+    var level = 0.0
+        private set
+
+    @Volatile
+    var loudest = 0.0
+        private set
+
+    val spokenMs: Long get() = end.spokenMs
+
+    val nothing: Boolean get() = end.step == SpeechEnd.Step.NOTHING || end.step == SpeechEnd.Step.WAITING
+
+    init {
+        detector.reset()
+    }
+
+    @Synchronized
+    fun take(pcm: ShortArray, length: Int) {
+        if (closed) return
+        blocks++
+        level = WakeWatcher.loudnessOf(pcm, length)
+        loudest = maxOf(loudest, level)
+        aac.write(pcm, length)
+        detector.accept(pcm, length) { end.push(it) }
+        if (end.step == SpeechEnd.Step.DONE || end.step == SpeechEnd.Step.NOTHING) finished.countDown()
+    }
+
+    fun await(stopped: () -> Boolean) {
+        var last = blocks
+        var still = 0
+        while (!finished.await(100, TimeUnit.MILLISECONDS)) {
+            if (stopped()) return
+            if (blocks == last) still++ else still = 0
+            last = blocks
+            if (still > LOST) return
+        }
+    }
+
+    @Synchronized
+    fun close() {
+        if (closed) return
+        closed = true
+        aac.close()
+    }
+
+    companion object {
+        private const val LOST = 50
+    }
+}

@@ -1,0 +1,120 @@
+package com.honestfamily.dashboard.voice
+
+import android.annotation.SuppressLint
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+
+class Ear(private val hear: (ShortArray, Int) -> Unit) {
+    @Volatile private var thread: Thread? = null
+    @Volatile private var device: AudioDeviceInfo? = null
+    @Volatile private var turn = 0
+
+    @Volatile
+    var working = false
+        private set
+
+    @Volatile
+    var silenced = false
+        private set
+
+    val open: Boolean get() = thread != null
+
+    @Synchronized
+    fun open(from: AudioDeviceInfo?) {
+        if (thread != null && device?.id == from?.id) return
+        device = from
+        turn++
+        if (thread == null) {
+            thread = Thread({ run() }, "voice-ear").apply { start() }
+        }
+    }
+
+    @Synchronized
+    fun close() {
+        val before = thread
+        thread = null
+        turn++
+        working = false
+        if (before != null && before !== Thread.currentThread()) before.join(1_000)
+    }
+
+    private fun run() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val block = ShortArray(BLOCK)
+        val me = Thread.currentThread()
+        while (thread === me) {
+            val mine = turn
+            val record = start()
+            if (record == null) {
+                working = false
+                pause(me)
+                continue
+            }
+            working = true
+            var blocks = 0
+            while (thread === me && turn == mine) {
+                val count = record.read(block, 0, BLOCK)
+                if (count <= 0) break
+                if (blocks++ % CHECK_EVERY == 0) silenced = isSilenced(record)
+                hear(block, count)
+            }
+            working = false
+            try {
+                record.stop()
+            } catch (e: IllegalStateException) {
+            }
+            record.release()
+            if (turn == mine) pause(me)
+        }
+    }
+
+    private fun pause(me: Thread) {
+        val until = SystemClock.uptimeMillis() + RETRY_MS
+        val mine = turn
+        while (thread === me && turn == mine && SystemClock.uptimeMillis() < until) SystemClock.sleep(100)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun start(): AudioRecord? {
+        return try {
+            val smallest = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val builder = AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(smallest, RATE * 2 * 2))
+            if (Build.VERSION.SDK_INT >= 30) builder.setPrivacySensitive(false)
+            val record = builder.build()
+            device?.let { record.setPreferredDevice(it) }
+            record.startRecording()
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                record
+            } else {
+                record.release()
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun isSilenced(record: AudioRecord): Boolean =
+        Build.VERSION.SDK_INT >= 29 && record.activeRecordingConfiguration?.isClientSilenced == true
+
+    companion object {
+        const val RATE = 16_000
+        const val BLOCK = 1_280
+        private const val CHECK_EVERY = 12
+        private const val RETRY_MS = 2_000L
+    }
+}
