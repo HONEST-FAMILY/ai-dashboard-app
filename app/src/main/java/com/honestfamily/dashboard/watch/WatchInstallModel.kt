@@ -61,7 +61,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private val app: Application get() = getApplication()
     private val handler = Handler(Looper.getMainLooper())
-    private val network = WatchNetwork(app)
+    private val network = WatchNetwork(app, ::note)
     private val finder = WatchFinder(app, ::note) { onSeen() }
     private val worker = Executors.newCachedThreadPool()
     private val turn = AtomicInteger()
@@ -69,10 +69,12 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private val notes = ArrayDeque<String>()
     private var visible = false
     private var paired = false
-    private var blind = false
     private var percent = 0
     private var loading: Future<WatchApk>? = null
     private var loadedAt = 0L
+
+    @Volatile
+    private var blind = false
 
     @Volatile
     private var loaded = 0
@@ -392,7 +394,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun locate(watch: KnownWatch, surelyOn: Boolean = false): Place {
-        glance(watch, 7_000)?.let { return it }
+        glance(watch, if (blind) 1_500 else 7_000)?.let { return it }
         val address = WatchSpot.address(watch.address) ?: throw TroubleException(Trouble.NO_PORT, "no address")
         network.away(address).takeIf { it != Trouble.NO_ANSWER }?.let { throw TroubleException(it, "looking for ${watch.address}") }
         note("looking for the port on ${watch.address}")

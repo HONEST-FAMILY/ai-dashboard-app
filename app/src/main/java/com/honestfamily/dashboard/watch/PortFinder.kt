@@ -18,7 +18,7 @@ class PortFinder(
     var whole = false
         private set
 
-    fun <T : Any> find(ports: IntRange = PORTS, limit: Long = 25_000, test: (Int) -> T?): T? {
+    fun <T : Any> find(ports: Iterable<Int> = PORTS, limit: Long = 30_000, test: (Int) -> T?): T? {
         val start = System.nanoTime()
         val end = start + limit * 1_000_000
         var alive = false
@@ -110,7 +110,7 @@ class PortFinder(
     }
 
     companion object {
-        val PORTS = 32768..60999
+        val PORTS = 32769..60999 step 2
         private const val AT_ONCE = 160
         private const val PATIENCE = 1_500_000_000L
         private const val SILENCE = 6_000_000_000L

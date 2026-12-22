@@ -46,6 +46,12 @@ class PortFinderTest {
     }
 
     @Test
+    fun portsSeenOnRealWatchesComeEarly() {
+        val first = PortFinder.PORTS.take(7_100)
+        for (port in listOf(37413, 40799, 32961, 44999)) assertTrue("$port", port in first)
+    }
+
+    @Test
     fun stopsWhenTold() {
         val start = System.nanoTime()
         assertNull(PortFinder(here, stopped = { true }).find(PortFinder.PORTS) { null })

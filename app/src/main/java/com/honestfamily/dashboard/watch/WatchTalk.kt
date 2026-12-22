@@ -51,6 +51,7 @@ class WatchTalk(private val adb: AdbConnection, private val log: (String) -> Uni
     companion object {
         const val PACKAGE = "com.honestfamily.dashboard"
         private const val WORKOUT = "com.honestfamily.dashboard.wear.WorkoutActivity"
+        private val NO_ROOM = listOf("INSUFFICIENT_STORAGE", "ENOSPC", "not enough space", "failed to allocate")
 
         fun versionIn(said: String): Long? = said.lines()
             .firstOrNull { it.trim().startsWith("package:$PACKAGE ") }
@@ -61,7 +62,7 @@ class WatchTalk(private val adb: AdbConnection, private val log: (String) -> Uni
 
         fun troubleIn(said: String): Trouble? = when {
             said.lines().any { it.trim() == "Success" } -> null
-            said.contains("INSUFFICIENT_STORAGE") || said.contains("ENOSPC") || said.contains("not enough space", true) -> Trouble.NO_ROOM
+            NO_ROOM.any { said.contains(it, true) } -> Trouble.NO_ROOM
             said.contains("UPDATE_INCOMPATIBLE") || said.contains("SHARED_USER_INCOMPATIBLE") -> Trouble.OTHER_MAKER
             said.contains("VERSION_DOWNGRADE") -> Trouble.NEWER_THERE
             said.contains("OLDER_SDK") || said.contains("NO_MATCHING_ABIS") || said.contains("MISSING_FEATURE") -> Trouble.WATCH_TOO_OLD
