@@ -13,15 +13,34 @@ class PortFinder(
     private val bind: (Socket) -> Unit = {},
     private val stopped: () -> Boolean = { false }
 ) {
+    var refused = 0
+        private set
+    var whole = false
+        private set
+
     fun <T : Any> find(ports: IntRange = PORTS, limit: Long = 25_000, test: (Int) -> T?): T? {
-        val end = System.nanoTime() + limit * 1_000_000
-        val rest = ports.iterator()
+        val start = System.nanoTime()
+        val end = start + limit * 1_000_000
+        var alive = false
+        var rest: Iterator<Int> = ports.iterator()
         val open = HashMap<SelectionKey, Long>()
         val heard = ArrayDeque<Int>()
+        val silent = ArrayList<Int>()
+        refused = 0
+        whole = false
         Selector.open().use { selector ->
             try {
-                while ((rest.hasNext() || open.isNotEmpty()) && System.nanoTime() < end && !stopped()) {
-                    while (rest.hasNext() && open.size < AT_ONCE) knock(selector, rest.nextInt(), heard)?.let { open[it] = System.nanoTime() }
+                while (System.nanoTime() < end && !stopped()) {
+                    if (!alive && refused == 0 && System.nanoTime() - start > SILENCE) break
+                    if (!rest.hasNext() && open.isEmpty()) {
+                        if (refused == 0 || silent.isEmpty()) {
+                            whole = true
+                            break
+                        }
+                        rest = silent.toList().iterator()
+                        silent.clear()
+                    }
+                    while (rest.hasNext() && open.size < AT_ONCE) knock(selector, rest.next(), heard)?.let { open[it] = System.nanoTime() }
                     while (heard.isNotEmpty()) test(heard.removeFirst())?.let { return it }
                     selector.select(50)
                     val answered = selector.selectedKeys().toList()
@@ -29,11 +48,15 @@ class PortFinder(
                     for (key in answered) {
                         open.remove(key)
                         val port = key.attachment() as Int
-                        if (listens(key)) test(port)?.let { return it }
+                        if (listens(key)) {
+                            alive = true
+                            test(port)?.let { return it }
+                        }
                     }
                     val old = System.nanoTime() - PATIENCE
                     open.entries.filter { it.value < old }.forEach { (key, _) ->
                         open.remove(key)
+                        silent.add(key.attachment() as Int)
                         shut(key)
                     }
                 }
@@ -57,6 +80,7 @@ class PortFinder(
                 channel.register(selector, SelectionKey.OP_CONNECT, port)
             }
         } catch (e: IOException) {
+            count(e)
             channel.close()
             null
         }
@@ -67,10 +91,15 @@ class PortFinder(
         return try {
             channel.finishConnect()
         } catch (e: IOException) {
+            count(e)
             false
         } finally {
             shut(key)
         }
+    }
+
+    private fun count(e: IOException) {
+        if (e.message.orEmpty().contains("refused", true)) refused++
     }
 
     private fun shut(key: SelectionKey) {
@@ -84,5 +113,6 @@ class PortFinder(
         val PORTS = 32768..60999
         private const val AT_ONCE = 160
         private const val PATIENCE = 1_500_000_000L
+        private const val SILENCE = 6_000_000_000L
     }
 }

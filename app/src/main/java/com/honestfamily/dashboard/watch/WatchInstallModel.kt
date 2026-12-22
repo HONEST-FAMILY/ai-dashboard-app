@@ -27,7 +27,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     enum class Stage(val from: Int, val to: Int) { LINK(0, 8), DOWNLOAD(8, 38), SEND(38, 88), FINISH(88, 96), OPEN(96, 100) }
     class Outcome(val fresh: Boolean, val opened: Boolean, val switchedOff: Boolean, val first: Boolean)
 
-    private class Place(val address: InetAddress, val port: Int)
+    private data class Place(val address: InetAddress, val port: Int)
     private class Cancelled : RuntimeException()
 
     var listener: (() -> Unit)? = null
@@ -45,6 +45,8 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         private set
     var waiting = false
         private set
+    var seesWireless = false
+        private set
     var stage = Stage.LINK
         private set
     var trouble: Trouble? = null
@@ -54,8 +56,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     val phoneReady: Boolean get() = network.ready
     val prefix: String get() = network.prefix
-    val seesWireless: Boolean get() = if (updating) mine() != null else other(finder.connect) != null
-    val seesPairing: Boolean get() = other(finder.pairing) != null
+    val seesPairing: Boolean get() = pairing() != null
     val progress: Int get() = stage.from + (stage.to - stage.from) * percent / 100
 
     private val app: Application get() = getApplication()
@@ -64,7 +65,9 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private val finder = WatchFinder(app, ::note) { onSeen() }
     private val worker = Executors.newCachedThreadPool()
     private val turn = AtomicInteger()
+    private val visit = AtomicInteger()
     private val notes = ArrayDeque<String>()
+    private var visible = false
     private var paired = false
     private var blind = false
     private var percent = 0
@@ -109,6 +112,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         updating = true
         load()
         work {
+            if (!network.ready) throw TroubleException(Trouble.NO_WIFI, "before looking")
             val place = glance(watch, 4_000)
             if (place == null) settle { go(Page.WIRELESS) } else install(watch, place)
         }
@@ -164,6 +168,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
                     install(watch, place)
                 }
             }
+            Trouble.NO_WIFI -> if (updating) update() else if (paired) resume() else go(Page.NEW_DEVICE)
             else -> if (linked) resume() else go(Page.NEW_DEVICE)
         }
     }
@@ -178,7 +183,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(address: String, port: String): Boolean {
         if (page != Page.CODE || code.length != CODE_SIZE) return false
-        val place = other(finder.pairing)?.let { Place(it.address, it.port) } ?: place(address, port)
+        val place = pairing() ?: place(address, port)
         if (place == null) {
             waiting = !byHand
             tell()
@@ -193,7 +198,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
             val watch = KnownWatch(service, "", place.address.hostAddress.orEmpty(), 0)
             remember(watch)
             settle { paired = true }
-            install(watch, locate(watch))
+            install(watch, locate(watch, true))
         }
         return true
     }
@@ -208,11 +213,13 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     fun report(): String = synchronized(notes) { notes.joinToString("\n") }
 
     fun shown() {
-        if (page in LOOKING) finder.start()
+        visible = true
+        look()
     }
 
     fun hidden() {
-        if (page != Page.WORKING) finder.stop()
+        visible = false
+        look()
     }
 
     override fun onCleared() {
@@ -233,14 +240,21 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         page = to
         waiting = false
         codeWrong = false
+        seesWireless = false
         handler.removeCallbacks(giveUpLooking)
-        if (to in LOOKING) finder.start() else finder.stop()
+        look()
         if (to == Page.CODE) {
             code = ""
             if (!again) byHand = false
             if (!byHand) handler.postDelayed(giveUpLooking, if (blind) LOOK_AGAIN_FOR else LOOK_FOR)
         }
         tell()
+    }
+
+    private fun look() {
+        val here = visit.incrementAndGet()
+        if (page == Page.WORKING || (visible && page in LOOKING)) finder.start() else finder.stop()
+        if (visible && page == Page.WIRELESS) awaitWireless(here)
     }
 
     private fun tell() {
@@ -252,14 +266,42 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         when {
             page == Page.NEW_DEVICE && seesPairing -> go(Page.CODE)
             page == Page.CODE && seesPairing && code.length == CODE_SIZE -> pair("", "")
-            page == Page.WIRELESS && updating && seesWireless -> resume()
             else -> tell()
         }
     }
 
-    private fun mine(): WatchSpot? = known?.let { WatchSpot.named(finder.connect, it.service) }
+    private fun awaitWireless(here: Int) {
+        val watch = known.takeIf { updating }
+        worker.execute {
+            attempt.set(turn.get())
+            val door = Door()
+            val last = watch?.let { place(it.address, it.port.toString()) }
+            try {
+                while (here == visit.get()) {
+                    val place = door.first(seen(watch) + listOfNotNull(last))
+                    if (place != null) {
+                        handler.post { if (here == visit.get()) onWireless(watch, place) }
+                        break
+                    }
+                    Thread.sleep(300)
+                }
+            } catch (e: Cancelled) {
+            } catch (e: InterruptedException) {
+            }
+        }
+    }
 
-    private fun other(spots: List<WatchSpot>): WatchSpot? = WatchSpot.pick(spots, network.addresses)
+    private fun onWireless(watch: KnownWatch?, place: Place) {
+        seesWireless = true
+        if (watch == null) tell() else work { install(watch, place) }
+    }
+
+    private fun pairing(): Place? = WatchSpot.pick(finder.pairing, network.addresses)?.let { Place(it.address, it.port) }
+
+    private fun seen(watch: KnownWatch?): List<Place> {
+        val spots = if (watch == null) WatchSpot.others(finder.connect, network.addresses) else WatchSpot.named(finder.connect, watch.service)
+        return spots.map { Place(it.address, it.port) }
+    }
 
     private fun place(address: String, port: String): Place? {
         return Place(WatchSpot.address(address) ?: return null, WatchSpot.port(port) ?: return null)
@@ -338,29 +380,47 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private fun glance(watch: KnownWatch, patience: Long): Place? {
         val start = SystemClock.elapsedRealtime()
-        var last = place(watch.address, watch.port.toString())
-        while (SystemClock.elapsedRealtime() - start < patience) {
+        val last = place(watch.address, watch.port.toString())
+        val door = Door()
+        while (true) {
             live()
-            WatchSpot.named(finder.connect, watch.service)?.let { return Place(it.address, it.port) }
-            if (last != null && SystemClock.elapsedRealtime() - start > 1_000) {
-                if (answers(last)) return last
-                last = null
-            }
+            val waited = SystemClock.elapsedRealtime() - start
+            if (waited >= patience) return null
+            door.first(seen(watch) + listOfNotNull(last.takeIf { waited > 1_000 }))?.let { return it }
             Thread.sleep(150)
         }
-        return null
     }
 
-    private fun locate(watch: KnownWatch): Place {
+    private fun locate(watch: KnownWatch, surelyOn: Boolean = false): Place {
         glance(watch, 7_000)?.let { return it }
         val address = WatchSpot.address(watch.address) ?: throw TroubleException(Trouble.NO_PORT, "no address")
         network.away(address).takeIf { it != Trouble.NO_ANSWER }?.let { throw TroubleException(it, "looking for ${watch.address}") }
         note("looking for the port on ${watch.address}")
         val mine = attempt.get()
-        return PortFinder(address, network::bind) { mine != turn.get() }
-            .find { port -> Place(address, port).takeIf { answers(it) } }
-            ?.also { note("port ${it.port}") }
-            ?: throw TroubleException(Trouble.NO_PORT, "no port found")
+        val search = PortFinder(address, network::bind) { mine != turn.get() }
+        search.find { port -> Place(address, port).takeIf { answers(it) } }?.let {
+            note("port ${it.port}")
+            return it
+        }
+        live()
+        val off = !surelyOn && search.whole && search.refused > 0
+        throw TroubleException(if (off) Trouble.SWITCHED_OFF else Trouble.NO_PORT, "no port, refused ${search.refused}, whole ${search.whole}")
+    }
+
+    private inner class Door {
+        private val closed = HashMap<Place, Long>()
+
+        fun first(places: List<Place>): Place? {
+            for (place in places.distinct()) {
+                val since = closed[place]
+                if (since != null && SystemClock.elapsedRealtime() - since < KNOCK_AGAIN) continue
+                live()
+                if (answers(place)) return place
+                if (since == null) note("closed ${place.address.hostAddress}:${place.port}")
+                closed[place] = SystemClock.elapsedRealtime()
+            }
+            return null
+        }
     }
 
     private fun answers(place: Place): Boolean = try {
@@ -500,7 +560,8 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         private const val LOOK_FOR = 15_000L
         private const val LOOK_AGAIN_FOR = 4_000L
         private const val FRESH_FOR = 600_000L
-        private val LOOKING = setOf(Page.WIRELESS, Page.NEW_DEVICE, Page.CODE, Page.WORKING)
+        private const val KNOCK_AGAIN = 2_000L
+        private val LOOKING = setOf(Page.WIRELESS, Page.NEW_DEVICE, Page.CODE)
         private val attempt = ThreadLocal<Int>()
     }
 }
