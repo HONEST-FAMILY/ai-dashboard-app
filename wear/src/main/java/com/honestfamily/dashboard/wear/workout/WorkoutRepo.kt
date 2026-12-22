@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.abs
 
 class WorkoutRepo private constructor(private val app: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -109,7 +110,7 @@ class WorkoutRepo private constructor(private val app: Context) {
             settle()
             pairing.resume()
             if (signedOut) pairing.start()
-            val old = System.currentTimeMillis() - fetchedAt > FRESH_MS
+            val old = abs(System.currentTimeMillis() - fetchedAt) > FRESH_MS
             if (old || homeState.value !is Home.Work) kick(true) else if (!saved.outbox.empty) kick(false)
         }
     }
@@ -299,6 +300,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private fun update(next: Saved) {
         saved = next
         disk.save(next)
+        timerState.value?.let { if (!Flow.stands(next, it)) setTimer(null) }
         publish()
     }
 
@@ -336,7 +338,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         val canPull = fresh?.preview != null && fresh.date == today
         if (doc != null) {
             val outcome = saved.outcome ?: Outcome(doc.date, doc.slot, doc.title)
-            return Home.Done(outcome, outcome.next ?: fresh?.next, canPull && outcome.sent)
+            return Home.Done(outcome, outcome.next ?: fresh?.after(doc.date), canPull && outcome.sent)
         }
         if (signedOut) return Home.Pair(pairing.code, pairFailed)
         if (fresh == null || (fresh.date != today && !fresh.setupNeeded)) {
@@ -437,7 +439,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private suspend fun sendFinish(op: FinishOp, key: String): Boolean {
         val look = withContext(Dispatchers.IO) { WatchApi.get("/fitness/live?date=${op.date}&slot=${op.slot}", key) }
         if (look.ok && ServerLive.of(look.data)?.finished == true) {
-            update(saved.copy(outbox = saved.outbox.sent(op.id)))
+            update(saved.answered(op))
             return load(key)
         }
         if (!look.ok && !refused(look.code)) return failed(look.code, key)
@@ -445,9 +447,11 @@ class WorkoutRepo private constructor(private val app: Context) {
         if (op.rating != null) body.put("rating", op.rating)
         val at = System.currentTimeMillis()
         val reply = withContext(Dispatchers.IO) { WatchApi.post("/fitness/complete", key, body) }
-        val ok = settleSent(op, reply, key) { keep(it, at) }
-        if (ok && !reply.ok) return load(key)
-        return ok
+        if (refused(reply.code)) {
+            update(saved.answered(op, reply.message ?: "서버가 이 기록을 받지 않았어요."))
+            return load(key)
+        }
+        return settleSent(op, reply, key) { keep(it, at) }
     }
 
     private fun settleSent(op: Op, reply: WatchApi.Reply, key: String, take: (JSONObject) -> Saved?): Boolean {

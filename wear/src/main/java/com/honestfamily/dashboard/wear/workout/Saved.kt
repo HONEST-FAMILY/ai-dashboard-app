@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.wear.workout
 
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.abs
 
 data class Saved(
     val payload: Payload? = null,
@@ -49,7 +50,7 @@ data class Saved(
         if (open.closed) return this
         return copy(
             doc = open.copy(closedAt = now),
-            outcome = Outcome(open.date, open.slot, open.title, next = payload?.next?.takeIf { it.date > open.date }),
+            outcome = Outcome(open.date, open.slot, open.title, next = payload?.after(open.date)),
             outbox = outbox.finish(open.date, open.slot, rating, clientId),
         )
     }
@@ -57,6 +58,14 @@ data class Saved(
     fun lateFinished(clientId: String): Saved {
         val open = late ?: return this
         return copy(late = null, outbox = outbox.finish(open.date, open.slot, null, clientId))
+    }
+
+    fun answered(op: FinishOp, refusal: String? = null): Saved {
+        val mine = outcome?.takeIf { it.date == op.date && it.slot == op.slot }
+        return copy(
+            outcome = mine?.copy(sent = refusal == null, refusal = refusal) ?: outcome,
+            outbox = outbox.sent(op.id),
+        )
     }
 
     fun pulled(today: String): Saved {
@@ -97,7 +106,7 @@ data class Saved(
             val result = fresh.completed?.takeIf { it.slot == waiting.slot }
                 ?: fresh.done.lastOrNull { it.slot == waiting.slot && fresh.date == waiting.date }
             if (result != null) {
-                next = next.copy(outcome = waiting.copy(lines = result.lines, next = fresh.next, sent = true))
+                next = next.copy(outcome = waiting.copy(lines = result.lines, next = fresh.after(waiting.date), sent = true, refusal = null))
             }
         }
         return next.settled(now)
@@ -111,7 +120,7 @@ data class Saved(
     private fun leftBehind(today: String, now: Long): Saved {
         val open = doc ?: return this
         if (open.date == today) return this
-        if (open.closed) return if (open.date < today) copy(doc = null, outcome = null) else this
+        if (open.closed) return if (abs(now - open.closedAt) < RESULT_MS) this else copy(doc = null, outcome = null)
         if (!open.started) return copy(doc = null)
         if (now - open.touchedAt < CARRY_MS) return this
         if (open.board.finished) {
@@ -158,6 +167,7 @@ data class Saved(
 
     companion object {
         const val CARRY_MS = 4L * 60 * 60 * 1000
+        const val RESULT_MS = 30L * 60 * 1000
 
         fun of(json: JSONObject?, payload: Payload?): Saved {
             if (json == null) return Saved(payload = payload)

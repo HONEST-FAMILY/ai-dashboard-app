@@ -53,6 +53,7 @@ class WorkoutActivity : ComponentActivity() {
 
         override fun onExitAmbient() {
             face.ambient = false
+            repo.show()
         }
     }
 

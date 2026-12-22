@@ -165,6 +165,89 @@ class SavedTest {
     }
 
     @Test
+    fun resultStaysForAWhileWhenFinishedAfterMidnight() {
+        val night = Sample.at(Sample.TODAY, 23, 50)
+        val end = Sample.at(Sample.TOMORROW, 0, 10)
+        val saved = open(now = night).checked("warmup#1", true, night).finished("ok", "id-1", end)
+        assertEquals(Sample.TODAY, saved.outbox.ops.last().date)
+        val completed = JSONObject().put("id", 1).put("slot", Sample.STRENGTH).put("title", "근력 A")
+            .put("rating_label", "딱 좋았다").put("adjustments", JSONArray(listOf("레그프레스 105kg → 110kg")))
+        val interval = Sample.workout(Sample.INTERVAL, "심폐 인터벌", Sample.phases("i", Triple("워밍업", 60, false)))
+        val fresh = Sample.payload(
+            date = Sample.TOMORROW, workout = interval, completed = completed,
+            next = Sample.next("2026-12-26", Sample.SWIM, "수영"), at = end + 1000,
+        )
+        val after = saved.copy(outbox = Outbox()).received(fresh, end + 1000)
+        assertTrue(after.doc!!.closed)
+        assertEquals(listOf("레그프레스 105kg → 110kg"), after.outcome!!.lines)
+        assertEquals(NextDay(Sample.TOMORROW, Sample.INTERVAL, "심폐 인터벌"), after.outcome.next)
+        assertTrue(after.settled(end + 29 * 60_000).doc!!.closed)
+        val later = after.settled(end + 31 * 60_000)
+        assertEquals(Sample.INTERVAL, later.doc!!.slot)
+        assertFalse(later.doc.closed)
+        assertNull(later.outcome)
+    }
+
+    @Test
+    fun refusedFinishIsToldAndNotSentAgain() {
+        val saved = open().checked("warmup#1", true, morning).finished("ok", "id-1", morning + 1000)
+        val op = saved.outbox.ops.last() as FinishOp
+        val told = saved.answered(op, "그날은 이미 완료 기록이 있어요.")
+        assertTrue(told.outbox.ops.none { it is FinishOp })
+        assertFalse(told.outcome!!.sent)
+        assertEquals("그날은 이미 완료 기록이 있어요.", told.outcome.refusal)
+        assertEquals(told, Saved.of(JSONObject(told.toJson().toString()), told.payload))
+        val session = JSONObject().put("slot", Sample.STRENGTH).put("title", "근력 A").put("adjustments", JSONArray())
+        val listed = told.copy(outbox = Outbox())
+            .received(Sample.payload(mode = "done", workout = null, done = JSONArray().put(session), at = morning + 3000), morning + 3000)
+        assertTrue(listed.outcome!!.sent)
+        assertNull(listed.outcome.refusal)
+    }
+
+    @Test
+    fun finishTheServerAlreadyHasCountsAsSent() {
+        val saved = open().finished("ok", "id-1", morning + 1000)
+        val done = saved.answered(saved.outbox.ops.last() as FinishOp)
+        assertTrue(done.outbox.empty)
+        assertTrue(done.outcome!!.sent)
+        assertNull(done.outcome.refusal)
+    }
+
+    @Test
+    fun answerForAnOlderWorkoutLeavesTodaysResultAlone() {
+        val old = FinishOp(90, "2026-12-20", Sample.SWIM, null, "id-0")
+        val saved = open().finished("ok", "id-1", morning + 1000)
+        assertEquals(saved.outcome, saved.answered(old, "늦었어요").outcome)
+    }
+
+    @Test
+    fun resultDoesNotGetStuckAfterTheClockMovedBack() {
+        val saved = open(now = morning).finished("ok", "id-1", morning).copy(outbox = Outbox())
+        assertNull(saved.settled(Sample.at("2026-12-20", 9)).doc)
+    }
+
+    @Test
+    fun finishedWorkoutMakesRoomTheNextMorning() {
+        val saved = open().finished("ok", "id-1", morning + 1000).copy(outbox = Outbox())
+        val next = saved.settled(Sample.at(Sample.TOMORROW, 7))
+        assertNull(next.doc)
+        assertNull(next.outcome)
+    }
+
+    @Test
+    fun nextWorkoutIsNeverTheOneJustDone() {
+        val rest = Sample.payload(
+            mode = "rest", workout = null,
+            preview = Sample.workout(Sample.SWIM, "수영", Sample.swim("free", "자유형 25m", 8, 30)),
+            next = Sample.next(Sample.TOMORROW, Sample.SWIM, "수영"),
+        )
+        val noon = Sample.at(Sample.TOMORROW, 12)
+        val done = Saved().received(rest, morning).settled(noon).finished("ok", "id-1", noon)
+        assertEquals(Sample.SWIM, done.doc!!.slot)
+        assertNull(done.outcome!!.next)
+    }
+
+    @Test
     fun halfDoneWorkoutIsAskedAboutTheNextMorning() {
         val saved = open().checked("warmup#1", true, morning)
         val next = saved.settled(Sample.at(Sample.TOMORROW, 7))

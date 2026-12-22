@@ -227,7 +227,15 @@ private fun TransformingLazyColumnScope.feel(label: String, ground: Color, ink: 
 }
 
 @Composable
-fun DonePage(outcome: Outcome, next: NextDay?, today: String, canPull: Boolean, pull: () -> Unit) {
+fun DonePage(
+    outcome: Outcome,
+    next: NextDay?,
+    today: String,
+    canPull: Boolean,
+    unlinked: Boolean,
+    connect: () -> Unit,
+    pull: () -> Unit,
+) {
     Page { spec ->
         item(key = "badge") {
             Box(
@@ -250,6 +258,11 @@ fun DonePage(outcome: Outcome, next: NextDay?, today: String, canPull: Boolean, 
                     outcome.lines.take(3).forEach { Say(it, words(13.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.3f)) }
                 }
             }
+        } else if (outcome.refusal != null) {
+            body("이 운동은 기록되지 않았어요.\n${outcome.refusal}", spec)
+        } else if (unlinked) {
+            body("폰과 연결이 풀려서 기록을 아직 못 보냈어요", spec)
+            item(key = "link") { MenuCard(R.drawable.ic_undo, "다시 연결하기", null, spec, connect) }
         } else if (!outcome.sent) {
             body("기록은 시계에 저장했어요. 인터넷이 되면 저절로 보내요.", spec)
         }
