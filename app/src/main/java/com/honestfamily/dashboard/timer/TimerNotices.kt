@@ -23,7 +23,7 @@ class TimerNotices(private val context: Context) {
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(TURN, "휴식 끝 알림", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(TURN, "쉬는 시간 끝 알림", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "쉬는 시간이 끝나면 다음에 할 것을 보여 줍니다"
                 setSound(null, null)
                 enableVibration(false)
@@ -69,9 +69,9 @@ class TimerNotices(private val context: Context) {
             .setContentIntent(open())
             .setTimeoutAfter(TURN_KEEP_MS)
         if (row != null) {
-            builder.setContentTitle(if (loud) "휴식 끝, 시작하세요" else "지금 할 차례")
+            builder.setContentTitle(if (loud) "쉬는 시간 끝, 시작하세요" else "지금 할 차례")
                 .setContentText(row.text)
-                .addAction(0, if (row.restSec > 0 && turn.queue.size > 1) "세트 끝, 휴식 시작" else "세트 끝", service(TimerService.ACTION_SET_DONE, 4))
+                .addAction(0, "세트 완료", service(TimerService.ACTION_SET_DONE, 4))
         } else if (loud) {
             builder.setContentTitle("시간 끝").setContentText("체력훈련으로 돌아가기")
         } else {

@@ -14,7 +14,8 @@ class BootReceiver : BroadcastReceiver() {
             ReminderScheduler.sync(context)
         }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            if (VoicePrefs.on(context) && VoiceService.running == null) VoiceNotices(context).off()
+            val why = if (intent.action == Intent.ACTION_BOOT_COMPLETED) "폰을 다시 시작해서 그래요." else "앱을 업데이트해서 그래요."
+            if (VoicePrefs.on(context) && VoiceService.running == null) VoiceNotices(context).off(why)
         }
     }
 }
