@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
@@ -71,7 +72,10 @@ class WatchInstallActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var entered: Page? = null
+    private var enteredAt = 0L
+    private var left: Page? = null
     private var addressWrong = false
+    private var asking: AlertDialog? = null
     private var line = 0
 
     private val turnLine = object : Runnable {
@@ -117,7 +121,7 @@ class WatchInstallActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.watch_back).setOnClickListener { leave() }
         onBackPressedDispatcher.addCallback(this) { leave() }
-        main.setOnClickListener { goOn() }
+        main.setOnClickListener { if (SystemClock.uptimeMillis() - enteredAt >= DOUBLE_TAP) goOn() }
         second.setOnClickListener { other() }
         code.doAfterTextChanged { model.typeCode(it.toString()) }
         address.doAfterTextChanged {
@@ -135,6 +139,16 @@ class WatchInstallActivity : AppCompatActivity() {
                 true
             }
         }
+        if (savedInstanceState != null) {
+            val page = Page.entries.find { it.name == savedInstanceState.getString(PAGE) }
+            if (page != null) model.comeBack(page, savedInstanceState.getBoolean(UPDATING))
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PAGE, model.page.name)
+        outState.putBoolean(UPDATING, model.updating)
     }
 
     override fun onStart() {
@@ -150,7 +164,13 @@ class WatchInstallActivity : AppCompatActivity() {
         model.listener = null
         if (!isChangingConfigurations) model.hidden()
         handler.removeCallbacksAndMessages(null)
+        left = entered
         entered = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        asking?.dismiss()
     }
 
     private fun render() {
@@ -159,8 +179,11 @@ class WatchInstallActivity : AppCompatActivity() {
     }
 
     private fun enter(page: Page) {
-        val from = entered
+        val from = entered ?: left
+        val again = page == from
         entered = page
+        enteredAt = SystemClock.uptimeMillis()
+        if (page != Page.WORKING) asking?.dismiss()
         val guide = GUIDES[page]
         val help = if (page == Page.TROUBLE) HELP[model.trouble] ?: UNKNOWN else null
         step.text = if (guide == null || model.updating) "" else getString(R.string.watch_install_step, guide.number)
@@ -194,6 +217,7 @@ class WatchInstallActivity : AppCompatActivity() {
                 when (model.trouble) {
                     Trouble.PHONE_TOO_OLD, Trouble.NEWER_THERE -> 0
                     Trouble.NO_WIFI -> R.string.watch_install_wifi_open
+                    Trouble.VPN_ON -> R.string.watch_install_vpn_open
                     else -> R.string.watch_install_copy
                 }
             )
@@ -211,8 +235,10 @@ class WatchInstallActivity : AppCompatActivity() {
                 say(text, R.string.watch_install_port_text)
                 main.setText(R.string.watch_install_port_button)
                 picture.frame = WatchFrame.ADDRESS
-                address.setText(model.known?.address?.ifEmpty { null } ?: model.prefix)
-                port.setText("")
+                if (!again) {
+                    if (from != Page.TROUBLE || address.text.isEmpty()) address.setText(model.likelyAddress)
+                    port.setText("")
+                }
             }
             Page.WORKING -> {
                 picture.frame = WatchFrame.APP
@@ -231,7 +257,7 @@ class WatchInstallActivity : AppCompatActivity() {
         val awake = page !in setOf(Page.HOME, Page.DONE, Page.TROUBLE)
         if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         scroll.scrollTo(0, 0)
-        if (from != null) {
+        if (from != null && !again) {
             scroll.alpha = 0f
             scroll.animate().alpha(1f).setDuration(180).start()
         }
@@ -304,15 +330,19 @@ class WatchInstallActivity : AppCompatActivity() {
             main.setText(R.string.watch_install_home_button)
             return
         }
+        show(second, R.string.watch_install_other_watch)
+        if (watch.at == 0L) {
+            say(title, R.string.watch_install_title)
+            say(text, R.string.watch_install_paired_text)
+            main.setText(R.string.watch_install_paired_button)
+            return
+        }
         say(title, R.string.watch_install_update_title)
         text.isVisible = true
         text.text = if (watch.name.isEmpty()) getString(R.string.watch_install_update_plain) else getString(R.string.watch_install_update_text, watch.name)
         main.setText(R.string.watch_install_update_button)
-        show(second, R.string.watch_install_other_watch)
-        if (watch.at > 0) {
-            hint.isVisible = true
-            hint.text = getString(R.string.watch_install_update_last, SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(watch.at)))
-        }
+        hint.isVisible = true
+        hint.text = getString(R.string.watch_install_update_last, SimpleDateFormat("M월 d일", Locale.KOREA).format(Date(watch.at)))
     }
 
     private fun done() {
@@ -377,7 +407,11 @@ class WatchInstallActivity : AppCompatActivity() {
             Page.HOME -> model.begin()
             Page.SAME_WIFI -> openWifi()
             Page.WORKING -> leave()
-            Page.TROUBLE -> if (model.trouble == Trouble.NO_WIFI) openWifi() else copyReport()
+            Page.TROUBLE -> when (model.trouble) {
+                Trouble.NO_WIFI -> openWifi()
+                Trouble.VPN_ON -> open(Settings.ACTION_VPN_SETTINGS, Settings.ACTION_SETTINGS)
+                else -> copyReport()
+            }
             else -> Unit
         }
     }
@@ -387,7 +421,8 @@ class WatchInstallActivity : AppCompatActivity() {
             if (!model.back()) finish()
             return
         }
-        AlertDialog.Builder(this)
+        asking?.dismiss()
+        asking = AlertDialog.Builder(this)
             .setTitle(R.string.watch_install_stop_title)
             .setMessage(R.string.watch_install_stop_text)
             .setPositiveButton(R.string.watch_install_stop_no, null)
@@ -411,10 +446,14 @@ class WatchInstallActivity : AppCompatActivity() {
 
     private fun openWifi() {
         val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+        open(panel, Settings.ACTION_WIFI_SETTINGS)
+    }
+
+    private fun open(first: String, other: String) {
         try {
-            startActivity(Intent(panel))
+            startActivity(Intent(first))
         } catch (e: Exception) {
-            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            startActivity(Intent(other))
         }
     }
 
@@ -476,6 +515,9 @@ class WatchInstallActivity : AppCompatActivity() {
     companion object {
         private val QUOTED = Regex("‘[^’]+’")
         private const val LONG_NAME = 14
+        private const val DOUBLE_TAP = 300L
+        private const val PAGE = "page"
+        private const val UPDATING = "updating"
 
         private val STAGES = mapOf(
             Stage.LINK to R.string.watch_install_stage_link,
@@ -520,6 +562,7 @@ class WatchInstallActivity : AppCompatActivity() {
             Trouble.PHONE_TOO_OLD to Help(R.string.watch_trouble_phone_old, R.string.watch_trouble_phone_old_do, R.string.watch_install_done_button, null),
             Trouble.NO_WIFI to Help(R.string.watch_trouble_no_wifi, R.string.watch_trouble_no_wifi_do, R.string.watch_install_again, null),
             Trouble.OTHER_WIFI to Help(R.string.watch_trouble_other_wifi, R.string.watch_trouble_other_wifi_do, R.string.watch_install_again, WatchFrame.WIFI),
+            Trouble.VPN_ON to Help(R.string.watch_trouble_vpn, R.string.watch_trouble_vpn_do, R.string.watch_install_again, null),
             Trouble.CODE_CLOSED to Help(R.string.watch_trouble_code_closed, R.string.watch_trouble_code_closed_do, R.string.watch_trouble_code_closed_button, WatchFrame.REGISTER),
             Trouble.WRONG_ADDRESS to Help(R.string.watch_trouble_address, R.string.watch_trouble_address_do, R.string.watch_trouble_address_button, null),
             Trouble.NO_ANSWER to Help(R.string.watch_trouble_no_answer, R.string.watch_trouble_no_answer_do, R.string.watch_install_again, null),
