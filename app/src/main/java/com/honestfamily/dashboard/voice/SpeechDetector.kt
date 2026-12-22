@@ -1,7 +1,6 @@
 package com.honestfamily.dashboard.voice
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -9,7 +8,7 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 class SpeechDetector(model: ByteArray) : AutoCloseable {
-    private val environment: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val environment = Onnx.environment
     private val session: OrtSession = OrtSession.SessionOptions().use {
         it.setIntraOpNumThreads(1)
         it.setInterOpNumThreads(1)

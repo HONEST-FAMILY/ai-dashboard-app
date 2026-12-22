@@ -1,7 +1,6 @@
 package com.honestfamily.dashboard.voice
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import java.nio.ByteBuffer
@@ -119,7 +118,7 @@ class MelFrontEnd(private val config: WakeConfig) {
 }
 
 class WakeWordEngine(embedding: ByteArray, head: ByteArray, private val config: WakeConfig = WakeConfig()) : AutoCloseable {
-    private val environment: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val environment = Onnx.environment
     private val embeddingSession: OrtSession = session(embedding)
     private val headSession: OrtSession = session(head)
     private val embeddingInput = embeddingSession.inputNames.first()
