@@ -353,7 +353,29 @@ def digits(text):
     phone.shell(f"input text {text}; input tap 540 370" if SIZE == "phone" else f"input text {text}; input tap 750 300")
 
 
-def first():
+def busy(seconds=8):
+    write = "while :; do dd if=/dev/zero of=/data/local/tmp/load{0} bs=1048576 count=48 conv=fsync; done"
+    watch.shell(" ".join(f"(timeout {seconds} sh -c '{write.format(i)}'; rm -f /data/local/tmp/load{i}) < /dev/null > /dev/null 2>&1 &" for i in (1, 2, 3)))
+
+
+def refused(after):
+    said = watch.shell("logcat -d -v time -s adbd AdbDebuggingManager").split("\n")
+    at = max((i for i, l in enumerate(said) if after in l), default=-1)
+    return sum("CERTIFICATE_VERIFY_FAILED" in l for l in said[at + 1:])
+
+
+def since(word):
+    said = notes()
+    at = max((i for i, n in enumerate(said) if n.startswith(word)), default=len(said))
+    return said[at:]
+
+
+def tries(said):
+    linked = next((i for i, n in enumerate(said) if n.startswith("cmd ")), len(said))
+    return sum(n.startswith("open ") for n in said[:linked])
+
+
+def first(before=None):
     wireless(True)
     screen()
     to_code(None)
@@ -362,6 +384,8 @@ def first():
     code, _, _ = ask_code()
     titled("뜬 숫자", seconds=25)
     until(lambda: phone.find("워치를 찾았어요"), 12, 0.5)
+    if before:
+        before()
     digits(code)
 
 
@@ -501,6 +525,8 @@ def auto():
     press()
     done = titled("워치가 이 폰을 잊었어요", seconds=60)
     check("열쇠가 달라지면 다시 맞추라고 함", done, done)
+    asked = [n for n in since("phone ") if n.startswith(("open ", "FORGOTTEN"))]
+    check("오래전에 잊은 워치에는 한 번만 물어보고 바로 말함", len(asked) == 2 and asked[1].startswith("FORGOTTEN"), asked)
     both("c02_forgotten")
     story("잊은 워치 기록")
     press()
@@ -515,7 +541,17 @@ def auto():
     both("c03_again")
     story("다시 맞춘 기록")
     info("남아 있던 옛 주소", [n for n in notes() if n.startswith("closed ") or " (2) " in n])
+    info("맞춘 뒤 워치가 새 열쇠를 거절한 횟수", refused("Pairing succeeded"))
     press()
+
+    for i in (1, 2, 3):
+        phone.shell(f"am force-stop {APP}; rm -rf /data/data/{APP}/no_backup/watch")
+        first(busy)
+        done = titled("앱이 열렸어요", "설치했어요", "최신 앱", "잊었어요", seconds=120)
+        said = since("paired with")
+        check(f"워치가 새 열쇠를 늦게 적어도 기다렸다가 이어서 됨 {i}", done and "잊었" not in done and not any(n.startswith("FORGOTTEN") for n in said), done or title())
+        info("맞춘 뒤 연결해 본 횟수", [tries(said), "워치가 거절한 횟수", refused("Pairing succeeded")])
+        press()
 
     info("진짜 내려받는 주소를 쓰는 앱", phone.adb("install", "-r", "-g", APKS + "app-live.apk", timeout=240)[-200:])
     was = version()

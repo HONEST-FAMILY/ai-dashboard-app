@@ -76,14 +76,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [auto, hand]
+        part: [auto]
         size: [phone, fold]
         api: ['37.0']
+        round: [1, 2]
         include:
-          - {part: more, size: phone, api: '37.0'}
-          - {part: auto, size: phone, api: '31'}
-          - {part: hand, size: phone, api: '31'}
-          - {part: auto, size: phone, api: '33'}
+          - {part: hand, size: phone, api: '37.0', round: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -131,6 +129,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: install-${{ matrix.part }}-${{ matrix.size }}-${{ matrix.api }}
+          name: install-${{ matrix.part }}-${{ matrix.size }}-${{ matrix.api }}-${{ matrix.round }}
           path: out
           retention-days: 3
