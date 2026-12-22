@@ -64,6 +64,18 @@
             android:exported="false"
             android:foregroundServiceType="health" />
 
+        <service
+            android:name=".workout.WorkoutTile"
+            android:description="@string/workout_tile"
+            android:exported="true"
+            android:icon="@drawable/workout_mark"
+            android:label="@string/workout_name"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".workout.WorkoutReceiver"
             android:exported="true">

@@ -24,21 +24,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
-sealed interface Home {
-    data object Loading : Home
-    data class Pair(val code: String?, val failed: Boolean) : Home
-    data class Trouble(val offline: Boolean, val busy: Boolean) : Home
-    data object NotStarted : Home
-    data class Late(val doc: Doc) : Home
-    data class Work(val doc: Doc) : Home
-    data class Done(val outcome: Outcome, val more: NextDay?, val canPull: Boolean) : Home
-    data class Rest(val next: NextDay?, val canPull: Boolean) : Home
-}
-
-data class Link(val waiting: Int = 0, val offline: Boolean = false, val signedOut: Boolean = false, val busy: Boolean = false)
-
-data class Cue(val id: Long, val row: WorkoutRow?, val until: Long)
-
 class WorkoutRepo private constructor(private val app: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val disk = Disk(app)
@@ -60,6 +45,8 @@ class WorkoutRepo private constructor(private val app: Context) {
     private var again = false
     private var wantFetch = false
     private var retry: Job? = null
+    private var tileFace: TileFace? = null
+    private var tileJob: Job? = null
 
     private val homeState = MutableStateFlow<Home>(Home.Loading)
     private val linkState = MutableStateFlow(Link())
@@ -318,6 +305,19 @@ class WorkoutRepo private constructor(private val app: Context) {
             signedOut = signedOut,
             busy = fetching,
         )
+        retile()
+    }
+
+    private fun retile() {
+        if (!loaded) return
+        val face = TileFace.of(homeState.value, Day.of(System.currentTimeMillis()))
+        if (face == tileFace) return
+        tileFace = face
+        tileJob?.cancel()
+        tileJob = scope.launch {
+            delay(TILE_MS)
+            withContext(Dispatchers.Default) { WorkoutTile.refresh(app) }
+        }
     }
 
     private fun view(): Home {
@@ -529,6 +529,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         private const val CUE_MS = 3_200L
         private const val EARLY_MS = 60L
         private const val NOTICE_MS = 900L
+        private const val TILE_MS = 1_500L
 
         @SuppressLint("StaticFieldLeak")
         @Volatile

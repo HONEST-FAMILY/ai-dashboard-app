@@ -12,6 +12,9 @@ object Day {
 
     fun of(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
 
+    fun untilNext(ms: Long): Long =
+        LocalDate.parse(of(ms)).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - ms + 2000
+
     fun label(date: String): String = try {
         val day = LocalDate.parse(date)
         "${day.monthValue}/${day.dayOfMonth}(${names[day.dayOfWeek.value - 1]})"
