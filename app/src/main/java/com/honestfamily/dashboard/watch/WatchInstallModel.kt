@@ -93,6 +93,9 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var leftOn: Place? = null
 
+    @Volatile
+    private var pairedAt = -KEY_SETTLES
+
     private val giveUpLooking = Runnable {
         if (page == Page.CODE && !seesPairing) {
             blind = true
@@ -218,6 +221,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         paired = false
         work {
             val service = introduce(place, typed)
+            pairedAt = SystemClock.elapsedRealtime()
             note("paired with $service")
             val watch = KnownWatch(service, "", place.address.hostAddress.orEmpty(), 0)
             remember(watch)
@@ -554,7 +558,9 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private fun <T> session(place: Place, work: (WatchTalk) -> T): T {
         val adb = try {
-            AdbConnection.open(open(place, if (place.typed) Trouble.WRONG_ADDRESS else Trouble.SWITCHED_OFF), key())
+            AdbConnection.open(key(), pairedAt + KEY_SETTLES - SystemClock.elapsedRealtime()) {
+                open(place, if (place.typed) Trouble.WRONG_ADDRESS else Trouble.SWITCHED_OFF)
+            }
         } catch (e: TroubleException) {
             throw if (!place.typed && e.trouble == Trouble.WRONG_ADDRESS) TroubleException(Trouble.CUT_OFF, e.message, e) else e
         }
@@ -636,6 +642,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         private const val LOOK_AGAIN_FOR = 4_000L
         private const val FRESH_FOR = 600_000L
         private const val KNOCK_AGAIN = 2_000L
+        private const val KEY_SETTLES = 15_000L
         private val LOOKING = setOf(Page.WIRELESS, Page.NEW_DEVICE, Page.CODE)
         private val STEPS = setOf(Page.SAME_WIFI, Page.OPTIONS, Page.SWITCHES, Page.WIRELESS, Page.NEW_DEVICE, Page.CODE)
         private val ON_THE_WAY = setOf(Trouble.CODE_CLOSED, Trouble.WRONG_ADDRESS, Trouble.NO_ANSWER, Trouble.NO_PORT, Trouble.SWITCHED_OFF, Trouble.CUT_OFF)

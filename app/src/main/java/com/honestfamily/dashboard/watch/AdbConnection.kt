@@ -39,12 +39,7 @@ class AdbConnection private constructor(private val socket: Socket, hello: AdbMe
         return stream.said()
     }
 
-    override fun close() {
-        try {
-            socket.close()
-        } catch (e: IOException) {
-        }
-    }
+    override fun close() = end(socket)
 
     private inner class Stream(command: String, wait: Int) {
         private val mine = ++lastId
@@ -102,8 +97,35 @@ class AdbConnection private constructor(private val socket: Socket, hello: AdbMe
         private const val SHORT_WAIT = 20_000
         private const val SEND_WAIT = 30_000
         private const val LONG_WAIT = 300_000
+        private const val KNOWN_SOON = 400L
 
-        fun open(socket: Socket, key: AdbKey): AdbConnection {
+        fun open(key: AdbKey, patience: Long, connect: () -> Socket): AdbConnection {
+            val start = System.nanoTime()
+            while (true) {
+                try {
+                    return open(connect(), key)
+                } catch (e: TroubleException) {
+                    if (e.trouble != Trouble.FORGOTTEN || (System.nanoTime() - start) / 1_000_000 >= patience) throw e
+                    Thread.sleep(KNOWN_SOON)
+                }
+            }
+        }
+
+        fun open(socket: Socket, key: AdbKey): AdbConnection = try {
+            greet(socket, key)
+        } catch (e: Exception) {
+            end(socket)
+            throw e
+        }
+
+        private fun end(socket: Socket) {
+            try {
+                socket.close()
+            } catch (e: IOException) {
+            }
+        }
+
+        private fun greet(socket: Socket, key: AdbKey): AdbConnection {
             knock(socket)
             AdbMessage(AdbMessage.STLS, TLS_VERSION, 0).write(socket.outputStream)
             val hello = try {
