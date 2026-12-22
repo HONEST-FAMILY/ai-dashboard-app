@@ -53,7 +53,7 @@ class TimerNotices(private val context: Context) {
                 builder.addAction(0, "+5초", service(TimerService.ACTION_ADJUST, 2, 5))
                 builder.addAction(0, "건너뛰기", service(TimerService.ACTION_SKIP, 3))
             } else {
-                builder.addAction(0, "멈추기", service(TimerService.ACTION_SKIP, 3))
+                builder.addAction(0, "타이머 끄기", service(TimerService.ACTION_SKIP, 3))
             }
         }
         return builder.build()
@@ -71,7 +71,7 @@ class TimerNotices(private val context: Context) {
         if (row != null) {
             builder.setContentTitle(if (loud) "휴식 끝, 시작하세요" else "지금 할 차례")
                 .setContentText(row.text)
-                .addAction(0, "했어요", service(TimerService.ACTION_SET_DONE, 4))
+                .addAction(0, if (row.restSec > 0 && turn.queue.size > 1) "세트 끝, 휴식 시작" else "세트 끝", service(TimerService.ACTION_SET_DONE, 4))
         } else if (loud) {
             builder.setContentTitle("시간 끝").setContentText("체력훈련으로 돌아가기")
         } else {

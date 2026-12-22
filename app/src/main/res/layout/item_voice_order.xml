@@ -23,6 +23,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="@color/collector_text_muted"
-        android:textSize="13.5sp" />
+        android:textColor="@color/voice_text_sub"
+        android:textSize="14sp" />
 </LinearLayout>

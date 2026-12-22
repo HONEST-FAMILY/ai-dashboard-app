@@ -6,6 +6,7 @@ class Answer(val order: VoiceOrder?, val offline: Boolean = false)
 
 interface TalkHost {
     val stopped: Boolean
+    val dropped: Boolean
     fun listen(waitMs: Long, pauseMs: Long, keep: Boolean): Recording?
     fun play(clip: String)
     fun playWhile(clip: String, work: () -> Answer): Answer
@@ -15,6 +16,7 @@ interface TalkHost {
     fun start(order: VoiceOrder): VoiceOrder?
     fun later(recording: Recording)
     fun drop(recording: Recording)
+    fun forget(recording: Recording, order: VoiceOrder?)
     fun show(order: VoiceOrder)
 }
 
@@ -31,6 +33,10 @@ class VoiceTalk(private val host: TalkHost) {
             }
             val answer = host.playWhile(WORKING) { host.send(recording, trigger) }
             val order = answer.order
+            if (host.dropped) {
+                host.forget(recording, order)
+                return
+            }
             when {
                 order == null -> {
                     host.later(recording)
