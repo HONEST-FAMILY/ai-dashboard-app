@@ -12,9 +12,10 @@ import java.security.PrivateKey
 import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
@@ -50,7 +51,7 @@ class AdbKey(val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
         )
 
         fun create(): AdbKey {
-            val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(WORDS * 32) }.generateKeyPair()
+            val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(RSAKeyGenParameterSpec(WORDS * 32, RSAKeyGenParameterSpec.F4)) }.generateKeyPair()
             return AdbKey(pair.private, pair.public as RSAPublicKey)
         }
 
@@ -82,8 +83,8 @@ class AdbKey(val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
 
         private fun read(file: File): AdbKey? = try {
             val factory = KeyFactory.getInstance("RSA")
-            val secret = factory.generatePrivate(PKCS8EncodedKeySpec(file.readBytes())) as RSAPrivateCrtKey
-            val open = factory.generatePublic(RSAPublicKeySpec(secret.modulus, secret.publicExponent)) as RSAPublicKey
+            val secret = factory.generatePrivate(PKCS8EncodedKeySpec(file.readBytes())) as RSAPrivateKey
+            val open = factory.generatePublic(RSAPublicKeySpec(secret.modulus, RSAKeyGenParameterSpec.F4)) as RSAPublicKey
             AdbKey(secret, open)
         } catch (e: Exception) {
             null
