@@ -189,13 +189,14 @@ class Recorder:
         except grpc.RpcError:
             pass
 
-    def stop(self, name=None):
-        long = time.time() - self.first
-        self.call.cancel()
-        self.t.join(2)
+    def now(self):
+        return time.time() - self.first
+
+    def sound(self):
+        long = self.now()
         x = np.zeros(int((long + 1) * RATE), dtype=np.int16)
         at = 0
-        for when, raw in self.parts:
+        for when, raw in list(self.parts):
             y = np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)
             begin = int(when * RATE) - len(y)
             if begin - at > 0.12 * RATE or at == 0:
@@ -203,6 +204,15 @@ class Recorder:
             y = y[: max(0, len(x) - at)]
             x[at:at + len(y)] = y
             at += len(y)
+        return x
+
+    def peek(self, since=0.0):
+        return self.sound()[int(since * RATE):].astype(np.float32)
+
+    def stop(self, name=None):
+        x = self.sound()
+        self.call.cancel()
+        self.t.join(2)
         if name:
             w = wave.open(OUT + name + ".wav", "wb")
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)

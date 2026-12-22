@@ -51,7 +51,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [timer, voice, boot]
+        include:
+          - { part: timer, nth: 1 }
+          - { part: looks, nth: 1 }
+          - { part: boot, nth: 1 }
+          - { part: boot, nth: 2 }
+          - { part: boot, nth: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -94,6 +99,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: phone-${{ matrix.part }}
+          name: phone-${{ matrix.part }}${{ matrix.nth }}
           path: out
           retention-days: 3

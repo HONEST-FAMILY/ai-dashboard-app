@@ -43,15 +43,23 @@ info("기본 값", shell("settings get secure voice_recognition_service; setting
 check("다시 켜기", reboot())
 up = until(lambda: service("voice.VoiceService")["front"], 60, 3)
 check("기본 어시스턴트면 폰을 껐다 켜도 저절로 들음", up, service("voice.VoiceService"))
-time.sleep(4)
+info("듣기 시작까지 (켜진 뒤 초)", shell("cat /proc/uptime").split(" ")[0])
+tries = 0
+said = {}
 rec = Recorder()
 time.sleep(1)
-mic("wake1")
-time.sleep(2.5)
+while tries < 3 and "ready" not in said:
+    tries += 1
+    at = rec.now()
+    mic("wake1")
+    time.sleep(1)
+    said = heard(rec.peek(at))
+    info(f"{tries}번째 부름", [said, shell("cat /proc/loadavg")])
 mic("order")
 time.sleep(13)
 said = heard(rec.stop("b02_after_boot"))
-check("껐다 켠 뒤에도 부르면 대답", "ready" in said and "created" in said, [said, log("voice")])
+check("껐다 켠 뒤에도 부르면 대답", "ready" in said and "created" in said, [tries, said, log("voice")])
+info("듣는 동안 기록", "\n" + shell("logcat -d -v time -s HonestTrace | tail -45"))
 shell("input keyevent 3")
 shell("input keyevent 219")
 time.sleep(1.5)

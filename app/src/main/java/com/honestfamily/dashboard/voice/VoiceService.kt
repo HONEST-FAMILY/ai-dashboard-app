@@ -152,6 +152,7 @@ class VoiceService : Service(), TalkHost {
         if (busy.get()) return
         val watcher = watcher ?: return
         val heard = watcher.accept(pcm, length)
+        trace(watcher)
         VoiceCenter.score = watcher.score
         VoiceCenter.loudness = watcher.loudness
         if (ear.silenced != VoiceCenter.state.silenced) VoiceCenter.change { it.copy(silenced = ear.silenced) }
@@ -162,6 +163,19 @@ class VoiceService : Service(), TalkHost {
         } else {
             talk(WAKE)
         }
+    }
+
+    private var traceBlocks = 0
+    private var tracePeak = 0f
+    private var traceLoud = 0.0
+
+    private fun trace(watcher: WakeWatcher) {
+        tracePeak = maxOf(tracePeak, watcher.score)
+        traceLoud = maxOf(traceLoud, watcher.loudness)
+        if (++traceBlocks % 12 != 0) return
+        Log.d("HonestTrace", "mic=$mic silenced=${ear.silenced} loud=${traceLoud.toInt()} score=${(tracePeak * 100).toInt()}")
+        tracePeak = 0f
+        traceLoud = 0.0
     }
 
     private fun talk(by: String) {

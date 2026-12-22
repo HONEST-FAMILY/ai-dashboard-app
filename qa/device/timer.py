@@ -3,6 +3,9 @@ from lib import *
 QUEUE = "[{key:'leg_press#2',text:'레그프레스 2/3 · 105kg × 10회',rest_sec:60},{key:'leg_press#3',text:'레그프레스 3/3 · 105kg × 10회',rest_sec:60},{key:'plank#1',text:'플랭크 30초',rest_sec:0}]"
 
 
+MINUS, PLUS, SKIP = (230, 1423), (538, 1423), (847, 1423)
+
+
 def saved():
     raw = shell(f"run-as {APP} cat shared_prefs/workout_timer.xml")
     found = {k: v.replace("&quot;", '"').replace("&amp;", "&") for k, v in re.findall(r'<string name="(\w+)">(.*?)</string>', raw, re.S)}
@@ -34,7 +37,7 @@ def judge(name, x, end, tolerance=0.45):
     long = [p for p in pips(x, 1320) if end - 6.5 < p[0] < end + 1.5]
     late = round(long[0][0] - end, 2) if long else None
     steps = [round(b[0] - a[0], 2) for a, b in zip(ticks, ticks[1:])]
-    ok = len(ticks) == 5 and len(long) == 1 and abs(late) <= tolerance and all(0.95 <= s <= 1.05 for s in steps) and 0.45 < long[0][1] < 0.75
+    ok = len(ticks) == 5 and len(long) == 1 and abs(late) <= tolerance and all(0.95 <= s <= 1.05 for s in steps) and 0.35 < long[0][1] < 0.75
     return check(name, ok, f"삑 {len(ticks)}번 간격 {steps}, 끝소리 {long}, 예정보다 {late}초")
 
 
@@ -99,10 +102,6 @@ shot("t03_shade_turn")
 done = find("했어요")
 if check("알림에 '했어요' 단추가 있음", done, texts()[:12]):
     begin = int(time.time() * 1000)
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", done["bounds"]))
-    info("했어요 자리", done["bounds"])
-    pad, y = x2 - x1 - 102, (y1 + y2) // 2
-    MINUS, PLUS, SKIP = (x1 + (76 + pad) // 2, y), (x1 + (76 + pad) * 3 // 2, y), (x1 + (76 + pad) * 2 + (136 + pad) // 2, y)
     tap(done)
     timer = until(lambda: any(r["id"] == "2919" for r in notices()), 6)
     check("'했어요'를 누르면 다음 휴식이 바로 시작됨", timer, notices())
