@@ -16,4 +16,5 @@
     <color name="collector_text_muted">#5F6B5E</color>
     <color name="collector_box">#F4F7F2</color>
     <color name="collector_border">#E2E6DE</color>
+    <color name="voice_wave_still">#C9D3C6</color>
 </resources>

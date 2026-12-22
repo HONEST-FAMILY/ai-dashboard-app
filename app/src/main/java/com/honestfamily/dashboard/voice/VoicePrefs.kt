@@ -1,0 +1,44 @@
+package com.honestfamily.dashboard.voice
+
+import android.content.Context
+
+enum class Sensitivity(val key: String) { LOW("low"), NORMAL("normal"), HIGH("high") }
+
+object VoicePrefs {
+    private const val PREFS = "voice_orders"
+    private const val KEY_ON = "on"
+    private const val KEY_SENSITIVITY = "sensitivity"
+    private const val KEY_EARPHONE = "earphone"
+    private const val KEY_NAMES = "earphone_names"
+    private const val KEY_OFFERED = "offered"
+
+    fun on(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
+
+    fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_ON, on).apply()
+
+    fun sensitivity(context: Context): Sensitivity {
+        val key = prefs(context).getString(KEY_SENSITIVITY, null)
+        return Sensitivity.entries.firstOrNull { it.key == key } ?: Sensitivity.NORMAL
+    }
+
+    fun setSensitivity(context: Context, value: Sensitivity) =
+        prefs(context).edit().putString(KEY_SENSITIVITY, value.key).apply()
+
+    fun earphone(context: Context): Boolean = prefs(context).getBoolean(KEY_EARPHONE, true)
+
+    fun setEarphone(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_EARPHONE, on).apply()
+
+    fun isEarphone(context: Context, name: String): Boolean =
+        MicRule.isEarphone(name) || name in (prefs(context).getStringSet(KEY_NAMES, null) ?: emptySet())
+
+    fun addEarphone(context: Context, name: String) {
+        val names = (prefs(context).getStringSet(KEY_NAMES, null) ?: emptySet()) + name
+        prefs(context).edit().putStringSet(KEY_NAMES, names).apply()
+    }
+
+    fun offered(context: Context): Boolean = prefs(context).getBoolean(KEY_OFFERED, false)
+
+    fun setOffered(context: Context) = prefs(context).edit().putBoolean(KEY_OFFERED, true).apply()
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

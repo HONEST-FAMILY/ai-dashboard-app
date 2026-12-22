@@ -1,0 +1,111 @@
+package com.honestfamily.dashboard.voice
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
+import android.media.AudioRecordingConfiguration
+import android.os.Build
+import android.os.Handler
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import com.honestfamily.dashboard.timer.TimerService
+
+class Around(
+    private val context: Context,
+    private val handler: Handler,
+    private val earphone: EarphoneMic,
+    private val changed: () -> Unit,
+) {
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private var mediaAt = LONG_AGO
+    private var workoutAt = LONG_AGO
+
+    @Volatile
+    var earphoneFailedAt = LONG_AGO
+
+    @Volatile
+    var speaking = false
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = changed()
+    }
+
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
+            earphoneFailedAt = LONG_AGO
+            changed()
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = changed()
+    }
+
+    private val playback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) = changed()
+    }
+
+    private val recording = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) = changed()
+    }
+
+    private val mode: Any? = if (Build.VERSION.SDK_INT >= 31) AudioManager.OnModeChangedListener { changed() } else null
+
+    fun watch() {
+        ContextCompat.registerReceiver(
+            context,
+            screen,
+            IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        audio.registerAudioDeviceCallback(devices, handler)
+        audio.registerAudioPlaybackCallback(playback, handler)
+        audio.registerAudioRecordingCallback(recording, handler)
+        if (Build.VERSION.SDK_INT >= 31) {
+            audio.addOnModeChangedListener({ handler.post(it) }, mode as AudioManager.OnModeChangedListener)
+        }
+    }
+
+    fun unwatch() {
+        context.unregisterReceiver(screen)
+        audio.unregisterAudioDeviceCallback(devices)
+        audio.unregisterAudioPlaybackCallback(playback)
+        audio.unregisterAudioRecordingCallback(recording)
+        if (Build.VERSION.SDK_INT >= 31) audio.removeOnModeChangedListener(mode as AudioManager.OnModeChangedListener)
+    }
+
+    fun look(listening: Boolean): Surroundings {
+        val now = SystemClock.elapsedRealtime()
+        if (mediaPlaying()) mediaAt = now
+        if (TimerService.running != null) workoutAt = now
+        return Surroundings(
+            inCall = audio.mode != AudioManager.MODE_NORMAL,
+            earphone = VoicePrefs.earphone(context) && earphone.connected() != null,
+            screenOn = power.isInteractive,
+            otherRecording = audio.activeRecordingConfigurations.size > if (listening) 1 else 0,
+            mediaAt = mediaAt,
+            workoutAt = workoutAt,
+            earphoneFailedAt = earphoneFailedAt,
+        )
+    }
+
+    private fun mediaPlaying(): Boolean = !speaking && audio.activePlaybackConfigurations.any {
+        it.audioAttributes.usage in MEDIA
+    }
+
+    companion object {
+        const val LONG_AGO = -24 * 60 * 60 * 1000L
+        private val MEDIA = setOf(
+            AudioAttributes.USAGE_MEDIA,
+            AudioAttributes.USAGE_GAME,
+            AudioAttributes.USAGE_UNKNOWN,
+            AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+        )
+    }
+}

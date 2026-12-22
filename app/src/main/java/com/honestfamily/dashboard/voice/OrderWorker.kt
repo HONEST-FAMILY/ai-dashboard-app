@@ -1,0 +1,46 @@
+package com.honestfamily.dashboard.voice
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+
+    override fun doWork(): Result {
+        if (VoiceCenter.talking) return Result.retry()
+        var again = false
+        OrderStore.waiting(applicationContext).forEach { stored ->
+            val reply = VoiceApi.send(applicationContext, stored.sound, stored.clientId, stored.spokenAt, stored.trigger)
+            val order = reply.order
+            when {
+                order != null -> {
+                    OrderStore.remove(applicationContext, stored.clientId)
+                    VoiceNotices(applicationContext).late(order)
+                }
+                reply.code == 422 -> OrderStore.remove(applicationContext, stored.clientId)
+                else -> again = true
+            }
+        }
+        return if (again) Result.retry() else Result.success()
+    }
+
+    companion object {
+        private const val NAME = "voice-orders"
+
+        fun schedule(context: Context) {
+            val request = OneTimeWorkRequestBuilder<OrderWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInitialDelay(20, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+    }
+}
