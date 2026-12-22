@@ -5,7 +5,7 @@ on:
     branches: ['ci/install**']
 
 concurrency:
-  group: device-${{ github.ref }}
+  group: device-again-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -76,12 +76,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [auto]
-        size: [phone, fold]
+        part: [again]
+        size: [phone]
         api: ['37.0']
         round: [1, 2]
         include:
-          - {part: hand, size: phone, api: '37.0', round: 1}
+          - {part: again, size: fold, api: '37.0', round: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
