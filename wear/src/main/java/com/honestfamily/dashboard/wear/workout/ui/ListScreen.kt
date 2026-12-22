@@ -166,6 +166,15 @@ fun ListScreen(
                     Say("다 했어요", words(17.sp, FontWeight.Bold), Modifier.padding(vertical = 10.dp))
                 }
             }
+            if (board.left.any { it.weighted }) {
+                item(key = "hint") {
+                    Say(
+                        "줄을 길게 누르면 무게를 바꿀 수 있어요",
+                        words(12.sp, FontWeight.Normal, Ink.Faint),
+                        Modifier.fillMaxWidth().padding(horizontal = u(16), vertical = 4.dp).transformedHeight(this, spec),
+                    )
+                }
+            }
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
             item(key = "add") {
                 MenuCard(R.drawable.ic_plus, if (adding) "넣는 중" else "직접 추가", null, spec, actions.add)
@@ -238,23 +247,25 @@ private fun MiniTimer(timer: WorkoutTimer, row: WorkoutRow?, open: () -> Unit) {
         row?.hard == true -> Ink.CoralText
         else -> Ink.GreenText
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .padding(top = 2.dp, bottom = 2.dp)
-            .width(u(132))
-            .heightIn(min = 38.dp)
-            .clip(RoundedCornerShape(50))
-            .background(back)
-            .combinedClickable(onClick = open)
-            .padding(horizontal = 12.dp),
-    ) {
-        Say(if (timer.rest) "쉬는 중" else "하는 중", words(13.sp, FontWeight.Medium, front), lines = 1)
-        Spacer(Modifier.width(7.dp))
-        Say(clock(left), digits(20.sp, Ink.White), lines = 1)
-        Spacer(Modifier.width(2.dp))
-        Mark(R.drawable.ic_next, front, 16.dp)
+    LimitedFont(1.1f) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .padding(top = 2.dp, bottom = 2.dp)
+                .width(u(140))
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(50))
+                .background(back)
+                .combinedClickable(onClick = open)
+                .padding(horizontal = 9.dp),
+        ) {
+            Say(if (timer.rest) "쉬는 중" else "하는 중", words(13.sp, FontWeight.Medium, front), lines = 1)
+            Spacer(Modifier.width(7.dp))
+            Say(clock(left), digits(20.sp, Ink.White), lines = 1)
+            Spacer(Modifier.width(2.dp))
+            Mark(R.drawable.ic_next, front, 16.dp)
+        }
     }
 }
 

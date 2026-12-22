@@ -66,7 +66,8 @@ class RowTextTest {
 
     @Test
     fun wordsAreNotSplitInTheMiddle() {
-        assertEquals("쉬\u2060는 시\u2060간 30초", RowText.keepWords("쉬는 시간 30초"))
+        assertEquals("쉬\u2060는 시\u2060간 30\u2060초", RowText.keepWords("쉬는 시간 30초"))
+        assertEquals("횟\u2060수 2\u2060개\u2060씩 더", RowText.keepWords("횟수 2개씩 더"))
         assertEquals("25m", RowText.keepWords("25m"))
     }
 }

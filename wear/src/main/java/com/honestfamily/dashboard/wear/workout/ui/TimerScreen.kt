@@ -81,7 +81,7 @@ fun rememberLeft(timer: WorkoutTimer, step: Long = 1000): State<Long> {
     return left
 }
 
-private fun pace(timer: WorkoutTimer): Long = (timer.span / 1400).coerceIn(50, 250)
+private fun pace(timer: WorkoutTimer): Long = (timer.span / 1400).coerceIn(33, 250)
 
 class Tone(val ring: Color, val deep: Color, val text: Color)
 
@@ -145,23 +145,19 @@ fun TimerScreen(
 
             Digits(text, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(31)))
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top,
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = u(76)).width(u(154)),
-            ) {
-                if (timer.rest) {
-                    if (next != null) {
-                        Title(next.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f).snug(), lines = 1)
-                        val detail = RowText.amount(next)
-                        if (detail.isNotEmpty()) Say(detail, words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f).snug(), lines = 1)
-                    }
-                } else if (row != null) {
-                    Title(row.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f).snug(), lines = 1)
-                    val detail = listOfNotNull(row.level?.let { "레벨 $it" }, row.heart?.let { "심박 $it" }, RowText.count(row))
-                    if (detail.isNotEmpty()) {
-                        Say(detail.joinToString(" · "), words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f).snug(), lines = 1)
-                    }
+            val shown = if (timer.rest) next else row
+            if (shown != null) {
+                val detail = if (timer.rest) {
+                    RowText.amount(shown)
+                } else {
+                    listOfNotNull(shown.level?.let { "레벨 $it" }, shown.heart?.let { "심박 $it" }, RowText.count(shown)).joinToString(" · ")
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = u(76)).width(u(154)),
+                ) {
+                    Title(shown.title, words(wide(13.6f), FontWeight.Bold, Ink.White), Modifier.band(u(16.5f)), lines = 1)
+                    if (detail.isNotEmpty()) Say(detail, words(wide(12f), FontWeight.Medium, tone.text), Modifier.band(u(14)), lines = 1)
                 }
             }
 

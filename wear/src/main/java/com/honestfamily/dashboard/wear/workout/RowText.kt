@@ -97,7 +97,7 @@ object RowText {
         val out = StringBuilder(text.length * 2)
         for (i in text.indices) {
             out.append(text[i])
-            if (i + 1 < text.length && text[i] in '가'..'힣' && text[i + 1] in '가'..'힣') out.append('\u2060')
+            if (i + 1 < text.length && (text[i] in '가'..'힣' || text[i].isDigit()) && text[i + 1] in '가'..'힣') out.append('\u2060')
         }
         return out.toString()
     }
