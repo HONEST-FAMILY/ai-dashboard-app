@@ -10,9 +10,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
+        android:paddingStart="@dimen/voice_side"
         android:paddingTop="8dp"
-        android:paddingEnd="20dp"
+        android:paddingEnd="@dimen/voice_side"
         android:paddingBottom="40dp">
 
         <ImageView
@@ -35,13 +35,11 @@
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/Widget.HFDashboard.VoiceHint"
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="4dp"
             android:text="@string/voice_intro"
-            android:textColor="@color/collector_text_muted"
-            android:textSize="15sp" />
+            android:textSize="16sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -49,15 +47,17 @@
             android:layout_marginTop="20dp"
             android:background="@drawable/bg_voice_box"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="20dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="20dp">
 
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/switch_voice"
+                style="@style/Widget.HFDashboard.VoiceSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:text="@string/voice_switch"
-                android:textColor="@color/collector_text"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -65,15 +65,27 @@
                 android:id="@+id/text_voice_state"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="-8dp"
                 android:accessibilityLiveRegion="polite"
-                android:textColor="@color/widget_accent"
+                android:textColor="@color/voice_text_sub"
                 android:textSize="15sp" />
 
+            <Button
+                android:id="@+id/button_on"
+                style="@style/Widget.HFDashboard.VoiceButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:text="@string/voice_on"
+                android:textSize="17sp" />
+
             <LinearLayout
+                android:id="@+id/box_actions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <Button
                     android:id="@+id/button_talk"
@@ -97,7 +109,8 @@
                 android:id="@+id/box_practice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="20dp"
+                android:gravity="center_horizontal"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -105,142 +118,204 @@
                     android:id="@+id/text_practice"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
                     android:gravity="center"
+                    android:textColor="@color/collector_text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
-                <ProgressBar
-                    android:id="@+id/bar_practice"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="8dp"
+                <com.honestfamily.dashboard.voice.VoiceWave
+                    android:id="@+id/wave_practice"
+                    android:layout_width="150dp"
+                    android:layout_height="40dp"
                     android:layout_marginTop="12dp"
-                    android:max="100"
-                    android:progressDrawable="@drawable/bar_voice" />
+                    android:importantForAccessibility="no" />
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            style="@style/Widget.HFDashboard.VoiceHeading"
-            android:text="@string/voice_checks_title" />
-
         <LinearLayout
-            android:id="@+id/list_checks"
+            android:id="@+id/box_must"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            style="@style/Widget.HFDashboard.VoiceHeading"
-            android:text="@string/voice_earphone_title" />
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_checks_title" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switch_earphone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/voice_earphone_switch"
-            android:textColor="@color/collector_text"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="3dp"
-            android:text="@string/voice_earphone_hint"
-            android:textColor="@color/collector_text_muted"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/text_earphone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="@color/collector_text"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/button_earphone_add"
-            style="@style/Widget.HFDashboard.VoiceButton.Plain"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginTop="8dp"
-            android:text="@string/voice_earphone_add"
-            android:visibility="gone" />
-
-        <TextView
-            style="@style/Widget.HFDashboard.VoiceHeading"
-            android:text="@string/voice_level_title" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="3dp"
-            android:text="@string/voice_level_hint"
-            android:textColor="@color/collector_text_muted"
-            android:textSize="14sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/button_level_low"
-                style="@style/Widget.HFDashboard.VoiceButton.Choice"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:text="@string/voice_level_low" />
-
-            <Button
-                android:id="@+id/button_level_normal"
-                style="@style/Widget.HFDashboard.VoiceButton.Choice"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:text="@string/voice_level_normal" />
-
-            <Button
-                android:id="@+id/button_level_high"
-                style="@style/Widget.HFDashboard.VoiceButton.Choice"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:text="@string/voice_level_high" />
+            <LinearLayout
+                android:id="@+id/list_checks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_voice_box"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="6dp" />
         </LinearLayout>
 
-        <TextView
-            style="@style/Widget.HFDashboard.VoiceHeading"
-            android:text="@string/voice_orders_title" />
+        <LinearLayout
+            android:id="@+id/box_using"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_orders_title" />
+
+            <LinearLayout
+                android:id="@+id/list_orders"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/text_orders_empty"
+                style="@style/Widget.HFDashboard.VoiceHint"
+                android:paddingTop="6dp" />
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_earphone_title" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switch_earphone"
+                style="@style/Widget.HFDashboard.VoiceSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/voice_earphone_switch"
+                android:textSize="16sp" />
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHint"
+                android:text="@string/voice_earphone_hint" />
+
+            <TextView
+                android:id="@+id/text_earphone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/collector_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/button_earphone_add"
+                style="@style/Widget.HFDashboard.VoiceButton.Plain"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="@string/voice_earphone_add"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/button_more"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="52dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_more_settings"
+                    android:textColor="@color/collector_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/icon_more"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_expand"
+                    android:tint="@color/voice_text_sub" />
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/list_orders"
+            android:id="@+id/box_more"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/text_orders_empty"
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:layout_marginTop="8dp"
+                android:text="@string/voice_level_title" />
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHint"
+                android:text="@string/voice_level_hint" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_level_low"
+                    style="@style/Widget.HFDashboard.VoiceButton.Choice"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/voice_level_low" />
+
+                <Button
+                    android:id="@+id/button_level_normal"
+                    style="@style/Widget.HFDashboard.VoiceButton.Choice"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/voice_level_normal" />
+
+                <Button
+                    android:id="@+id/button_level_high"
+                    style="@style/Widget.HFDashboard.VoiceButton.Choice"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/voice_level_high" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_assistant_title" />
+
+            <LinearLayout
+                android:id="@+id/list_extra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/box_know"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="6dp"
-            android:textColor="@color/collector_text_muted"
-            android:textSize="14sp" />
+            android:orientation="vertical">
 
-        <TextView
-            style="@style/Widget.HFDashboard.VoiceHeading"
-            android:text="@string/voice_know_title" />
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_know_title" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="5dp"
-            android:text="@string/voice_know"
-            android:textColor="@color/collector_text_muted"
-            android:textSize="14sp" />
+            <LinearLayout
+                android:id="@+id/list_know"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

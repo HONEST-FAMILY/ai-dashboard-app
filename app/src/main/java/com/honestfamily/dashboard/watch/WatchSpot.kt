@@ -16,10 +16,13 @@ data class WatchSpot(
                 ?: addresses.firstOrNull()
 
         fun pick(spots: Collection<WatchSpot>, own: Set<InetAddress>): WatchSpot? =
-            spots.lastOrNull { it.address !in own } ?: spots.lastOrNull()
+            others(spots, own).firstOrNull() ?: spots.lastOrNull()
 
-        fun named(spots: Collection<WatchSpot>, service: String): WatchSpot? =
-            spots.lastOrNull { it.service == service } ?: spots.lastOrNull { it.service.startsWith("$service ") }
+        fun others(spots: Collection<WatchSpot>, own: Set<InetAddress>): List<WatchSpot> =
+            spots.filter { it.address !in own }.reversed()
+
+        fun named(spots: Collection<WatchSpot>, service: String): List<WatchSpot> =
+            spots.filter { it.service == service || it.service.startsWith("$service (") }.reversed()
 
         fun sameNetwork(phone: InetAddress, bits: Int, other: InetAddress): Boolean {
             val mine = phone.address

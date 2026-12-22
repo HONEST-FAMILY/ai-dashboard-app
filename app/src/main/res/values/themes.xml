@@ -12,6 +12,13 @@
         <item name="android:windowBackground">@color/collector_bg</item>
         <item name="android:statusBarColor">@color/collector_bg</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/collector_bg</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:textViewStyle">@style/Widget.HFDashboard.Text</item>
+    </style>
+
+    <style name="Widget.HFDashboard.Text" parent="android:Widget.TextView">
+        <item name="android:lineBreakWordStyle">phrase</item>
     </style>
 
     <style name="Theme.HFDashboard.ShareDialog" parent="Theme.AppCompat.Light.Dialog.Alert">
@@ -29,6 +36,7 @@
         <item name="android:backgroundDimAmount">0.35</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
     </style>
 
@@ -53,13 +61,34 @@
         <item name="android:textColor">@color/collector_text</item>
     </style>
 
+    <style name="Widget.HFDashboard.VoiceButton.Undo" parent="Widget.HFDashboard.VoiceButton.Plain">
+        <item name="android:textColor">@color/widget_rose</item>
+    </style>
+
+    <style name="Widget.HFDashboard.VoiceSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:thumb">@drawable/switch_voice_thumb</item>
+        <item name="track">@drawable/switch_voice_track</item>
+        <item name="switchMinWidth">52dp</item>
+        <item name="switchPadding">12dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/collector_text</item>
+    </style>
+
+    <style name="Widget.HFDashboard.VoiceHint" parent="Widget.HFDashboard.Text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textColor">@color/voice_text_sub</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <style name="Widget.HFDashboard.VoiceButton.Choice">
         <item name="android:background">@drawable/bg_voice_choice</item>
         <item name="android:textColor">@color/voice_choice_text</item>
         <item name="android:textSize">15sp</item>
     </style>
 
-    <style name="Widget.HFDashboard.VoiceHeading" parent="android:Widget.TextView">
+    <style name="Widget.HFDashboard.VoiceHeading" parent="Widget.HFDashboard.Text">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">32dp</item>

@@ -28,8 +28,13 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     override fun onDraw(canvas: Canvas) {
         val gap = width / BARS.toFloat()
         paint.strokeWidth = gap * 0.42f
-        paint.color = ContextCompat.getColor(context, if (mode == Mode.STILL) R.color.voice_wave_still else R.color.widget_accent)
+        paint.color = ContextCompat.getColor(context, if (mode == Mode.STILL) R.color.voice_wave_still else R.color.voice_fill)
         val time = SystemClock.uptimeMillis() / 1000f
+        if (mode == Mode.THINKING) {
+            dots(canvas, time)
+            postInvalidateOnAnimation()
+            return
+        }
         val voice = (ln(1 + VoiceCenter.loudness.toFloat() / 60f) / 4.2f).coerceIn(0f, 1f)
         for (i in 0 until BARS) {
             val shape = sin((i + 0.5f) / BARS * PI).toFloat()
@@ -37,7 +42,7 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             val target = when (mode) {
                 Mode.STILL -> 0.12f
                 Mode.HEARING -> 0.12f + voice * shape * (0.45f + 0.55f * wobble)
-                Mode.THINKING -> 0.12f + 0.28f * (0.5f + 0.5f * sin(time * 4.2f - i * 0.7f))
+                Mode.THINKING -> 0.12f
                 Mode.SPEAKING -> 0.12f + shape * (0.2f + 0.5f * wobble)
             }
             heights[i] += (target - heights[i]) * 0.25f
@@ -48,7 +53,17 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         if (mode != Mode.STILL || heights.any { it > 0.13f }) postInvalidateOnAnimation()
     }
 
+    private fun dots(canvas: Canvas, time: Float) {
+        val unit = resources.displayMetrics.density
+        for (i in -1..1) {
+            val beat = 0.5f + 0.5f * sin(time * 5f - i * 1.1f)
+            paint.alpha = (110 + 145 * beat).toInt()
+            canvas.drawCircle(width / 2f + i * DOT_GAP * unit, height / 2f, unit * (4f + 1.5f * beat), paint)
+        }
+    }
+
     companion object {
         private const val BARS = 15
+        private const val DOT_GAP = 22f
     }
 }
