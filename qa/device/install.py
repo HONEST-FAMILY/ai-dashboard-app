@@ -182,13 +182,26 @@ def picture(name):
     info(name, [f"{n.get('text') or n.get('content-desc')} {n['bounds']}{' v' if n.get('checked') == 'true' else ''}" for n in watch.nodes() if n.get("text") or n.get("content-desc")])
 
 
+SIZES = {"phone": ("1080x2340", 480), "fold": ("1500x1700", 320)}
+
+
+def size(kind):
+    wide, dots = SIZES[kind]
+    phone.shell(f"wm size {wide}; wm density {dots}")
+    time.sleep(3)
+
+
 def both(name):
     phone.shot(name)
-    phone.shell("wm size 1500x1700; wm density 320")
-    time.sleep(3)
-    phone.shot(name + "_fold")
-    phone.shell("wm size 1080x2340; wm density 480")
-    time.sleep(3)
+
+
+def unfold(name):
+    other = "fold" if SIZE == "phone" else "phone"
+    size(other)
+    phone.shot(name + "_" + other)
+    seen = phone.texts()
+    size(SIZE)
+    return seen, phone.texts()
 
 
 def begin():
@@ -198,7 +211,7 @@ def begin():
     phone.adb("wait-for-device")
     forward()
     phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
-    phone.shell("wm size 1080x2340; wm density 480")
+    size(SIZE)
     info("워치 디버깅 스위치", watch.shell("settings get global adb_enabled; getprop persist.sys.usb.config; getprop ro.adb.secure; getprop init.svc.adbd").split("\n"))
     watch.shell("settings put global development_settings_enabled 1; settings put global adb_enabled 1; settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; input keyevent 224")
     time.sleep(3)
@@ -276,7 +289,8 @@ def ask_code(name=None):
 
 def screen():
     phone.shell(f"am start -n {SCREEN}")
-    time.sleep(2.5)
+    until(title, 40, 0.5)
+    time.sleep(0.6)
 
 
 def title():
@@ -360,6 +374,18 @@ def auto():
     check("워치에 숫자가 뜨면 폰이 저절로 숫자 적는 화면으로 감", titled("숫자 6자리", seconds=25), title())
     check("폰이 워치를 찾았다고 말함", until(lambda: phone.find("워치를 찾았어요"), 12, 0.5), phone.texts())
     both("a04_code")
+    digits(code[:2])
+    time.sleep(0.6)
+    _, seen = unfold("a04_turned")
+    check("접었다 펴도 적던 숫자와 화면이 그대로", any("숫자 6자리를" in t for t in seen) and code[:2] in seen, seen)
+    phone.shell("input keyevent 3")
+    time.sleep(2)
+    phone.shell(f"am start -n {SCREEN}")
+    titled("숫자 6자리", seconds=20)
+    found = until(lambda: phone.find("워치를 찾았어요"), 15, 0.5)
+    seen = phone.texts()
+    check("다른 앱에 다녀와도 적던 숫자가 그대로고 워치를 다시 찾음", found and code[:2] in seen, seen)
+    phone.shell("input keyevent 67; input keyevent 67")
     digits("".join(str((int(c) + 1) % 10) for c in code))
     check("틀린 숫자는 한 문장으로 알려 주고 다시 적게 함", until(lambda: phone.find("숫자가 달라요"), 25, 0.5), title())
     both("a05_wrong")
@@ -392,10 +418,13 @@ def auto():
     check("무선 디버깅이 꺼져 있으면 켜는 곳을 보여 줌", titled("무선 디버깅", seconds=20), title())
     both("b01_wireless")
     wireless(True)
+    watch.shell("input keyevent 223")
     done = film("b02_run", ["앱이 열렸어요", "설치했어요"], 120)
     check("켜면 저절로 이어서 업데이트됨", done, done)
     story("업데이트 기록")
     installed("업데이트", 101)
+    check("꺼져 있던 워치 화면이 켜짐", "Awake" in watch.shell("dumpsys power | grep mWakefulness="), watch.shell("dumpsys power | grep mWakefulness="))
+    picture("w05_updated")
     press()
 
     wireless(True)
@@ -452,6 +481,7 @@ def auto():
     check("다시 맞추면 이어서 됨", done, done)
     both("c03_again")
     story("다시 맞춘 기록")
+    info("남아 있던 옛 주소", [n for n in notes() if n.startswith("closed ") or " (2) " in n])
 
 
 def silence(on):
@@ -494,6 +524,8 @@ def hand():
     digits(code) if (phone.find(rid="watch_code") or {}).get("focused") == "true" else (phone.tap(phone.find(rid="watch_code")), digits(code))
     fill("10.0.2.77", port)
     both("h01_filled")
+    _, seen = unfold("h01_turned")
+    check("접었다 펴도 적은 주소가 그대로", "10.0.2.77" in seen and port in seen and code in seen, seen)
     press()
     done = titled("대답하지 않아요", "주소에 워치가 없어요", "다른 와이파이", seconds=40)
     check("없는 주소", done, done)
@@ -530,81 +562,104 @@ def hand():
     if "새 기기 등록" in title():
         press()
     until(lambda: phone.find("주소"), 30, 0.5)
-    serve["code"] = 404
     digits(code)
     fill(place, port)
     since = time.time()
     press()
-    done = titled("내려받지 못했어요", "앱이 열렸어요", "설치했어요", seconds=120)
-    check("주소를 손으로 적어도 맞춰지고 연결됨", any("port " in n or n.startswith("ours") or "NO_INTERNET" in n for n in notes()), f"{done} {time.time() - since:.0f}초")
+    done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    check("주소를 손으로 적어도 맞춰지고 설치까지 끝남", done, f"{done or title()} {time.time() - since:.0f}초")
     story("손으로 적은 기록")
-    if done and "내려받지" in done:
-        check("파일을 못 받으면 인터넷을 보라고 함", True, done)
-        both("h05_no_internet")
-        serve["code"] = 200
-        press()
-        done = titled("앱이 열렸어요", "설치했어요", seconds=150)
-    check("다시 하면 설치됨", done and "내려받지" not in done, done)
+    both("h05_done")
     installed("손으로 적은 설치", 100)
-    story("다시 한 기록")
-    both("h06_done")
     press()
 
     silence(False)
     serve["file"] = "watch-101.apk"
     phone.shell("svc wifi disable")
-    time.sleep(3)
+    until(lambda: not phone.ip(), 20, 0.5)
     screen()
     press()
-    done = titled("와이파이에 연결돼 있지 않아요", "무선 디버깅", seconds=40)
-    info("폰 와이파이를 끄면", [done, phone.texts()])
-    both("h07_no_wifi")
-    press()
-    done = titled("와이파이에 연결돼 있지 않아요", seconds=40)
-    check("폰 와이파이가 꺼져 있으면 말해 줌", done, done)
-    both("h08_no_wifi")
+    done = titled("와이파이에 연결돼 있지 않아요", seconds=15)
+    check("폰 와이파이가 꺼져 있으면 바로 말해 줌", done, done or title())
+    both("h06_no_wifi")
     phone.shell("svc wifi enable")
     until(phone.ip, 40, 1)
-    phone.shell(f"am force-stop {APP}")
+    serve["code"] = 404
+    press()
+    done = titled("무선 디버깅", seconds=30)
+    check("와이파이를 켜고 다시 하면 켜는 곳으로 이어짐", done, done or title())
+    wireless(True)
+    done = titled("내려받지 못했어요", seconds=60)
+    serve["code"] = 200
+    check("파일을 못 받으면 인터넷을 보라고 함", done, done or title())
+    both("h07_no_internet")
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", seconds=120)
+    check("다시 하면 설치됨", done, done or title())
+    installed("다시 한 설치", 101)
+    press()
 
+    serve["file"] = "watch-big.apk"
     wireless(True)
     screen()
     press()
-    sending = until(lambda: (lambda n: len(n) > 1 and n[-1].startswith("open ") and n[-2].startswith("ours "))(notes()), 60, 0.1)
+    sent = until(sending, 90, 0.1)
+    since = time.time()
     watch.shell("svc wifi disable")
+    both("h08_sending")
     done = titled("연결이 끊겼어요", "대답하지 않아요", "앱이 열렸어요", "설치했어요", seconds=120)
-    info("보내는 중에 워치 와이파이를 끄면", [bool(sending), done, version()])
+    check("보내다가 워치 와이파이가 끊기면 말해 줌", sent and done and ("끊겼" in done or "대답하지" in done), [bool(sent), done, f"{time.time() - since:.0f}초"])
     both("h09_cut")
     story("끊긴 기록")
+    check("끊겨도 워치에 있던 앱은 그대로", version() == 101, version())
     watch.shell("svc wifi enable")
     join()
-    phone.shell(f"am force-stop {APP}")
+    wireless(True)
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    check("끊긴 뒤 다시 하면 설치됨", done, done or title())
+    installed("끊긴 뒤 다시 한 설치", 102)
+    press()
 
-    serve["slow"] = 0.15
+    watch.shell(f"pm uninstall {APP}")
+    serve["slow"] = 0.05
     wireless(True)
     screen()
     press()
-    until(lambda: any("open " in n for n in notes()[-4:]), 20, 0.3)
-    time.sleep(4)
+    done = titled("받고 있어요", seconds=40)
     both("h10_working")
-    press("watch_second")
-    phone.shot("h11_stop")
-    info("그만하기 물음", phone.texts())
-    phone.tap(phone.find("그만두기"))
-    time.sleep(2)
-    check("그만두면 처음 화면", "업데이트" in title(), title())
+    before, after = unfold("h10_turned")
+    check("접었다 펴도 설치 화면이 이어짐", done and any("%" in t for t in before) and any("%" in t for t in after), [before, after])
+    stop("h11_stop")
+    check("받다가 그만두면 처음 화면", "업데이트" in title(), title())
     serve["slow"] = 0
     press()
-    done = titled("앱이 열렸어요", "설치했어요", "무선 디버깅", seconds=120)
-    if done and "무선 디버깅" in done:
-        wireless(True)
-        done = titled("앱이 열렸어요", "설치했어요", seconds=120)
-    check("그만둔 뒤에도 다시 하면 됨", done, done)
-    installed("그만둔 뒤 설치", 101)
+    sent = until(sending, 90, 0.1)
+    stop("h12_stop")
+    time.sleep(3)
+    check("보내다가 그만두면 워치에 아무것도 안 깔림", sent and "업데이트" in title() and version() == 0, [bool(sent), title(), version()])
+    story("그만둔 기록")
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    check("그만둔 뒤에도 다시 하면 됨", done, done or title())
+    installed("그만둔 뒤 설치", 102)
     story("마지막 기록")
 
 
+def sending():
+    last = notes()
+    return bool(last) and last[-1].startswith("send ")
+
+
+def stop(name):
+    press("watch_second")
+    phone.shot(name)
+    phone.tap(phone.find("그만두기"))
+    time.sleep(2)
+
+
 part = sys.argv[1]
+SIZE = sys.argv[2] if len(sys.argv) > 2 else "phone"
 try:
     globals()[part]()
 except Exception as e:

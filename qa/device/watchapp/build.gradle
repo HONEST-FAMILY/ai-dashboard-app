@@ -1,8 +1,0 @@
-plugins { id 'com.android.application' version '9.5.3' }
-def number = (providers.gradleProperty('code').getOrNull() ?: '100') as int
-android {
-    namespace 'com.honestfamily.dashboard.wear'
-    compileSdk 37
-    defaultConfig { applicationId 'com.honestfamily.dashboard'; minSdk 30; targetSdk 36; versionCode number; versionName "$number" }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-}

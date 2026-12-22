@@ -18,7 +18,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apks
-          key: install-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/watchapp/**') }}
+          key: install2-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
@@ -35,8 +35,6 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
           mkdir -p apks
-          head -c 9000000 /dev/urandom > /tmp/pad.bin
-          mkdir -p qa/device/watchapp/src/main/assets && cp /tmp/pad.bin qa/device/watchapp/src/main/assets/pad.bin
           gradle :app:testDebugUnitTest --tests 'com.honestfamily.dashboard.watch.*' :app:assembleDebug -PapiBase=http://localhost:18939/api -PwebBase=http://localhost:3919 -PwatchApkUrl=http://localhost:18941/watch.apk --console=plain
           python3 - <<'P'
           import glob, re
@@ -47,12 +45,21 @@ jobs:
           print(f'INFO 단위 시험 | {n}개, 실패 {f}개')
           P
           cp app/build/outputs/apk/debug/app-debug.apk apks/app.apk
-          for c in 100 101; do
-            gradle -p qa/device/watchapp assembleDebug -Pcode=$c --console=plain
-            cp $(find qa/device/watchapp/build/outputs -name '*.apk' | head -1) apks/watch-$c.apk
-          done
+          BT="$ANDROID_HOME/build-tools/37.0.0"
           keytool -genkeypair -keystore /tmp/other.jks -storepass android -keypass android -alias other -dname CN=other -keyalg RSA -keysize 2048 -validity 1000
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/watch-other.apk apks/watch-101.apk
+          number() { sed -i -E "s/versionCode [0-9]+/versionCode $1/" wear/build.gradle; }
+          for c in 100 101; do
+            number $c
+            gradle :wear:assembleRelease -PapiBase=http://localhost:18939/api --console=plain
+            cp wear/build/outputs/apk/release/wear-release-unsigned.apk /tmp/$c.apk
+            "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out apks/watch-$c.apk /tmp/$c.apk
+          done
+          "$BT/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/old-other.apk /tmp/100.apk
+          "$BT/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/watch-other.apk /tmp/101.apk
+          number 102
+          gradle :wear:assembleDebug -PapiBase=http://localhost:18939/api --console=plain
+          cp wear/build/outputs/apk/debug/wear-debug.apk apks/watch-big.apk
+          for f in apks/*.apk; do echo "INFO $f | $("$BT/aapt2" dump badging $f | head -1) $("$BT/apksigner" verify --print-certs $f | grep -m1 SHA-256)"; done
           ls -l apks
 
   watch:
@@ -65,12 +72,13 @@ jobs:
       fail-fast: false
       matrix:
         part: [auto, hand]
+        size: [phone, fold]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: apks
-          key: install-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/watchapp/**') }}
+          key: install2-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |
@@ -83,8 +91,6 @@ jobs:
           wait
           pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
           "$ANDROID_HOME/emulator/emulator" -version | head -1
-          keytool -genkeypair -keystore /tmp/other.jks -storepass android -keypass android -alias other -dname CN=other -keyalg RSA -keysize 2048 -validity 1000
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/old-other.apk apks/watch-100.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           df -h / | tail -1; free -m | head -2
       - name: 가상 워치와 폰 켜기
@@ -104,7 +110,7 @@ jobs:
       - name: 시험
         env:
           OUT: ${{ github.workspace }}/out/
-        run: python3 qa/device/install.py ${{ matrix.part }}
+        run: python3 qa/device/install.py ${{ matrix.part }} ${{ matrix.size }}
       - name: 기계 상태
         if: always()
         run: |
@@ -114,6 +120,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: install-${{ matrix.part }}
+          name: install-${{ matrix.part }}-${{ matrix.size }}
           path: out
           retention-days: 3

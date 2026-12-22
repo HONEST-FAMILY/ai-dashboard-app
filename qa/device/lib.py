@@ -1,4 +1,4 @@
-import json, os, re, subprocess, sys, threading, time, urllib.request, wave, xml.etree.ElementTree as ET
+import atexit, json, os, re, subprocess, sys, threading, time, urllib.request, wave, xml.etree.ElementTree as ET
 import grpc
 import numpy as np
 
@@ -72,8 +72,13 @@ def finish():
     print(f"== {len(results) - len(bad)} pass, {len(bad)} fail", flush=True)
     with open(OUT + "results.json", "w") as f:
         json.dump(results, f, ensure_ascii=False, indent=1)
-    open(OUT + "logcat.txt", "w").write(shell("logcat -d -v time", 120))
     sys.exit(1 if bad else 0)
+
+
+@atexit.register
+def keep_log():
+    open(OUT + "logcat.txt", "w").write(shell("logcat -d -v time", 120))
+    adb("pull", f"/sdcard/Android/data/{APP}/files/missed", OUT + "missed", timeout=60)
 
 
 def until(test, seconds, step=0.3):
@@ -109,6 +114,10 @@ def clock_gap():
         if best is None or b - a < best[1]:
             best = (gap, b - a)
     return best[0] if best else 0.0
+
+
+def korean():
+    shell(f"cmd locale set-app-locales {APP} --locales ko-KR")
 
 
 def shot(name):
@@ -168,6 +177,32 @@ def notices():
     return rows
 
 
+def actions(notice):
+    raw = shell("dumpsys notification --noredact", 60)
+    for block in raw.split("NotificationRecord(")[1:]:
+        if f"pkg={APP} " in block[:400] and re.search(rf" id={notice}\b", block):
+            return re.findall(r'\[\d+\] "(.*?)" ->', block)
+    return []
+
+
+def ticks():
+    row = [int(x) for x in shell("head -1 /proc/stat").split()[1:9]]
+    return sum(row), row[3] + row[4]
+
+
+def calm(seconds=120, most=0.55):
+    began = time.time()
+    seen = []
+    while time.time() - began < seconds:
+        a = ticks()
+        time.sleep(3)
+        b = ticks()
+        seen.append(round(1 - (b[1] - a[1]) / max(1, b[0] - a[0]), 2))
+        if seen[-1] < most:
+            break
+    return round(time.time() - began, 1), seen
+
+
 def service(name):
     raw = shell(f"dumpsys activity services {APP}/.{name}", 40)
     return {"up": f"{name}" in raw and "ServiceRecord{" in raw, "front": "isForeground=true" in raw, "type": (re.search(r"types=0x(\w+)", raw) or [0, ""])[1]}
@@ -189,13 +224,14 @@ class Recorder:
         except grpc.RpcError:
             pass
 
-    def stop(self, name=None):
-        long = time.time() - self.first
-        self.call.cancel()
-        self.t.join(2)
+    def now(self):
+        return time.time() - self.first
+
+    def sound(self):
+        long = self.now()
         x = np.zeros(int((long + 1) * RATE), dtype=np.int16)
         at = 0
-        for when, raw in self.parts:
+        for when, raw in list(self.parts):
             y = np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)
             begin = int(when * RATE) - len(y)
             if begin - at > 0.12 * RATE or at == 0:
@@ -203,6 +239,15 @@ class Recorder:
             y = y[: max(0, len(x) - at)]
             x[at:at + len(y)] = y
             at += len(y)
+        return x
+
+    def peek(self, since=0.0):
+        return self.sound()[int(since * RATE):].astype(np.float32)
+
+    def stop(self, name=None):
+        x = self.sound()
+        self.call.cancel()
+        self.t.join(2)
         if name:
             w = wave.open(OUT + name + ".wav", "wb")
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
@@ -305,10 +350,15 @@ def mic(name, rate=16000):
                 time.sleep(late)
             yield pb.AudioPacket(format=form, timestamp=int(time.time() * 1e6), audio=x[i:i + step].tobytes())
 
-    stub.injectAudio(packets(), timeout=len(x) / rate + 20)
+    try:
+        stub.injectAudio(packets(), timeout=len(x) / rate + 20)
+    except grpc.RpcError as e:
+        info(f"{name} 소리가 폰에 안 들어감", f"{e.code()} {round(time.time() - begin, 1)}초")
+        return False
     left = begin + len(x) / rate - time.time()
     if left > 0:
         time.sleep(left)
+    return True
 
 
 def memory():
