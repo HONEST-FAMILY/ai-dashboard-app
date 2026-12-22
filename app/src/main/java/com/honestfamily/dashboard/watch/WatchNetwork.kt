@@ -1,0 +1,86 @@
+package com.honestfamily.dashboard.watch
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import java.io.IOException
+import java.net.ConnectException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+
+class WatchNetwork(context: Context) {
+    private class Own(val address: InetAddress, val bits: Int)
+
+    private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    val ready: Boolean get() = own().isNotEmpty()
+
+    val addresses: Set<InetAddress> get() = own().map { it.address }.toSet()
+
+    val prefix: String
+        get() = own().firstOrNull()?.takeIf { it.bits >= 24 }?.address?.hostAddress?.substringBeforeLast('.')?.plus(".").orEmpty()
+
+    fun open(address: InetAddress, port: Int, whenRefused: Trouble, wait: Int = ANSWER_WAIT): Socket {
+        val socket = Socket()
+        bind(socket)
+        try {
+            socket.connect(InetSocketAddress(address, port), minOf(wait, CONNECT_WAIT))
+            socket.tcpNoDelay = true
+            socket.soTimeout = wait
+            return socket
+        } catch (e: IOException) {
+            socket.close()
+            val refused = e is ConnectException && REFUSED.any { e.message.orEmpty().contains(it, true) }
+            throw TroubleException(if (refused) whenRefused else away(address), "$address:$port ${e.message}", e)
+        }
+    }
+
+    fun bind(socket: Socket) {
+        try {
+            wifi()?.bindSocket(socket)
+        } catch (e: IOException) {
+        }
+    }
+
+    fun away(address: InetAddress): Trouble {
+        val mine = own()
+        return when {
+            mine.isEmpty() -> Trouble.NO_WIFI
+            mine.none { WatchSpot.sameNetwork(it.address, it.bits, address) } -> Trouble.OTHER_WIFI
+            else -> Trouble.NO_ANSWER
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wifi(): Network? = connectivity.allNetworks.firstOrNull {
+        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+
+    private fun own(): List<Own> {
+        val joined = wifi()?.let { connectivity.getLinkProperties(it) }?.linkAddresses.orEmpty()
+            .filter { it.address is Inet4Address }
+            .map { Own(it.address, it.prefixLength) }
+        return joined.ifEmpty { shared() }
+    }
+
+    private fun shared(): List<Own> = try {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && SHARED_NAMES.containsMatchIn(it.name) }
+            .flatMap { it.interfaceAddresses }
+            .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
+            .map { Own(it.address, it.networkPrefixLength.toInt()) }
+    } catch (e: IOException) {
+        emptyList()
+    }
+
+    companion object {
+        private const val CONNECT_WAIT = 8_000
+        private const val ANSWER_WAIT = 12_000
+        private val REFUSED = listOf("ECONNREFUSED", "refused")
+        private val SHARED_NAMES = Regex("^(swlan|wlan|ap|softap)")
+    }
+}

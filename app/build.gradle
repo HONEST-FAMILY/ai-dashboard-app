@@ -12,6 +12,7 @@ android {
         targetSdk 34
         versionCode 23
         versionName "4.0"
+        buildConfigField "String", "WATCH_APK_URL", "\"${findProperty('watchApkUrl') ?: 'https://github.com/HONEST-FAMILY/ai-dashboard-app/releases/download/latest/ai-dashboard-watch.apk'}\""
     }
 
     buildFeatures {

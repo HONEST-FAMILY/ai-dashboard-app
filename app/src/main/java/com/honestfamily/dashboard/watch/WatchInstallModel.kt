@@ -1,0 +1,494 @@
+package com.honestfamily.dashboard.watch
+
+import android.app.Application
+import android.net.ssl.SSLSockets
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import java.io.Closeable
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLSocket
+
+class WatchInstallModel(app: Application) : AndroidViewModel(app) {
+    enum class Page { HOME, SAME_WIFI, OPTIONS, SWITCHES, WIRELESS, NEW_DEVICE, CODE, PORT, WORKING, DONE, TROUBLE }
+    enum class Stage(val from: Int, val to: Int) { LINK(0, 8), DOWNLOAD(8, 38), SEND(38, 88), FINISH(88, 96), OPEN(96, 100) }
+    class Outcome(val fresh: Boolean, val opened: Boolean, val switchedOff: Boolean, val first: Boolean)
+
+    private class Place(val address: InetAddress, val port: Int)
+    private class Cancelled : RuntimeException()
+
+    var listener: (() -> Unit)? = null
+    var page = Page.HOME
+        private set
+    var known: KnownWatch? = null
+        private set
+    var updating = false
+        private set
+    var code = ""
+        private set
+    var codeWrong = false
+        private set
+    var byHand = false
+        private set
+    var waiting = false
+        private set
+    var stage = Stage.LINK
+        private set
+    var trouble: Trouble? = null
+        private set
+    var outcome: Outcome? = null
+        private set
+
+    val phoneReady: Boolean get() = network.ready
+    val prefix: String get() = network.prefix
+    val seesWireless: Boolean get() = if (updating) mine() != null else other(finder.connect) != null
+    val seesPairing: Boolean get() = other(finder.pairing) != null
+    val progress: Int get() = stage.from + (stage.to - stage.from) * percent / 100
+
+    private val app: Application get() = getApplication()
+    private val handler = Handler(Looper.getMainLooper())
+    private val network = WatchNetwork(app)
+    private val finder = WatchFinder(app, ::note) { onSeen() }
+    private val worker = Executors.newCachedThreadPool()
+    private val turn = AtomicInteger()
+    private val notes = ArrayDeque<String>()
+    private var paired = false
+    private var percent = 0
+    private var loading: Future<WatchApk>? = null
+    private var loadedAt = 0L
+
+    @Volatile
+    private var loaded = 0
+
+    @Volatile
+    private var line: Closeable? = null
+
+    private val giveUpLooking = Runnable {
+        if (page == Page.CODE && !seesPairing) {
+            byHand = true
+            waiting = false
+            tell()
+        }
+    }
+
+    init {
+        note("phone ${Build.MODEL} android ${Build.VERSION.SDK_INT}")
+        if (Build.VERSION.SDK_INT < 31) {
+            trouble = Trouble.PHONE_TOO_OLD
+            page = Page.TROUBLE
+        } else {
+            known = KnownWatch.read(app)
+            WatchApk.clear(app)
+        }
+    }
+
+    fun begin() {
+        updating = false
+        paired = false
+        load()
+        go(Page.SAME_WIFI)
+    }
+
+    fun update() {
+        val watch = known ?: return begin()
+        updating = true
+        load()
+        work {
+            val place = glance(watch, 4_000)
+            if (place == null) settle { go(Page.WIRELESS) } else install(watch, place)
+        }
+    }
+
+    fun next() {
+        when (page) {
+            Page.SAME_WIFI -> go(Page.OPTIONS)
+            Page.OPTIONS -> go(Page.SWITCHES)
+            Page.SWITCHES -> go(Page.WIRELESS)
+            Page.WIRELESS -> if (updating) resume() else go(Page.NEW_DEVICE)
+            Page.NEW_DEVICE -> go(Page.CODE)
+            else -> Unit
+        }
+    }
+
+    fun back(): Boolean {
+        when (page) {
+            Page.HOME, Page.DONE -> return false
+            Page.SAME_WIFI -> go(Page.HOME)
+            Page.OPTIONS -> go(Page.SAME_WIFI)
+            Page.SWITCHES -> go(Page.OPTIONS)
+            Page.WIRELESS -> go(if (updating) Page.HOME else Page.SWITCHES)
+            Page.NEW_DEVICE, Page.PORT -> go(Page.WIRELESS)
+            Page.CODE -> go(Page.NEW_DEVICE)
+            Page.WORKING -> {
+                cancel()
+                go(Page.HOME)
+            }
+            Page.TROUBLE -> if (trouble == Trouble.PHONE_TOO_OLD) return false else go(Page.HOME)
+        }
+        return true
+    }
+
+    fun retry() {
+        val linked = updating || paired
+        when (trouble) {
+            Trouble.WRONG_CODE, Trouble.CODE_CLOSED, Trouble.FORGOTTEN, Trouble.NOT_A_WATCH -> {
+                updating = false
+                paired = false
+                load()
+                go(Page.NEW_DEVICE)
+            }
+            Trouble.WRONG_ADDRESS, Trouble.NO_PORT -> go(if (linked) Page.PORT else Page.CODE)
+            Trouble.SWITCHED_OFF -> {
+                updating = known != null
+                go(Page.WIRELESS)
+            }
+            Trouble.OTHER_MAKER -> known?.let { watch ->
+                work {
+                    val place = locate(watch)
+                    session(place) { it.remove() }
+                    install(watch, place)
+                }
+            }
+            else -> if (linked) resume() else go(Page.NEW_DEVICE)
+        }
+    }
+
+    fun typeCode(text: String) {
+        if (text == code) return
+        code = text
+        codeWrong = false
+        waiting = false
+        if (code.length == CODE_SIZE && !byHand) pair("", "") else tell()
+    }
+
+    fun pair(address: String, port: String): Boolean {
+        if (page != Page.CODE || code.length != CODE_SIZE) return false
+        val place = other(finder.pairing)?.let { Place(it.address, it.port) } ?: place(address, port)
+        if (place == null) {
+            waiting = !byHand
+            tell()
+            return false
+        }
+        val typed = code
+        updating = false
+        paired = false
+        work {
+            val service = open(place, Trouble.CODE_CLOSED).use { AdbPairing(key(), owner(), ::channelSecret).pair(it, typed) }
+            note("paired with $service")
+            val watch = KnownWatch(service, "", place.address.hostAddress.orEmpty(), 0)
+            remember(watch)
+            settle { paired = true }
+            install(watch, locate(watch))
+        }
+        return true
+    }
+
+    fun connect(address: String, port: String): Boolean {
+        val watch = known ?: return false
+        val place = place(address, port) ?: return false
+        work { install(watch, place) }
+        return true
+    }
+
+    fun report(): String = synchronized(notes) { notes.joinToString("\n") }
+
+    fun shown() {
+        if (page in LOOKING) finder.start()
+    }
+
+    fun hidden() {
+        if (page != Page.WORKING) finder.stop()
+    }
+
+    override fun onCleared() {
+        cancel()
+        handler.removeCallbacksAndMessages(null)
+        finder.stop()
+        worker.shutdownNow()
+        WatchApk.clear(app)
+    }
+
+    private fun resume() {
+        val watch = known ?: return go(Page.NEW_DEVICE)
+        work { install(watch, locate(watch)) }
+    }
+
+    private fun go(to: Page) {
+        val again = page == Page.WORKING && to == Page.CODE
+        page = to
+        waiting = false
+        codeWrong = false
+        handler.removeCallbacks(giveUpLooking)
+        if (to in LOOKING) finder.start() else finder.stop()
+        if (to == Page.CODE) {
+            code = ""
+            if (!again) byHand = false
+            if (!byHand) handler.postDelayed(giveUpLooking, LOOK_FOR)
+        }
+        tell()
+    }
+
+    private fun tell() {
+        listener?.invoke()
+    }
+
+    private fun onSeen() {
+        when {
+            page == Page.NEW_DEVICE && seesPairing -> go(Page.CODE)
+            page == Page.CODE && seesPairing && code.length == CODE_SIZE -> pair("", "")
+            page == Page.WIRELESS && updating && seesWireless -> resume()
+            else -> tell()
+        }
+    }
+
+    private fun mine(): WatchSpot? = known?.let { WatchSpot.named(finder.connect, it.service) }
+
+    private fun other(spots: List<WatchSpot>): WatchSpot? = WatchSpot.pick(spots, network.addresses)
+
+    private fun place(address: String, port: String): Place? {
+        return Place(WatchSpot.address(address) ?: return null, WatchSpot.port(port) ?: return null)
+    }
+
+    private fun work(job: () -> Unit) {
+        val mine = turn.incrementAndGet()
+        stage = Stage.LINK
+        percent = 0
+        trouble = null
+        go(Page.WORKING)
+        worker.execute {
+            attempt.set(mine)
+            try {
+                job()
+            } catch (e: Cancelled) {
+            } catch (e: InterruptedException) {
+            } catch (e: TroubleException) {
+                fail(e.trouble, e)
+            } catch (e: SocketTimeoutException) {
+                fail(Trouble.NO_ANSWER, e)
+            } catch (e: IOException) {
+                fail(Trouble.CUT_OFF, e)
+            } catch (e: Exception) {
+                fail(Trouble.UNKNOWN, e)
+            }
+        }
+    }
+
+    private fun cancel() {
+        turn.incrementAndGet()
+        val open = line ?: return
+        worker.execute {
+            try {
+                open.close()
+            } catch (e: IOException) {
+            }
+        }
+    }
+
+    private fun settle(then: () -> Unit) {
+        val mine = attempt.get()
+        handler.post { if (mine == turn.get()) then() }
+    }
+
+    private fun fail(what: Trouble, e: Exception) {
+        note("$what: ${e.message}")
+        settle {
+            trouble = what
+            when (what) {
+                Trouble.WRONG_CODE -> {
+                    go(Page.CODE)
+                    codeWrong = true
+                    tell()
+                }
+                Trouble.NO_PORT -> go(Page.PORT)
+                else -> go(Page.TROUBLE)
+            }
+        }
+    }
+
+    private fun live() {
+        if (attempt.get() != turn.get()) throw Cancelled()
+    }
+
+    private fun show(to: Stage, part: Int = 0) {
+        live()
+        settle {
+            if (page == Page.WORKING && (stage != to || percent != part)) {
+                stage = to
+                percent = part
+                tell()
+            }
+        }
+    }
+
+    private fun glance(watch: KnownWatch, patience: Long): Place? {
+        val start = SystemClock.elapsedRealtime()
+        var last = place(watch.address, watch.port.toString())
+        while (SystemClock.elapsedRealtime() - start < patience) {
+            live()
+            WatchSpot.named(finder.connect, watch.service)?.let { return Place(it.address, it.port) }
+            if (last != null && SystemClock.elapsedRealtime() - start > 1_000) {
+                if (answers(last)) return last
+                last = null
+            }
+            Thread.sleep(150)
+        }
+        return null
+    }
+
+    private fun locate(watch: KnownWatch): Place {
+        glance(watch, 7_000)?.let { return it }
+        val address = WatchSpot.address(watch.address) ?: throw TroubleException(Trouble.NO_PORT, "no address")
+        network.away(address).takeIf { it != Trouble.NO_ANSWER }?.let { throw TroubleException(it, "looking for ${watch.address}") }
+        note("looking for the port on ${watch.address}")
+        val mine = attempt.get()
+        return PortFinder(address, network::bind) { mine != turn.get() }
+            .find { port -> Place(address, port).takeIf { answers(it) } }
+            ?.also { note("port ${it.port}") }
+            ?: throw TroubleException(Trouble.NO_PORT, "no port found")
+    }
+
+    private fun answers(place: Place): Boolean = try {
+        AdbConnection.answers(network.open(place.address, place.port, Trouble.SWITCHED_OFF, 2_500))
+    } catch (e: IOException) {
+        false
+    }
+
+    private fun install(watch: KnownWatch, place: Place) {
+        show(Stage.LINK, 60)
+        var found = watch.copy(address = place.address.hostAddress.orEmpty(), port = place.port)
+        var before: Long? = null
+        var system = 0
+        session(place) { talk ->
+            if (!talk.isWatch) {
+                forget()
+                throw TroubleException(Trouble.NOT_A_WATCH, "not a watch")
+            }
+            found = found.copy(name = talk.name())
+            before = talk.installedVersion()
+            system = talk.system()
+        }
+        remember(found)
+        val file = download()
+        note("ours ${file.version}, on the watch ${before ?: "none"}")
+        if (system in 1 until file.lowestSystem) throw TroubleException(Trouble.WATCH_TOO_OLD, "system $system")
+        val fresh = (before ?: 0) < file.version
+        var opened = false
+        val off = session(place) { talk ->
+            if (fresh) send(talk, file)
+            show(Stage.OPEN)
+            opened = talk.openApp()
+            talk.switchOff()
+        }
+        remember(found.copy(version = maxOf(before ?: 0, file.version), at = System.currentTimeMillis()))
+        val closed = off ?: !answers(place)
+        note("done, opened $opened, switched off $closed")
+        settle {
+            outcome = Outcome(fresh, opened, closed, !updating)
+            go(Page.DONE)
+        }
+    }
+
+    private fun send(talk: WatchTalk, apk: WatchApk) {
+        show(Stage.SEND)
+        val size = apk.file.length()
+        val trouble = apk.file.inputStream().use { content ->
+            talk.install(size, content) { sent ->
+                if (sent < size) show(Stage.SEND, (sent * 100 / size).toInt()) else show(Stage.FINISH)
+            }
+        }
+        if (trouble != null) throw TroubleException(trouble, "install")
+    }
+
+    private fun <T> session(place: Place, work: (WatchTalk) -> T): T {
+        val adb = AdbConnection.open(open(place, Trouble.SWITCHED_OFF), key())
+        line = adb
+        return adb.use { work(WatchTalk(it, ::note)) }
+    }
+
+    private fun open(place: Place, whenRefused: Trouble): Socket {
+        live()
+        note("open ${place.address.hostAddress}:${place.port}")
+        return network.open(place.address, place.port, whenRefused).also { line = it }
+    }
+
+    @Synchronized
+    private fun load(): Future<WatchApk> {
+        val now = loading
+        val fresh = SystemClock.elapsedRealtime() - loadedAt < FRESH_FOR
+        if (now != null && (!now.isDone || (fresh && worked(now)))) return now
+        loaded = 0
+        loadedAt = SystemClock.elapsedRealtime()
+        return worker.submit<WatchApk> { fetch() }.also { loading = it }
+    }
+
+    private fun fetch(): WatchApk {
+        if (Build.VERSION.SDK_INT < 31) throw TroubleException(Trouble.PHONE_TOO_OLD)
+        return WatchApk.fetch(app) { loaded = it }
+    }
+
+    private fun worked(job: Future<WatchApk>): Boolean = try {
+        job.get().file.isFile
+    } catch (e: ExecutionException) {
+        false
+    }
+
+    private fun download(): WatchApk {
+        val job = load()
+        while (!job.isDone) {
+            show(Stage.DOWNLOAD, loaded)
+            Thread.sleep(150)
+        }
+        try {
+            return job.get()
+        } catch (e: ExecutionException) {
+            throw e.cause as? TroubleException ?: TroubleException(Trouble.NO_INTERNET, "${e.cause}", e)
+        }
+    }
+
+    private fun remember(watch: KnownWatch) {
+        KnownWatch.save(app, watch)
+        settle { known = watch }
+    }
+
+    private fun forget() {
+        KnownWatch.clear(app)
+        settle { known = null }
+    }
+
+    private fun key(): AdbKey = AdbKey.load(KnownWatch.folder(app))
+
+    private fun owner(): String = "AI-Dashboard@${Build.MODEL}"
+
+    private fun channelSecret(socket: SSLSocket): ByteArray? =
+        if (Build.VERSION.SDK_INT >= 31) SSLSockets.exportKeyingMaterial(socket, "adb-label\u0000", null, 64) else null
+
+    private fun note(text: String) {
+        Log.i("WatchInstall", text)
+        val time = SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(Date())
+        synchronized(notes) {
+            notes.add("$time $text")
+            while (notes.size > 300) notes.removeFirst()
+        }
+    }
+
+    companion object {
+        const val CODE_SIZE = 6
+        private const val LOOK_FOR = 15_000L
+        private const val FRESH_FOR = 600_000L
+        private val LOOKING = setOf(Page.WIRELESS, Page.NEW_DEVICE, Page.CODE, Page.WORKING)
+        private val attempt = ThreadLocal<Int>()
+    }
+}
