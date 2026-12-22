@@ -104,7 +104,7 @@ private fun TransformingLazyColumnScope.head(text: String, spec: TransformationS
     Say(
         text,
         words(17.sp, FontWeight.Bold, Ink.White),
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp).transformedHeight(this, spec),
+        Modifier.fillMaxWidth().padding(horizontal = u(9)).transformedHeight(this, spec),
     )
 }
 
@@ -112,7 +112,7 @@ private fun TransformingLazyColumnScope.body(text: String, spec: TransformationS
     Say(
         text,
         words(13.5.sp, FontWeight.Normal, color, line = 1.34f),
-        Modifier.fillMaxWidth().padding(horizontal = 3.dp).transformedHeight(this, spec),
+        Modifier.fillMaxWidth().padding(horizontal = u(5)).transformedHeight(this, spec),
     )
 }
 
@@ -163,7 +163,7 @@ fun PairPage(code: String?, failed: Boolean, retry: () -> Unit) {
 fun AskPage(allow: () -> Unit, later: () -> Unit) {
     Page(action = "켜기", onAction = allow) { spec ->
         head("알림을 켤까요?", spec)
-        body("시계 화면을 보고 있을 때도 남은 쉬는 시간이 보여요. 안 켜도 운동은 똑같이 할 수 있어요.", spec)
+        body("다른 화면을 볼 때도 남은 쉬는 시간이 보여요. 안 켜도 괜찮아요.", spec)
         item(key = "later") {
             Box(
                 contentAlignment = Alignment.Center,
@@ -341,7 +341,7 @@ fun DetailPage(
             Title(
                 row.title,
                 words(17.sp, FontWeight.Bold, Ink.White),
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp).transformedHeight(this, spec),
+                Modifier.fillMaxWidth().padding(horizontal = u(9)).transformedHeight(this, spec),
                 lines = 3,
             )
         }
@@ -381,7 +381,7 @@ private fun Weight(row: WorkoutRow, weigh: (Double) -> Unit, modifier: Modifier)
         }
         if (row.of > 1) {
             Spacer(Modifier.height(3.dp))
-            Say("남은 세트에 모두 적용돼요", words(12.sp, FontWeight.Normal, Ink.Faint))
+            Say("남은 세트에도 적용돼요", words(12.sp, FontWeight.Normal, Ink.Faint))
         }
     }
 }

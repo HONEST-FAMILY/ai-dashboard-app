@@ -38,14 +38,18 @@ fun AmbientScreen(doc: Doc?, timer: WorkoutTimer?, minute: Int, time: String) {
             Spacer(Modifier.height(u(4)))
             if (timer != null) {
                 val row = board?.row(timer.key)
-                val left by rememberLeft(timer, 250)
+                val left by rememberLeft(timer)
                 val far = left > FAR_MS
                 val text = if (far) "${(left + 59_999) / 60_000}분" else clock(left)
                 Say(text, digits(fixed(u(56)), Dim, FontWeight.Light), lines = 1)
                 Spacer(Modifier.height(u(2)))
-                val line = if (timer.rest) board?.next?.let { RowText.line(it) } else row?.title
+                val shown = if (timer.rest) board?.next else row
                 Say(if (timer.rest) "쉬는 중" else "하는 중", words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)
-                if (line != null) Say(line, words(wide(12.4f), FontWeight.Normal, Dim), lines = 2)
+                if (shown != null) {
+                    Title(shown.title, words(wide(12.4f), FontWeight.Normal, Dim), lines = 1)
+                    val detail = if (timer.rest) RowText.amount(shown) else ""
+                    if (detail.isNotEmpty()) Say(detail, words(wide(12.4f), FontWeight.Normal, Dim), lines = 1)
+                }
             } else if (board != null) {
                 val next = board.next
                 if (next != null) {

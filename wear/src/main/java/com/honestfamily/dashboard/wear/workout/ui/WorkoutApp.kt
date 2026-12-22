@@ -118,6 +118,7 @@ fun WorkoutApp(repo: WorkoutRepo, face: Face, askText: () -> Unit, askNotice: ()
                                 timer = running,
                                 row = doc.board.row(running.key),
                                 next = doc.board.next,
+                                muted = { options.sound && repo.signals.muted() },
                                 shift = repo::shift,
                                 go = {
                                     if (running.rest) {
@@ -210,7 +211,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         }
         Home.NotStarted -> MessagePage(
             "아직 시작 전이에요",
-            "폰이나 컴퓨터 대시보드의 체력훈련에서 먼저 시작해 주세요",
+            "대시보드의 체력훈련에서 먼저 시작해 주세요",
             "다시 확인",
             link.busy,
         ) { repo.retry() }

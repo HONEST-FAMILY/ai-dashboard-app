@@ -17,11 +17,7 @@ data class WorkoutTimer(
 ) {
     fun left(now: Moment): Long = if (now.boot == boot) upEnd - now.up else wallEnd - now.wall
 
-    fun share(now: Moment): Float {
-        val left = left(now).coerceAtLeast(0)
-        val whole = maxOf(span, left, 1)
-        return left.toFloat() / whole
-    }
+    fun share(left: Long): Float = left.coerceAtLeast(0).toFloat() / maxOf(span, left, 1)
 
     fun shifted(ms: Long, now: Moment): WorkoutTimer {
         val left = left(now).coerceAtLeast(0)

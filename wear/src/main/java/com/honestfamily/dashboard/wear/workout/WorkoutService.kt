@@ -65,6 +65,7 @@ class WorkoutService : Service() {
     }
 
     private fun leave() {
+        running = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

@@ -127,7 +127,7 @@ class WorkoutActivity : ComponentActivity() {
     private fun askText() {
         if (face.adding) return
         val input = RemoteInput.Builder(INPUT)
-            .setLabel("예) 자유형 25m 3세트\n30초 휴식")
+            .setLabel("예) 자유형 25m\n3세트 30초 휴식")
             .wearableExtender {
                 setEmojisAllowed(false)
                 setInputActionType(EditorInfo.IME_ACTION_DONE)
