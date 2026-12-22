@@ -102,6 +102,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     fun show() {
         visible = true
         Notices.clearGo(app)
+        if ((cueState.value?.until ?: 0) < SystemClock.elapsedRealtime()) clearCue()
         scope.launch {
             ready.await()
             settle()
