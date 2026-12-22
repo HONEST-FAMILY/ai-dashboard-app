@@ -1,0 +1,45 @@
+{
+ "watch": [
+  {
+   "size": 384,
+   "part": "probe-kill",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "probe-kill",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "probe-clock",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "probe-clock",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "probe-net",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "probe-sound",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "probe-typing",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "probe-typing",
+   "os": "w6"
+  }
+ ],
+ "release": []
+}

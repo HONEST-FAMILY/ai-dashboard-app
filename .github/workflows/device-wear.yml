@@ -12,6 +12,19 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      watch: ${{ steps.p.outputs.watch }}
+      release: ${{ steps.p.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          echo "watch=$(jq -c .watch qa/wear/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "release=$(jq -c .release qa/wear/plan.json)" >> "$GITHUB_OUTPUT"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,6 +73,8 @@ jobs:
           ls -l apk
 
   small:
+    needs: plan
+    if: needs.plan.outputs.release != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -86,7 +101,8 @@ jobs:
           ls -l apk
 
   watch:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.watch != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -96,14 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [454, 384]
-        part: [tour-a, tour-b, timer, offline, life]
-        os: [w6]
-        include:
-          - {size: 384, part: tour-a, os: w5}
-          - {size: 454, part: timer, os: w5}
-          - {size: 454, part: life, os: w5}
-          - {size: 384, part: offline, os: w5}
+        include: ${{ fromJSON(needs.plan.outputs.watch) }}
     steps: &run
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -147,7 +156,8 @@ jobs:
           retention-days: 3
 
   release:
-    needs: small
+    needs: [plan, small]
+    if: needs.plan.outputs.release != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -157,6 +167,5 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [454, 384]
-        part: [release]
+        include: ${{ fromJSON(needs.plan.outputs.release) }}
     steps: *run
