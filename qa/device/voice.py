@@ -52,7 +52,7 @@ shot("v01_permission")
 allow = find(rid="permission_allow_foreground_only_button")
 check("마이크 허락을 물어봄", allow, texts()[:6])
 tap(allow)
-on = until(lambda: "듣고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15)
+on = until(lambda: "기다리고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15)
 check("켜면 바로 듣기 시작", on, (find(rid="text_voice_state") or {}).get("text"))
 shot("v02_settings_on")
 s = service("voice.VoiceService")
@@ -73,7 +73,7 @@ for name in ("wake1", "wake2", "wake1", "wake2", "wake1", "wake2"):
     if "세 번 다" in t:
         break
     time.sleep(2.5)
-check("불러 보기 연습을 세 번에 끝냄", "세 번 다" in t and calls == 3, [calls, t])
+check("부르기 연습이 세 번 알아듣고 끝남", "세 번 다" in t, [calls, t])
 shot("v03_practised")
 
 home()

@@ -20,7 +20,7 @@ time.sleep(1)
 shell(f"am start -n {APP}/.MainActivity")
 time.sleep(2)
 tap(find("켜기"))
-check("켬", until(lambda: "듣고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15))
+check("켬", until(lambda: "기다리고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15))
 
 check("다시 켜기", reboot())
 rows = until(lambda: [r for r in notices() if r["id"] == "2932"], 60, 3)
