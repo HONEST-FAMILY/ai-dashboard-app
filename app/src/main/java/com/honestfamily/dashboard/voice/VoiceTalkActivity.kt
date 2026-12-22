@@ -111,7 +111,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             order != null && order.status == "cancelled" -> say("취소했어요", order.title ?: "")
             asking -> say("어느 프로젝트인지 말씀해 주세요", order?.title ?: "")
             made -> say(order?.title ?: "", order?.project ?: "")
-            listening -> say("듣고 있어요", "말씀을 멈추면 알아서 정리해요")
+            listening -> say("듣고 있어요", "다 말씀하시면 알아서 정리할게요")
             state.clip == VoiceTalk.AGAIN -> say("잘 못 들었어요", "다시 말씀해 주세요")
             state.clip == VoiceTalk.SAVED_OFFLINE -> say("인터넷이 안 돼서 저장해 뒀어요", "연결되면 바로 등록할게요")
             state.clip == VoiceTalk.FAILED -> say("지금은 등록을 못 했어요", "저장해 두고 다시 해 볼게요")

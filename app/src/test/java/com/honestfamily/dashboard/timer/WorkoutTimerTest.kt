@@ -20,7 +20,7 @@ class WorkoutTimerTest {
         assertEquals("쉬는 시간", rest.view(t + 100).title)
         assertEquals("다음: 레그프레스 2/3 · 105kg × 10회", rest.view(t + 100).detail)
         assertTrue(rest.view(t + 60000).finished)
-        assertEquals("휴식 끝, 시작하세요", rest.view(t + 60000).title)
+        assertEquals("쉬는 시간 끝, 시작하세요", rest.view(t + 60000).title)
     }
 
     @Test

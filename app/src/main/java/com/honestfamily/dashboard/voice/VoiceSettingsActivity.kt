@@ -16,13 +16,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.MainActivity
 import com.honestfamily.dashboard.R
@@ -38,7 +38,14 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private lateinit var practiceButton: Button
     private lateinit var practiceText: TextView
     private lateinit var practiceWave: VoiceWave
+    private lateinit var must: View
     private lateinit var checks: ViewGroup
+    private lateinit var using: View
+    private lateinit var moreButton: View
+    private lateinit var moreIcon: View
+    private lateinit var moreBox: View
+    private lateinit var extra: ViewGroup
+    private lateinit var know: View
     private lateinit var earphoneSwitch: SwitchCompat
     private lateinit var earphoneText: TextView
     private lateinit var earphoneAdd: Button
@@ -48,6 +55,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var rendering = false
     private var practised = false
+    private var opened = false
     private var afterPermission: (() -> Unit)? = null
     private val changed: () -> Unit = { runOnUiThread { renderState() } }
 
@@ -80,7 +88,14 @@ class VoiceSettingsActivity : AppCompatActivity() {
         practiceWave = findViewById(R.id.wave_practice)
         onButton = findViewById(R.id.button_on)
         actions = findViewById(R.id.box_actions)
+        must = findViewById(R.id.box_must)
         checks = findViewById(R.id.list_checks)
+        using = findViewById(R.id.box_using)
+        moreButton = findViewById(R.id.button_more)
+        moreIcon = findViewById(R.id.icon_more)
+        moreBox = findViewById(R.id.box_more)
+        extra = findViewById(R.id.list_extra)
+        know = findViewById(R.id.box_know)
         earphoneSwitch = findViewById(R.id.switch_earphone)
         earphoneText = findViewById(R.id.text_earphone)
         earphoneAdd = findViewById(R.id.button_earphone_add)
@@ -93,6 +108,10 @@ class VoiceSettingsActivity : AppCompatActivity() {
         findViewById<View>(R.id.button_back).setOnClickListener { finish() }
         onSwitch.setOnCheckedChangeListener { _, checked -> if (!rendering) toggle(checked) }
         onButton.setOnClickListener { toggle(true) }
+        moreButton.setOnClickListener {
+            opened = !opened
+            renderState()
+        }
         findViewById<Button>(R.id.button_talk).setOnClickListener {
             allowed { startActivity(Intent(this, VoiceTalkActivity::class.java)) }
         }
@@ -211,8 +230,14 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private fun renderState() {
         val state = VoiceCenter.state
         val on = VoicePrefs.on(this) && VoiceCenter.micAllowed(this)
+        onSwitch.visibility = if (on) View.VISIBLE else View.GONE
         onButton.visibility = if (on) View.GONE else View.VISIBLE
         actions.visibility = if (on) View.VISIBLE else View.GONE
+        using.visibility = if (on) View.VISIBLE else View.GONE
+        moreBox.visibility = if (on && opened) View.VISIBLE else View.GONE
+        moreIcon.rotation = if (opened) 180f else 0f
+        ViewCompat.setStateDescription(moreButton, if (opened) "펼쳐짐" else "접힘")
+        know.visibility = if (!on || opened) View.VISIBLE else View.GONE
         stateText.setTextColor(ContextCompat.getColor(this, if (on) R.color.voice_text_accent else R.color.voice_text_sub))
         stateText.text = when {
             !on -> "꺼져 있어요"
@@ -221,8 +246,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
             state.phase == Phase.HEARING || state.phase == Phase.ANSWERING -> "말씀하세요, 듣고 있어요"
             state.phase == Phase.THINKING -> "정리하고 있어요"
             state.silenced -> "다른 앱이 마이크를 쓰는 동안 쉬어요"
-            state.mic == Mic.EARPHONE -> "듣고 있어요 · ${state.earphoneName ?: "이어폰"}"
-            else -> "듣고 있어요 · 폰 마이크"
+            state.mic == Mic.EARPHONE -> "부르길 기다리고 있어요 · ${state.earphoneName ?: "이어폰"}"
+            else -> "부르길 기다리고 있어요 · 폰 마이크"
         }
     }
 
@@ -250,37 +275,36 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     private fun renderChecks() {
         checks.removeAllViews()
-        val on = VoicePrefs.on(this)
-        if (on && Build.VERSION.SDK_INT >= 33 &&
+        extra.removeAllViews()
+        val on = VoicePrefs.on(this) && VoiceCenter.micAllowed(this)
+        val free = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+        if (!free) row(checks, "배터리 제한 풀기", "안 풀면 몇 시간 뒤에 듣기가 꺼질 수 있어요", "풀기") { openBattery() }
+        if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            row("알림", "어떤 이슈로 등록됐는지 알림으로도 보여 드려요", "켜기", true) { openNoticeSettings() }
+            row(checks, "알림 켜기", "듣기가 꺼지거나 이슈가 등록되면 알려 드려요", "켜기") { openNoticeSettings() }
         }
-        val free = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
-        row("배터리 제한 풀기", "안 풀면 몇 시간 뒤에 듣기가 꺼질 수 있어요", if (free) null else "풀기", on) { openBattery() }
+        must.visibility = if (on && checks.childCount > 0) View.VISIBLE else View.GONE
+        val chosen = assistant()
         row(
-            "기본 어시스턴트로 정하기 (선택)",
-            "폰을 껐다 켜도 저절로 다시 들어요\n옆 버튼을 길게 눌러도 말할 수 있어요\n대신 구글·빅스비는 안 나와요",
-            if (assistant()) null else "바꾸기",
-            false
+            extra,
+            if (chosen) "‘AI 대시보드’로 정해 두었어요" else "‘AI 대시보드’로 정하기",
+            "· 폰을 껐다 켜도 계속 들어요\n· 옆 버튼을 길게 눌러 말해요\n· 대신 구글·빅스비는 안 나와요",
+            if (chosen) null else "바꾸기"
         ) { openAssistant() }
     }
 
-    private fun row(title: String, detail: String, action: String?, urgent: Boolean, open: () -> Unit) {
-        val view = LayoutInflater.from(this).inflate(R.layout.item_voice_check, checks, false)
+    private fun row(into: ViewGroup, title: String, detail: String, action: String?, open: () -> Unit) {
+        val view = LayoutInflater.from(this).inflate(R.layout.item_voice_check, into, false)
         view.findViewById<TextView>(R.id.text_check_title).text = title
         view.findViewById<TextView>(R.id.text_check_detail).text = detail
         view.findViewById<TextView>(R.id.text_check_state).apply {
             text = action
             visibility = if (action == null) View.GONE else View.VISIBLE
         }
-        view.findViewById<ImageView>(R.id.icon_check).apply {
-            setImageResource(if (action == null) R.drawable.ic_check_circle else R.drawable.ic_circle)
-            val color = if (action == null) R.color.voice_fill else if (urgent) R.color.widget_rose else R.color.widget_out
-            setColorFilter(ContextCompat.getColor(this@VoiceSettingsActivity, color))
-        }
+        view.findViewById<View>(R.id.icon_check).visibility = if (action == null) View.VISIBLE else View.GONE
         view.setOnClickListener { open() }
-        checks.addView(view)
+        into.addView(view)
     }
 
     private fun assistant(): Boolean {

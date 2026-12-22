@@ -57,10 +57,10 @@ class VoiceNotices(private val context: Context) {
 
     fun hideResult() = manager.cancel(RESULT_ID)
 
-    fun off() {
+    fun off(why: String? = null) {
         val notice = base(STOPPED)
             .setContentTitle("헤이 어니스트가 꺼졌어요")
-            .setContentText("눌러서 다시 켜기")
+            .setContentText(listOfNotNull(why, "누르면 다시 켜져요").joinToString(" "))
             .setAutoCancel(true)
             .setContentIntent(screen(VoiceWakeUpActivity::class.java, 14))
             .build()
