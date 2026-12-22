@@ -139,11 +139,25 @@ class Speaker(private val context: Context) {
     }
 
     private fun attributes(): AudioAttributes = AudioAttributes.Builder()
-        .setUsage(if (throughEarphoneMic) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT)
+        .setUsage(usage())
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
+    private fun usage(): Int = when {
+        throughEarphoneMic -> AudioAttributes.USAGE_VOICE_COMMUNICATION
+        loudness(ASSISTANT) < QUIET && loudness(AudioManager.STREAM_MUSIC) > loudness(ASSISTANT) -> AudioAttributes.USAGE_MEDIA
+        else -> AudioAttributes.USAGE_ASSISTANT
+    }
+
+    private fun loudness(stream: Int): Float = try {
+        audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream)
+    } catch (e: Exception) {
+        1f
+    }
+
     companion object {
+        private const val ASSISTANT = 11
+        private const val QUIET = 0.25f
         private const val TAIL_MS = 120L
         private const val WAKE_EARPHONE_MS = 450L
         private const val STILL_AWAKE_MS = 1_500L

@@ -240,6 +240,8 @@ class VoiceService : Service(), TalkHost {
             }
             Mic.EARPHONE -> {
                 hold()
+                if (!ear.open) ear.open(null)
+                ear.awaitWorking(EAR_START_MS)
                 val from = earphone.take()
                 if (from == null) {
                     around.earphoneFailedAt = SystemClock.elapsedRealtime()
@@ -411,6 +413,7 @@ class VoiceService : Service(), TalkHost {
         private const val ANSWER_MAX_MS = 75_000L
         private const val WORTH_KEEPING_MS = 1_000L
         private const val DEAF = 2.0
+        private const val EAR_START_MS = 1_000L
         private const val WAKE_LOCK_MS = 12 * 60 * 60 * 1000L
 
         @Volatile
