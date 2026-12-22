@@ -6,18 +6,59 @@ SCREEN = APP + "/.watch.WatchInstallActivity"
 SETTINGS = "com.google.android.apps.wearable.settings"
 OPTIONS = "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
 KEY = f"/data/data/{APP}/no_backup/watch/phone_key"
+LOST = re.compile(r"device offline|device '[^']*' not found|device unauthorized|error: closed|no devices")
 serve = {"file": "watch-100.apk", "code": 200, "slow": 0, "cut": 0, "asked": 0}
 
 
 class Device:
-    def __init__(self, serial, tag):
-        self.serial, self.tag = serial, tag
+    def __init__(self, port, tag):
+        self.port, self.tag, self.serial = port, tag, f"emulator-{port}"
+        self.names = [self.serial, f"127.0.0.1:{port + 1}"]
 
-    def adb(self, *args, timeout=60):
+    def raw(self, *args, timeout=60):
         try:
             return run(["adb", "-s", self.serial, *args], timeout)
         except subprocess.TimeoutExpired:
             return "timeout"
+
+    def adb(self, *args, timeout=60):
+        said = self.raw(*args, timeout=timeout)
+        if LOST.search(said[:300]) and self.back(said):
+            said = self.raw(*args, timeout=timeout)
+        return said
+
+    def alive(self):
+        for name in self.names:
+            if run(["adb", "-s", name, "get-state"], 20) == "device":
+                self.serial = name
+                return True
+        return False
+
+    def back(self, why):
+        begin, tried = time.time(), []
+        ways = [
+            ("기다림", []),
+            ("reconnect offline", ["adb", "reconnect", "offline"]),
+            ("reconnect", ["adb", "-s", self.names[0], "reconnect"]),
+            ("connect", ["adb", "connect", self.names[1]]),
+            ("새로 켬", ["adb", "kill-server"]),
+        ]
+        for name, command in ways:
+            said = run(command, 30) if command else ""
+            if "kill-server" in command:
+                run(["adb", "start-server"], 30)
+            ok = until(self.alive, 10, 1)
+            tried.append(f"{name}: {said[:80]} {'됨' if ok else run(['adb', 'devices'], 20)[24:200]}")
+            if ok:
+                if "kill-server" in command:
+                    until(phone.alive, 30, 1)
+                    forward()
+                break
+        info(self.tag + " 시험 줄 다시 잇기", [why[:60], f"{time.time() - begin:.0f}초", self.serial, tried])
+        if not self.alive():
+            run(["adb", "-s", self.names[0], "emu", "screenrecord", "screenshot", OUT], 20)
+            return False
+        return True
 
     def shell(self, command, timeout=60):
         return self.adb("shell", command, timeout=timeout)
@@ -32,7 +73,11 @@ class Device:
             said = self.shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", 40)
             text = self.shell("cat /sdcard/u.xml")
             if "<hierarchy" in text:
-                return [n.attrib for n in ET.fromstring(text[text.index("<hierarchy"):text.rindex(">") + 1]).iter("node")]
+                rows = [dict(n.attrib) for n in ET.fromstring(text[text.index("<hierarchy"):text.rindex(">") + 1]).iter("node")]
+                for row in rows:
+                    for part in ("text", "content-desc"):
+                        row[part] = row.get(part, "").replace("\u00a0", " ")
+                return rows
             time.sleep(0.6)
         info(self.tag + " 화면 읽기 실패", said[:120])
         return []
@@ -69,8 +114,13 @@ class Device:
         return m[1] if m else None
 
 
-phone = Device("emulator-5554", "폰")
-watch = Device("emulator-5556", "워치")
+phone = Device(5554, "폰")
+watch = Device(5556, "워치")
+
+
+def forward():
+    for port in (3919, 18939, 18941):
+        phone.raw("reverse", f"tcp:{port}", f"tcp:{port}")
 
 
 class Files(http.server.BaseHTTPRequestHandler):
@@ -138,8 +188,7 @@ def begin():
     info("adb root", phone.adb("root"))
     time.sleep(3)
     phone.adb("wait-for-device")
-    for port in (3919, 18939, 18941):
-        phone.adb("reverse", f"tcp:{port}", f"tcp:{port}")
+    forward()
     phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
     phone.shell("wm size 1080x2340; wm density 480")
     watch.shell("settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; settings put global development_settings_enabled 1; input keyevent 224")
@@ -232,7 +281,7 @@ def press(rid="watch_main"):
 
 
 def notes():
-    return [l.split("WatchInstall: ", 1)[-1] for l in phone.shell("logcat -d -v brief -s WatchInstall").split("\n") if "WatchInstall" in l]
+    return [l for l in phone.shell("logcat -d -v raw -s WatchInstall").split("\n") if l and not l.startswith("---")]
 
 
 def story(name):
@@ -252,7 +301,7 @@ def film(name, words, seconds):
         phone.shot(f"{name}_{i:02d}")
         i += 1
         last = notes()
-        if sum(marks in n for n in last) > before or (last and any(n.split(":")[0].isupper() for n in last[-1:])):
+        if sum(marks in n for n in last) > before or (last and re.match(r"[A-Z_]{5,}:", last[-1])):
             break
     return titled(*words, seconds=20)
 

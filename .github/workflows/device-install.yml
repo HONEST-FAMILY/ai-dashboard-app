@@ -81,7 +81,7 @@ jobs:
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" "system-images;android-36;android-wear-signed;x86_64" > /dev/null
           wait
-          pip install -q numpy
+          pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
           "$ANDROID_HOME/emulator/emulator" -version | head -1
           keytool -genkeypair -keystore /tmp/other.jks -storepass android -keypass android -alias other -dname CN=other -keyalg RSA -keysize 2048 -validity 1000
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks /tmp/other.jks --ks-pass pass:android --ks-key-alias other --out apks/old-other.apk apks/watch-100.apk
@@ -108,7 +108,7 @@ jobs:
       - name: 기계 상태
         if: always()
         run: |
-          free -m | head -2; ls -la out | head -80
+          free -m | head -2; cp /tmp/adb.*.log out/ 2>/dev/null || true; ls -la out | head -80
           grep -iE "netsim|wifi|error|fatal" out/*_emulator.log | head -30
       - uses: actions/upload-artifact@v4
         if: always()

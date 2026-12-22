@@ -1,13 +1,19 @@
 import json, os, re, subprocess, sys, threading, time, urllib.request, wave, xml.etree.ElementTree as ET
+import grpc
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE + "/proto")
+import emulator_controller_pb2 as pb
+import emulator_controller_pb2_grpc as rpc
+
 OUT = os.environ.get("OUT", HERE + "/out/")
 SERIAL = os.environ.get("SERIAL", "emulator-5554")
 APP = "com.honestfamily.dashboard"
 SOUNDS = HERE + "/sounds/"
 CLIPS = HERE + "/../../app/src/main/assets/voice/replies/"
 RATE = 24000
+stub = rpc.EmulatorControllerStub(grpc.insecure_channel(os.environ.get("GRPC", "127.0.0.1:8580")))
 os.makedirs(OUT, exist_ok=True)
 results = []
 
@@ -86,7 +92,7 @@ def boot_wait(seconds=240):
     for port in (3919, 18939):
         adb("reverse", f"tcp:{port}", f"tcp:{port}")
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
-    shell("settings put system screen_off_timeout 1800000; cmd media_session volume --stream 3 --set 15; cmd media_session volume --stream 3 --set 12")
+    shell("settings put system notification_cooldown_enabled 0; settings put system screen_off_timeout 1800000; cmd audio set-volume 3 15")
     return bool(ok)
 
 
@@ -168,36 +174,43 @@ def service(name):
 
 
 class Recorder:
-    def __init__(self):
-        self.p = subprocess.Popen(
-            ["parec", "--device=out.monitor", f"--rate={RATE}", "--channels=1", "--format=s16le", "--raw", "--latency-msec=20"],
-            stdout=subprocess.PIPE)
-        self.data = bytearray()
-        self.first = None
+    def __init__(self, seconds=240):
+        form = pb.AudioFormat(samplingRate=RATE, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
+        self.first = time.time()
+        self.call = stub.streamAudio(form, timeout=seconds)
+        self.parts = []
         self.t = threading.Thread(target=self.read, daemon=True)
         self.t.start()
 
     def read(self):
-        while True:
-            b = self.p.stdout.read1(4096)
-            if not b:
-                return
-            if self.first is None:
-                self.first = time.time() - len(b) / 2 / RATE
-            self.data += b
-
-    def now(self):
-        return np.frombuffer(bytes(self.data[: len(self.data) // 2 * 2]), dtype=np.int16).astype(np.float32)
+        try:
+            for packet in self.call:
+                self.parts.append((time.time() - self.first, packet.audio))
+        except grpc.RpcError:
+            pass
 
     def stop(self, name=None):
-        self.p.terminate()
+        long = time.time() - self.first
+        self.call.cancel()
         self.t.join(2)
-        x = self.now()
+        x = np.zeros(int((long + 1) * RATE), dtype=np.int16)
+        at = 0
+        for when, raw in self.parts:
+            y = np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)
+            begin = int(when * RATE) - len(y)
+            if begin - at > 0.12 * RATE or at == 0:
+                at = max(at, begin)
+            y = y[: max(0, len(x) - at)]
+            x[at:at + len(y)] = y
+            at += len(y)
         if name:
             w = wave.open(OUT + name + ".wav", "wb")
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
-            w.writeframes(x.astype(np.int16).tobytes()); w.close()
-        return x
+            w.writeframes(x.tobytes()); w.close()
+        return x.astype(np.float32)
+
+
+SILENCE = 60.0
 
 
 def level(x, hz, step=0.01, width=0.03):
@@ -208,16 +221,20 @@ def level(x, hz, step=0.01, width=0.03):
     return np.array([abs(np.dot(x[i:i + w], probe)) * scale for i in range(0, max(0, len(x) - w), n)])
 
 
-def pips(x, hz, floor=400, step=0.01):
-    on, out, start = level(x, hz, step) > floor, [], None
-    for i, v in enumerate(on):
+def pips(x, hz, least=4000, step=0.01):
+    lines = level(x, hz, step)
+    floor = max(least, float(np.max(lines)) * 0.3) if len(lines) else least
+    on, runs, start = lines > floor, [], None
+    for i, v in enumerate(list(on) + [False]):
         if v and start is None:
             start = i
         if not v and start is not None:
-            if (i - start) * step > 0.04:
-                out.append((round(start * step + 0.015, 2), round((i - start) * step, 2)))
+            if runs and (start - runs[-1][1]) * step < 0.2:
+                runs[-1][1] = i
+            else:
+                runs.append([start, i])
             start = None
-    return out
+    return [(round(a * step + 0.015, 2), round((b - a) * step, 2)) for a, b in runs if (b - a) * step > 0.04]
 
 
 def load(path, rate=RATE):
@@ -231,18 +248,35 @@ def load(path, rate=RATE):
     return x
 
 
-def find_clip(x, clip, least=0.5):
-    y = load(CLIPS + clip + ".wav" if "/" not in clip else clip)
-    x, y = x[::2], y[::2]
-    if len(x) < len(y):
-        return None
+def match(x, y):
     n = 1 << int(np.ceil(np.log2(len(x) + len(y))))
     corr = np.fft.irfft(np.fft.rfft(x, n) * np.conj(np.fft.rfft(y, n)), n)[: len(x) - len(y) + 1]
-    power = np.concatenate([[0], np.cumsum(x.astype(np.float64) ** 2)])
-    energy = np.sqrt((power[len(y):] - power[: len(x) - len(y) + 1]) * np.sum(y.astype(np.float64) ** 2) + 1)
-    score = corr / energy
-    i = int(np.argmax(score))
-    return (round(i * 2 / RATE, 2), round(float(score[i]), 2)) if score[i] >= least else None
+    power = np.concatenate([[0], np.cumsum(x ** 2)])
+    here = np.maximum(power[len(y):] - power[: len(x) - len(y) + 1], 0) + len(y) * SILENCE ** 2
+    return corr / np.sqrt(here * (np.sum(y ** 2) + 1))
+
+
+def find_clip(x, clip, least=0.7):
+    y = load(CLIPS + clip + ".wav" if "/" not in clip else clip)
+    x, y, rate = x[::2].astype(np.float64), y[::2].astype(np.float64), RATE // 2
+    if len(x) < len(y) + rate:
+        return None
+    size, near = rate // 4, rate // 5
+    pieces = [i for i in range(0, len(y) - size + 1, size) if np.sqrt(np.mean(y[i:i + size] ** 2)) > 200]
+    whole = match(x, y)
+    best = (None, 0.0)
+    for _ in range(3):
+        at = int(np.argmax(whole))
+        scores = []
+        for i in pieces:
+            a = max(0, at + i - near)
+            part = x[a:at + i + size + near]
+            scores.append(float(np.max(match(part, y[i:i + size]))) if len(part) > size else 0.0)
+        score = float(np.median(scores)) if scores else 0.0
+        if score > best[1]:
+            best = (at, score)
+        whole[max(0, at - near):at + near] = -1
+    return (round(best[0] / rate, 2), round(best[1], 2)) if best[1] >= least else None
 
 
 def heard(x):
@@ -257,11 +291,24 @@ def heard(x):
     return dict(sorted(found.items(), key=lambda kv: kv[1][0]))
 
 
-def mic(name, wait=True):
-    p = subprocess.Popen(["paplay", "--device=mic", SOUNDS + name + ".wav"])
-    if wait:
-        p.wait()
-    return p
+def mic(name, rate=16000):
+    x = load(SOUNDS + name + ".wav", rate)
+    x = np.clip(x + np.random.default_rng(1).normal(0, 6, len(x)), -32768, 32767).astype(np.int16)
+    form = pb.AudioFormat(samplingRate=rate, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
+    step = rate // 50
+    begin = time.time()
+
+    def packets():
+        for i in range(0, len(x), step):
+            late = begin + i / rate - 0.1 - time.time()
+            if late > 0:
+                time.sleep(late)
+            yield pb.AudioPacket(format=form, timestamp=int(time.time() * 1e6), audio=x[i:i + step].tobytes())
+
+    stub.injectAudio(packets(), timeout=len(x) / rate + 20)
+    left = begin + len(x) / rate - time.time()
+    if left > 0:
+        time.sleep(left)
 
 
 def memory():
