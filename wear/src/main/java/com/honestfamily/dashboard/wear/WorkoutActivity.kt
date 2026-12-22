@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +32,7 @@ class WorkoutActivity : ComponentActivity() {
     private lateinit var repo: WorkoutRepo
     private val face = Face()
     private var keyTaken = false
+    private var touchedAt = 0L
 
     private val say = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val text = result.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(INPUT)?.toString()?.trim()
@@ -81,6 +83,11 @@ class WorkoutActivity : ComponentActivity() {
         repo.hide()
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        touchedAt = event.eventTime
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK && pressed(event)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) keyTaken = swimKey()
@@ -89,8 +96,10 @@ class WorkoutActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun pressed(event: KeyEvent): Boolean =
-        event.deviceId > 0 && event.flags and KeyEvent.FLAG_VIRTUAL_HARD_KEY == 0
+    private fun pressed(event: KeyEvent): Boolean {
+        val real = event.deviceId > 0 && event.flags and KeyEvent.FLAG_VIRTUAL_HARD_KEY == 0
+        return real || event.eventTime - touchedAt > SWIPE_MS
+    }
 
     private fun swimKey(): Boolean {
         val doc = (repo.home.value as? Home.Work)?.doc ?: return false
@@ -158,5 +167,6 @@ class WorkoutActivity : ComponentActivity() {
     private companion object {
         const val INPUT = "text"
         const val KEY_GUARD_MS = 900L
+        const val SWIPE_MS = 900L
     }
 }
