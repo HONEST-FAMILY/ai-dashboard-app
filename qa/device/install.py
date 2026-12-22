@@ -7,7 +7,7 @@ SETTINGS = "com.google.android.apps.wearable.settings"
 OPTIONS = "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
 KEY = f"/data/data/{APP}/no_backup/watch/phone_key"
 LOST = re.compile(r"device offline|device '[^']*' not found|device unauthorized|error: closed|no devices")
-serve = {"file": "watch-100.apk", "code": 200, "slow": 0, "cut": 0, "asked": 0}
+serve = {"file": "watch-100.apk", "code": 200, "hold": 0, "cut": 0, "asked": 0}
 
 
 def quick(args, timeout):
@@ -143,8 +143,8 @@ class Files(http.server.BaseHTTPRequestHandler):
         end = serve["cut"] or len(data)
         for i in range(0, end, 65536):
             self.wfile.write(data[i:min(end, i + 65536)])
-            if serve["slow"]:
-                time.sleep(serve["slow"])
+            if serve["hold"] and i * 100 >= end * serve["hold"]:
+                until(lambda: not serve["hold"], 1, 0.1)
         if serve["cut"]:
             self.close_connection = True
             self.connection.close()
@@ -350,7 +350,33 @@ def to_code(prefix):
 
 
 def digits(text):
-    phone.shell(f"input text {text}")
+    phone.shell(f"input text {text}; input tap 540 370" if SIZE == "phone" else f"input text {text}; input tap 750 300")
+
+
+def first():
+    wireless(True)
+    screen()
+    to_code(None)
+    until(lambda: phone.find("켜진 걸 확인했어요"), 30, 0.5)
+    press()
+    code, _, _ = ask_code()
+    titled("뜬 숫자", seconds=25)
+    until(lambda: phone.find("워치를 찾았어요"), 12, 0.5)
+    digits(code)
+
+
+def ended(*more, seconds=150):
+    return titled("앱이 열렸어요", "설치했어요", *more, seconds=seconds)
+
+
+def leave_screen():
+    press("watch_back")
+    if "WatchInstallActivity" in phone.front():
+        press("watch_back")
+
+
+def turned_off(seconds=20):
+    return until(lambda: not on_watch(), seconds, 0.5)
 
 
 def installed(name, want):
@@ -450,8 +476,8 @@ def auto():
     done = titled("우리 앱이 아니라서", seconds=60)
     check("서명이 다른 파일은 보내지 않음", done and version() == 101, [done, version()])
     both("c00_bad_file")
-    press("watch_back")
-    phone.shell("input keyevent 4")
+    leave_screen()
+    check("멈춘 채 화면을 나가면 워치 무선 디버깅을 꺼 둠", turned_off(), [on_watch(), notes()[-3:]])
 
     watch.shell(f"pm uninstall {APP}")
     info("서명이 다른 예전 앱을 미리 깔기", watch.adb("install", APKS + "old-other.apk", timeout=200)[-120:])
@@ -517,9 +543,185 @@ def clear(rid):
 def fill(address, port):
     clear("watch_address")
     phone.shell(f"input text {address}")
+    fill_port(port)
+
+
+def fill_port(port):
     clear("watch_port")
     phone.shell(f"input text {port}")
     time.sleep(0.6)
+
+
+def doorway():
+    words = " ".join(watch.texts())
+    found = re.search(r"\d+\.\d+\.\d+\.\d+:(\d+)", words)
+    return found[1] if found else None
+
+
+def wall(address, port, up):
+    phone.shell(f"iptables -{'I' if up else 'D'} OUTPUT -p tcp -d {address} --dport {port} -j DROP")
+
+
+VPN = "com.honestfamily.test.vpn"
+
+
+def vpn(on, loose=False):
+    if on:
+        phone.shell(f"appops set {VPN} ACTIVATE_VPN allow; am start -n {VPN}/.Go --ez loose {str(loose).lower()}")
+    else:
+        phone.shell(f"am force-stop {VPN}")
+    return until(lambda: ("VPN" in "".join(re.findall(r"ni\{(\w+)", phone.shell("dumpsys connectivity | grep NetworkAgentInfo")))) == on, 20, 0.5)
+
+
+def main_network():
+    said = phone.shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo'")
+    number = re.search(r"Active default network: (\d+)", said)
+    return next((m[1] for m in re.finditer(r"ni\{(\w+)[^\n]*", said) if number and f"network{{{number[1]}}}" in said[said.rfind(chr(10), 0, m.start()) + 1:m.start()]), said[:200])
+
+
+def process():
+    return phone.shell(f"pidof {APP}").strip()
+
+
+def more():
+    begin()
+    wireless(False)
+    phone.adb("install", "-r", APKS + "vpn.apk")
+    check("시작할 때 워치에 앱이 없음", version() == 0, version())
+
+    phone.shell("settings put global private_dns_mode off; for p in 80 443; do iptables -I OUTPUT -o wlan0 -p tcp --dport $p -j REJECT; done; iptables -I OUTPUT -o wlan0 -p udp --dport 53 -j DROP")
+    phone.shell("svc wifi disable")
+    until(lambda: not phone.ip(), 20, 0.5)
+    phone.shell("svc wifi enable")
+    until(phone.ip, 40, 1)
+    time.sleep(12)
+    networks()
+    check("인터넷이 없는 와이파이라 폰은 모바일 데이터를 기본으로 씀", main_network() == "MOBILE", main_network())
+    serve["file"] = "watch-big.apk"
+    first()
+    sent = until(sending, 90, 0.1)
+    line = phone.shell(f"ss -tn dst {watch.ip()}").split("\n")[1:]
+    info("보내는 중의 연결", line)
+    check("모바일 데이터가 기본이어도 워치와는 와이파이로 이야기함", sent and any(phone.ip() + ":" in l for l in line), line)
+    done = ended()
+    check("모바일 데이터가 기본이어도 설치됨", done, done or title())
+    installed("모바일 데이터가 기본일 때", 102)
+    story("모바일 데이터 기록")
+    press()
+    phone.shell("iptables -F OUTPUT; svc wifi disable")
+    until(lambda: not phone.ip(), 20, 0.5)
+    phone.shell("svc wifi enable")
+    until(phone.ip, 40, 1)
+
+    wireless(True)
+    check("길을 막는 VPN을 켬", vpn(True), networks()[:0])
+    info("VPN 앱", phone.shell("logcat -d -v raw -s TestVpn | tail -3").split("\n"))
+    screen()
+    press()
+    done = titled("VPN", "대답하지", "무선 디버깅", "최신 앱", seconds=60)
+    check("VPN이 워치 가는 길을 막으면 VPN을 끄라고 함", done and "VPN" in done, done or title())
+    both("m00_vpn")
+    press("watch_second")
+    check("VPN 설정을 열어 줌", until(lambda: "vpn" in phone.front().lower(), 10, 0.5), phone.front()[-90:])
+    vpn(False)
+    phone.shell(f"am start -n {SCREEN}")
+    titled("VPN", seconds=20)
+    press()
+    done = ended("최신 앱", seconds=90)
+    check("VPN을 끄고 다시 하면 이어짐", done, done or title())
+    story("VPN 기록")
+    press()
+
+    wireless(True)
+    check("길을 비켜 주는 VPN을 켬", vpn(True, True), networks()[:0])
+    screen()
+    press()
+    done = ended("최신 앱", "VPN", "대답하지", seconds=90)
+    check("비켜 주는 VPN이면 켠 채로 됨", done and "최신" in done, done or title())
+    vpn(False)
+    press()
+
+    watch.shell(f"pm uninstall {APP}")
+    phone.shell(f"pm clear {APP}")
+    wireless(True)
+    screen()
+    to_code(None)
+    press()
+    page = title()
+    phone.shell("input keyevent 3")
+    was = process()
+    gone = until(lambda: phone.shell(f"am kill {APP}") is not None and process() != was, 60, 2)
+    phone.shell(f"am start -n {SCREEN}")
+    titled(page, seconds=20)
+    check("앱이 꺼졌다 켜져도 하던 단계로 돌아옴", gone and title() == page and process() != was, [was, process(), page, title()])
+    code, _, _ = ask_code()
+    titled("뜬 숫자", seconds=25)
+    until(lambda: phone.find("워치를 찾았어요"), 12, 0.5)
+    digits(code)
+    sent = until(sending, 90, 0.1)
+    phone.shell(f"kill -9 {process()}")
+    time.sleep(6)
+    check("보내다가 앱이 꺼지면 워치에 아무것도 안 깔림", sent and version() == 0, [bool(sent), version()])
+    screen()
+    seen = phone.texts()
+    check("다시 열면 이어서 설치하라고 함", "워치에 앱 설치" in title() and "이어서 설치" in seen, seen)
+    both("m01_paired_home")
+    press()
+    done = ended()
+    check("한 번 눌러 이어서 설치됨", done, done or title())
+    installed("이어서 한 설치", 102)
+    story("꺼졌다 켜진 기록")
+    press()
+
+    watch.shell(f"pm uninstall {APP}")
+    wireless(True)
+    screen()
+    press()
+    sent = until(sending, 90, 0.1)
+    phone.shell("input keyevent 3")
+    time.sleep(3)
+    phone.shell(f"am start -n {SCREEN}")
+    done = ended()
+    check("보내는 동안 다른 앱에 다녀와도 끝까지 됨", sent and done, [bool(sent), done or title()])
+    installed("다른 앱에 다녀온 설치", 102)
+    press()
+
+    watch.shell(f"pm uninstall {APP}")
+    wireless(True)
+    screen()
+    press()
+    sent = until(sending, 90, 0.1)
+    since = time.time()
+    phone.shell("svc wifi disable")
+    done = titled("와이파이에 연결돼 있지", "끊겼어요", "대답하지", "앱이 열렸어요", "설치했어요", seconds=90)
+    took = time.time() - since
+    check("보내다가 폰 와이파이가 꺼지면 그렇다고 말해 줌", sent and done and "연결돼 있지" in done and took < 40, [bool(sent), done, f"{took:.0f}초"])
+    both("m02_phone_wifi_off")
+    phone.shell("svc wifi enable")
+    until(phone.ip, 40, 1)
+    time.sleep(3)
+    press()
+    done = ended()
+    check("폰 와이파이를 켜고 다시 하면 설치됨", done, done or title())
+    installed("폰 와이파이를 다시 켠 뒤", 102)
+    press()
+
+    watch.shell(f"pm uninstall {APP}")
+    wireless(True)
+    serve["hold"] = 40
+    screen()
+    press()
+    titled("받고 있어요", seconds=40)
+    stop("m03_stop")
+    serve["hold"] = 0
+    press()
+    sent = until(sending, 90, 0.1)
+    stop_at_once()
+    time.sleep(1)
+    page = title()
+    leave_screen()
+    check("그만두고 화면을 나가면 워치 무선 디버깅을 꺼 둠", sent and "업데이트" in page and turned_off() and version() == 0, [bool(sent), page, on_watch(), version(), notes()[-3:]])
+    story("나간 기록")
 
 
 def hand():
@@ -575,19 +777,57 @@ def hand():
     press()
     story("닫힌 화면 기록")
     wireless(True, "w04_again")
+    door = doorway()
     code, place, port = ask_code("w05_code")
+    info("워치 문", [door, place, port])
     if "새 기기 등록" in title():
         press()
     until(lambda: phone.find("주소"), 30, 0.5)
+    wall(place, door, True)
     digits(code)
     fill(place, port)
     since = time.time()
     press()
-    done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    done = titled("보이는 주소를 적어", "앱이 열렸어요", "꺼져 있어요", seconds=90)
+    check("맞춘 뒤 워치를 못 찾으면 주소를 물음", done and "주소를 적어" in done, f"{done or title()} {time.time() - since:.0f}초")
+    both("h05_port")
+    closed = str(int(door) + 2)
+    fill_port(closed)
+    phone.shell("input keyevent 3")
+    time.sleep(2)
+    phone.shell(f"am start -n {SCREEN}")
+    titled("보이는 주소를", seconds=20)
+    seen = phone.texts()
+    check("주소를 적다가 다른 앱에 다녀와도 그대로", place in seen and closed in seen, seen)
+    _, seen = unfold("h05_turned")
+    check("주소를 적다가 접었다 펴도 그대로", place in seen and closed in seen, seen)
+    press()
+    done = titled("주소에 워치가 없어요", "꺼져 있어요", "앱이 열렸어요", seconds=40)
+    check("포트를 잘못 적으면 다시 적으라고 함", done and "주소에 워치가" in done, done)
+    both("h05_wrong_port")
+    press()
+    seen = phone.texts()
+    check("다시 적을 때 적은 주소가 남아 있음", "보이는 주소를" in title() and place in seen, seen)
+    wall(place, door, False)
+    fill_port(door)
+    since = time.time()
+    press()
+    done = ended()
     check("주소를 손으로 적어도 맞춰지고 설치까지 끝남", done, f"{done or title()} {time.time() - since:.0f}초")
     story("손으로 적은 기록")
     both("h05_done")
     installed("손으로 적은 설치", 100)
+    press()
+
+    wireless(True)
+    screen()
+    press()
+    done = titled("무선 디버깅", "최신 앱", seconds=30)
+    check("워치를 저절로 못 찾는 와이파이에서는 켜는 곳부터 보여 줌", done and "무선" in done, done)
+    since = time.time()
+    press()
+    done = titled("최신 앱", "앱이 열렸어요", "꺼져 있어요", "보이는 주소를", seconds=90)
+    check("저절로 못 찾아도 포트를 스스로 찾아 연결함", done and "최신" in done, f"{done or title()} {time.time() - since:.0f}초 {[n for n in notes() if n.startswith('port ')][-1:]}")
     press()
 
     silence(False)
@@ -658,17 +898,19 @@ def hand():
     press()
 
     watch.shell(f"pm uninstall {APP}")
-    serve["slow"] = 0.05
+    serve["hold"] = 40
     wireless(True)
     screen()
     press()
     done = titled("받고 있어요", seconds=40)
     both("h10_working")
-    before, after = unfold("h10_turned")
-    check("접었다 펴도 설치 화면이 이어짐", done and any("%" in t for t in before) and any("%" in t for t in after), [before, after])
+    asked = serve["asked"]
+    seen = unfold("h10_turned")
+    parts = [next((int(t[:-1]) for t in texts if re.fullmatch(r"\d+%", t)), 0) for texts in seen]
+    check("접었다 펴도 받던 것이 끊기지 않고 이어짐", done and 0 < parts[0] <= parts[1] < 100 and serve["asked"] == asked and all("앱을 폰에 받고 있어요" in texts for texts in seen), [parts, serve["asked"] - asked, seen])
     stop("h11_stop")
     check("받다가 그만두면 처음 화면", "업데이트" in title(), title())
-    serve["slow"] = 0
+    serve["hold"] = 0
     press()
     sent = until(sending, 90, 0.1)
     since, through = time.time(), sum(n.startswith("sent in") for n in notes())
@@ -714,7 +956,7 @@ def hand():
 
 
 def sending():
-    last = notes()
+    last = [n for n in notes() if re.match(r"send |sent in|install: |done, |[A-Z_]{5,}:", n)]
     return bool(last) and last[-1].startswith("send ")
 
 
@@ -742,7 +984,8 @@ def stop(name):
 
 
 def stop_at_once():
-    phone.shell(f"input tap {places[0]}; sleep 0.7; input tap {places[1]}")
+    if places:
+        phone.shell(f"input tap {places[0]}; sleep 0.7; input tap {places[1]}")
 
 
 part = sys.argv[1]

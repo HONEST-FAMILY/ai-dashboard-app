@@ -18,7 +18,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apks
-          key: install3-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: install4-apk-${{ hashFiles('app/**', 'wear/**', 'qa/device/vpnapp/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
@@ -62,6 +62,8 @@ jobs:
           number 102
           gradle :wear:assembleDebug -PapiBase=http://localhost:18939/api --console=plain
           cp wear/build/outputs/apk/debug/wear-debug.apk apks/watch-big.apk
+          gradle -p qa/device/vpnapp assembleDebug --console=plain
+          cp qa/device/vpnapp/build/outputs/apk/debug/vpnapp-debug.apk apks/vpn.apk
           for f in apks/*.apk; do echo "INFO $f | $("$BT/aapt2" dump badging $f | head -1) $("$BT/apksigner" verify --print-certs $f | grep -m1 SHA-256)"; done
           ls -l apks
 
@@ -76,12 +78,18 @@ jobs:
       matrix:
         part: [auto, hand]
         size: [phone, fold]
+        api: ['37.0']
+        include:
+          - {part: more, size: phone, api: '37.0'}
+          - {part: auto, size: phone, api: '31'}
+          - {part: hand, size: phone, api: '31'}
+          - {part: auto, size: phone, api: '33'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: apks
-          key: install3-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: install4-apk-${{ hashFiles('app/**', 'wear/**', 'qa/device/vpnapp/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |
@@ -90,7 +98,7 @@ jobs:
           (sudo apt-get update -qq && sudo apt-get install -y -qq libpulse0 > /dev/null) &
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" "system-images;android-36;android-wear-signed;x86_64" > /dev/null
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" "system-images;android-36;android-wear-signed;x86_64" > /dev/null
           wait
           pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
           "$ANDROID_HOME/emulator/emulator" -version | head -1
@@ -100,13 +108,13 @@ jobs:
         run: |
           mkdir -p "$ANDROID_AVD_HOME" out
           A="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          echo no | "$A" create avd -n p37 -k "system-images;android-37.0;google_apis;x86_64" -d pixel_7 --force
+          echo no | "$A" create avd -n phone -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_7 --force
           echo no | "$A" create avd -n w36 -k "system-images;android-36;android-wear-signed;x86_64" -d wearos_large_round --force
-          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/p37.avd/config.ini"
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           printf 'hw.ramSize=1536\nhw.keyboard=yes\n' >> "$ANDROID_AVD_HOME/w36.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd w36 -port 5556 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 > out/watch_emulator.log 2>&1 &
           for i in $(seq 1 60); do adb devices | grep -q emulator-5556 && break; sleep 1; done
-          nohup "$ANDROID_HOME/emulator/emulator" -avd p37 -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 3 > out/phone_emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 3 > out/phone_emulator.log 2>&1 &
           OUT="$PWD/out/" nohup node qa/device/mock.mjs > out/mock.out 2>&1 &
           for i in $(seq 1 60); do adb devices | grep -q emulator-5554 && break; sleep 1; done
           adb devices
@@ -123,6 +131,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: install-${{ matrix.part }}-${{ matrix.size }}
+          name: install-${{ matrix.part }}-${{ matrix.size }}-${{ matrix.api }}
           path: out
           retention-days: 3
