@@ -6,11 +6,12 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import java.util.concurrent.Executor
 
-class WatchFinder(context: Context, private val log: (String) -> Unit, private val changed: () -> Unit) {
-    private val manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+class WatchFinder(private val context: Context, private val log: (String) -> Unit, private val changed: () -> Unit) {
+    private var manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
     private val handler = Handler(Looper.getMainLooper())
     private val searches = ArrayList<Search>()
 
@@ -24,22 +25,33 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
 
     private val askAgain = object : Runnable {
         override fun run() {
-            for (search in searches.filter { it.foundNothing }) {
+            val stuck = searches.any { it.stuck }
+            if (stuck) startOver()
+            for (search in searches.filter { stuck || it.foundNothing }) {
                 searches.remove(search)
                 search.end()
-                if (manager != null) look(search.type, manager, false)
+                look(search.type, false)
             }
             handler.postDelayed(this, ASK_AGAIN)
         }
     }
 
     fun start() {
-        if (searches.isNotEmpty() || manager == null) return
-        for (type in listOf(PAIRING, CONNECT)) look(type, manager)
+        if (searches.isNotEmpty()) return
+        for (type in listOf(PAIRING, CONNECT)) look(type)
         if (Build.VERSION.SDK_INT < 34) handler.postDelayed(askAgain, ASK_AGAIN)
     }
 
-    private fun look(type: String, nsd: NsdManager, first: Boolean = true) {
+    private fun startOver() {
+        log("no answer about a found name, asking anew")
+        if (Build.VERSION.SDK_INT >= 30) manager = context.createAttributionContext(null).getSystemService(Context.NSD_SERVICE) as? NsdManager
+        pairing = emptyList()
+        connect = emptyList()
+        changed()
+    }
+
+    private fun look(type: String, first: Boolean = true) {
+        val nsd = manager ?: return
         val search = Search(type, nsd, first)
         searches.add(search)
         try {
@@ -52,7 +64,7 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
 
     private fun again(search: Search) {
         handler.postDelayed({
-            if (searches.remove(search) && manager != null) look(search.type, manager)
+            if (searches.remove(search)) look(search.type)
         }, 2_000)
     }
 
@@ -75,9 +87,10 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
         val spots = LinkedHashMap<String, WatchSpot>()
         private val waiting = ArrayDeque<NsdServiceInfo>()
         private val watchers = HashMap<String, Any>()
-        private var asking = false
+        private var askedAt = 0L
         private var ended = false
-        val foundNothing: Boolean get() = spots.isEmpty() && waiting.isEmpty() && !asking
+        val foundNothing: Boolean get() = spots.isEmpty() && waiting.isEmpty() && askedAt == 0L
+        val stuck: Boolean get() = askedAt > 0 && SystemClock.elapsedRealtime() - askedAt > STUCK
 
         fun end() {
             ended = true
@@ -177,13 +190,12 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
 
         @Suppress("DEPRECATION")
         private fun askNext() {
-            if (asking || ended) return
+            if (askedAt > 0 || ended) return
             val info = waiting.removeFirstOrNull() ?: return
-            asking = true
+            askedAt = SystemClock.elapsedRealtime()
             nsd.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(failed: NsdServiceInfo, errorCode: Int) = answered {
-                    log("resolve ${info.serviceName} failed $errorCode")
-                    if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE) waiting.add(info)
+                    if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE) waiting.add(info) else log("resolve ${info.serviceName} failed $errorCode")
                 }
 
                 override fun onServiceResolved(found: NsdServiceInfo) = answered { put(found) }
@@ -192,7 +204,7 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
 
         private fun answered(work: () -> Unit) {
             handler.post {
-                asking = false
+                askedAt = 0
                 work()
                 handler.postDelayed({ askNext() }, 200)
             }
@@ -203,5 +215,6 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
         const val PAIRING = "_adb-tls-pairing._tcp"
         const val CONNECT = "_adb-tls-connect._tcp"
         private const val ASK_AGAIN = 6_000L
+        private const val STUCK = 5_000L
     }
 }

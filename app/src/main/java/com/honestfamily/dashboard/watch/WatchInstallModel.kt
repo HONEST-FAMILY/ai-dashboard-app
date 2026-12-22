@@ -16,6 +16,7 @@ import java.net.SocketTimeoutException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -70,6 +71,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private val turn = AtomicInteger()
     private val visit = AtomicInteger()
     private val notes = ArrayDeque<String>()
+    private val gone: MutableSet<Place> = ConcurrentHashMap.newKeySet()
     private var visible = false
     private var paired = false
     private var percent = 0
@@ -204,7 +206,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(address: String, port: String): Boolean {
         if (page != Page.CODE || code.length != CODE_SIZE) return false
-        val place = pairing() ?: place(address, port)
+        val place = pairing() ?: place(address, port)?.copy(typed = true)
         if (place == null) {
             waiting = !byHand
             tell()
@@ -214,7 +216,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         updating = false
         paired = false
         work {
-            val service = open(place, Trouble.CODE_CLOSED).use { AdbPairing(key(), owner(), ::channelSecret).pair(it, typed) }
+            val service = introduce(place, typed)
             note("paired with $service")
             val watch = KnownWatch(service, "", place.address.hostAddress.orEmpty(), 0)
             remember(watch)
@@ -222,6 +224,14 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
             install(watch, locate(watch, true))
         }
         return true
+    }
+
+    private fun introduce(place: Place, code: String): String = try {
+        open(place, Trouble.CODE_CLOSED).use { AdbPairing(key(), owner(), ::channelSecret).pair(it, code) }
+    } catch (e: TroubleException) {
+        if (place.typed || (e.trouble != Trouble.CODE_CLOSED && e.trouble != Trouble.WRONG_ADDRESS)) throw e
+        gone.add(place)
+        throw TroubleException(Trouble.CODE_CLOSED, e.message, e)
     }
 
     fun connect(address: String, port: String): Boolean {
@@ -336,7 +346,8 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         if (watch == null) tell() else work { install(watch, place) }
     }
 
-    private fun pairing(): Place? = WatchSpot.pick(finder.pairing, network.addresses)?.let { Place(it.address, it.port) }
+    private fun pairing(): Place? =
+        WatchSpot.pick(finder.pairing.filter { Place(it.address, it.port) !in gone }, network.addresses)?.let { Place(it.address, it.port) }
 
     private fun seen(watch: KnownWatch?): List<Place> {
         val spots = if (watch == null) WatchSpot.others(finder.connect, network.addresses) else WatchSpot.named(finder.connect, watch.service)
@@ -500,7 +511,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         if (system in 1 until file.lowestSystem) throw TroubleException(Trouble.WATCH_TOO_OLD, "system $system")
         val fresh = (before ?: 0) < file.version
         var opened = false
-        val off = session(place) { talk ->
+        val off = session(place.copy(typed = false)) { talk ->
             if (fresh) send(talk, file)
             show(Stage.OPEN)
             opened = talk.openApp()
@@ -536,7 +547,11 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun <T> session(place: Place, work: (WatchTalk) -> T): T {
-        val adb = AdbConnection.open(open(place, if (place.typed) Trouble.WRONG_ADDRESS else Trouble.SWITCHED_OFF), key())
+        val adb = try {
+            AdbConnection.open(open(place, if (place.typed) Trouble.WRONG_ADDRESS else Trouble.SWITCHED_OFF), key())
+        } catch (e: TroubleException) {
+            throw if (!place.typed && e.trouble == Trouble.WRONG_ADDRESS) TroubleException(Trouble.CUT_OFF, e.message, e) else e
+        }
         line = adb
         leftOn = place
         return adb.use { work(WatchTalk(it, ::note)) }
