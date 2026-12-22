@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="watch_install_side">20dp</dimen>
-    <dimen name="watch_install_picture">236dp</dimen>
+    <dimen name="watch_install_picture_least">180dp</dimen>
+    <dimen name="watch_install_picture_most">300dp</dimen>
 </resources>

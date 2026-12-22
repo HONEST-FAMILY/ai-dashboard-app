@@ -25,7 +25,7 @@
     <string name="watch_install_options_title">워치에 숨어 있는 ‘개발자 옵션’을 꺼내 주세요</string>
     <string name="watch_install_options_1">‘설정’ 맨 아래 ‘워치 정보’를 눌러요</string>
     <string name="watch_install_options_2">‘소프트웨어 정보’를 눌러요</string>
-    <string name="watch_install_options_3">‘소프트웨어 버전’을 빠르게 7번 눌러요</string>
+    <string name="watch_install_options_3">‘소프트웨어 버전’을 7번 눌러요</string>
     <string name="watch_install_options_hint">전에 해 두었으면 바로 넘어가세요.</string>
     <string name="watch_install_options_button">꺼냈어요</string>
 

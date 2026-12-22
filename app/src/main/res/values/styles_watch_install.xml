@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="Theme.HFDashboard.WatchInstall" parent="Theme.HFDashboard.Collector">
+        <item name="android:navigationBarColor">@color/collector_bg</item>
+    </style>
+
     <style name="Widget.HFDashboard.WatchButton" parent="Widget.AppCompat.Button.Borderless">
         <item name="android:background">@drawable/bg_watch_button</item>
         <item name="android:textColor">#FFFFFF</item>

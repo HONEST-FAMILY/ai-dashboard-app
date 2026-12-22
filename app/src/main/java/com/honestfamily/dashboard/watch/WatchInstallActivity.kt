@@ -42,6 +42,7 @@ import java.util.Date
 import java.util.Locale
 
 class WatchInstallActivity : AppCompatActivity() {
+    private enum class Mood { GOOD, WAIT, PLAIN, BAD }
     private class Line(@StringRes val text: Int, val frame: WatchFrame)
     private class Guide(val number: Int, @StringRes val title: Int, @StringRes val button: Int, @StringRes val hint: Int, vararg val lines: Line)
     private class Help(@StringRes val title: Int, @StringRes val text: Int, @StringRes val button: Int, val frame: WatchFrame?)
@@ -112,6 +113,7 @@ class WatchInstallActivity : AppCompatActivity() {
         hint = findViewById(R.id.watch_hint)
         main = findViewById(R.id.watch_main)
         second = findViewById(R.id.watch_second)
+        WindowCompat.getInsetsController(window, scroll).isAppearanceLightNavigationBars = true
 
         findViewById<View>(R.id.watch_back).setOnClickListener { leave() }
         onBackPressedDispatcher.addCallback(this) { leave() }
@@ -175,29 +177,36 @@ class WatchInstallActivity : AppCompatActivity() {
         handler.removeCallbacks(turnLine)
 
         if (guide != null) {
-            title.setText(guide.title)
+            say(title, guide.title)
             main.setText(guide.button)
             if (guide.hint != 0) say(hint, guide.hint)
             fillLines(guide)
         }
         if (help != null) {
-            title.setText(help.title)
+            say(title, help.title)
             say(text, help.text)
             main.setText(help.button)
             picture.isVisible = help.frame != null
             help.frame?.let { picture.frame = it }
-            show(second, if (model.trouble == Trouble.PHONE_TOO_OLD || model.trouble == Trouble.NEWER_THERE) 0 else R.string.watch_install_copy)
+            show(
+                second,
+                when (model.trouble) {
+                    Trouble.PHONE_TOO_OLD, Trouble.NEWER_THERE -> 0
+                    Trouble.NO_WIFI -> R.string.watch_install_wifi_open
+                    else -> R.string.watch_install_copy
+                }
+            )
         }
         when (page) {
             Page.HOME -> home()
             Page.CODE -> {
-                title.setText(R.string.watch_install_code_title)
+                say(title, R.string.watch_install_code_title)
                 main.setText(R.string.watch_install_code_button)
                 code.setText(model.code)
                 if (address.text.isEmpty()) address.setText(model.prefix)
             }
             Page.PORT -> {
-                title.setText(R.string.watch_install_port_title)
+                say(title, R.string.watch_install_port_title)
                 say(text, R.string.watch_install_port_text)
                 main.setText(R.string.watch_install_port_button)
                 picture.frame = WatchFrame.ADDRESS
@@ -232,29 +241,29 @@ class WatchInstallActivity : AppCompatActivity() {
         if (page != entered) return
         when (page) {
             Page.SAME_WIFI -> {
-                tell(if (model.phoneReady) R.string.watch_install_wifi_on else R.string.watch_install_wifi_off, model.phoneReady, false)
+                tell(if (model.phoneReady) R.string.watch_install_wifi_on else R.string.watch_install_wifi_off, if (model.phoneReady) Mood.GOOD else Mood.BAD)
                 show(second, if (model.phoneReady) 0 else R.string.watch_install_wifi_open)
             }
             Page.WIRELESS -> when {
-                model.seesWireless -> tell(R.string.watch_install_wireless_seen, true, false)
-                model.updating -> tell(R.string.watch_install_wireless_look, false, true)
+                model.seesWireless -> tell(R.string.watch_install_wireless_seen, Mood.GOOD)
+                model.updating -> tell(R.string.watch_install_wireless_look, Mood.WAIT)
                 else -> state.isVisible = false
             }
             Page.CODE -> refreshCode()
             Page.PORT -> {
-                if (addressWrong) tell(R.string.watch_install_address_wrong, false, false) else state.isVisible = false
+                if (addressWrong) tell(R.string.watch_install_address_wrong, Mood.BAD) else state.isVisible = false
                 main.isEnabled = port.text.isNotEmpty()
             }
             Page.WORKING -> {
                 state.isVisible = false
-                title.setText(STAGES.getValue(model.stage))
+                say(title, STAGES.getValue(model.stage))
                 say(text, if (model.stage == Stage.FINISH) R.string.watch_install_finish_text else R.string.watch_install_working_text)
                 percent.text = getString(R.string.watch_install_percent, model.progress)
                 bar.setProgress(model.progress, ValueAnimator.areAnimatorsEnabled())
             }
             Page.DONE -> {
                 val off = model.outcome?.switchedOff == true
-                tell(if (off) R.string.watch_install_done_off else R.string.watch_install_done_on, off, false)
+                tell(if (off) R.string.watch_install_done_off else R.string.watch_install_done_on, if (off) Mood.GOOD else Mood.BAD)
             }
             else -> state.isVisible = false
         }
@@ -275,12 +284,12 @@ class WatchInstallActivity : AppCompatActivity() {
         code.wrong = model.codeWrong
         picture.frame = if (hand) WatchFrame.CODE_ADDRESS else WatchFrame.CODE
         when {
-            model.codeWrong -> tell(R.string.watch_install_code_wrong, false, false)
-            addressWrong -> tell(R.string.watch_install_address_wrong, false, false)
-            model.seesPairing -> tell(R.string.watch_install_code_seen, true, false)
-            hand -> tell(R.string.watch_install_code_by_hand, false, false)
-            model.waiting -> tell(R.string.watch_install_code_wait, false, true)
-            else -> tell(R.string.watch_install_code_look, false, true)
+            model.codeWrong -> tell(R.string.watch_install_code_wrong, Mood.BAD)
+            addressWrong -> tell(R.string.watch_install_address_wrong, Mood.BAD)
+            model.seesPairing -> tell(R.string.watch_install_code_seen, Mood.GOOD)
+            hand -> tell(R.string.watch_install_code_by_hand, Mood.PLAIN)
+            model.waiting -> tell(R.string.watch_install_code_wait, Mood.WAIT)
+            else -> tell(R.string.watch_install_code_look, Mood.WAIT)
         }
         main.isEnabled = model.code.length == WatchInstallModel.CODE_SIZE && (!hand || port.text.isNotEmpty())
     }
@@ -289,12 +298,12 @@ class WatchInstallActivity : AppCompatActivity() {
         val watch = model.known
         picture.frame = WatchFrame.APP
         if (watch == null) {
-            title.setText(R.string.watch_install_title)
+            say(title, R.string.watch_install_title)
             say(text, R.string.watch_install_home_text)
             main.setText(R.string.watch_install_home_button)
             return
         }
-        title.setText(R.string.watch_install_update_title)
+        say(title, R.string.watch_install_update_title)
         text.isVisible = true
         text.text = if (watch.name.isEmpty()) getString(R.string.watch_install_update_plain) else getString(R.string.watch_install_update_text, watch.name)
         main.setText(R.string.watch_install_update_button)
@@ -308,7 +317,8 @@ class WatchInstallActivity : AppCompatActivity() {
     private fun done() {
         val outcome = model.outcome ?: return
         picture.frame = WatchFrame.READY
-        title.setText(
+        say(
+            title,
             when {
                 !outcome.fresh -> R.string.watch_install_done_same_title
                 outcome.opened -> R.string.watch_install_done_title
@@ -366,7 +376,7 @@ class WatchInstallActivity : AppCompatActivity() {
             Page.HOME -> model.begin()
             Page.SAME_WIFI -> openWifi()
             Page.WORKING -> leave()
-            Page.TROUBLE -> copyReport()
+            Page.TROUBLE -> if (model.trouble == Trouble.NO_WIFI) openWifi() else copyReport()
             else -> Unit
         }
     }
@@ -413,12 +423,12 @@ class WatchInstallActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.watch_install_copied, Toast.LENGTH_LONG).show()
     }
 
-    private fun tell(@StringRes what: Int, good: Boolean, wait: Boolean) {
+    private fun tell(@StringRes what: Int, mood: Mood) {
         state.isVisible = true
-        stateWait.isVisible = wait
-        stateMark.isVisible = good
+        stateWait.isVisible = mood == Mood.WAIT
+        stateMark.isVisible = mood == Mood.GOOD
         say(stateText, what)
-        stateText.setTextColor(getColor(if (good || wait) R.color.collector_text else R.color.widget_rose))
+        stateText.setTextColor(getColor(if (mood == Mood.BAD) R.color.widget_rose else R.color.collector_text))
     }
 
     private fun place(view: View, beforeId: Int) {
@@ -436,14 +446,15 @@ class WatchInstallActivity : AppCompatActivity() {
     }
 
     private fun say(view: TextView, @StringRes what: Int) {
-        val whole = getString(what)
+        val whole = strong(getString(what))
         view.isVisible = true
-        if (view.text.toString() != whole) view.text = strong(whole)
+        if (view.text.toString() != whole.toString()) view.text = whole
     }
 
     private fun strong(whole: String): SpannableString {
-        val marked = SpannableString(whole)
-        for (word in QUOTED.findAll(whole)) {
+        val kept = QUOTED.replace(whole) { if (it.value.length > LONG_NAME) it.value else it.value.replace(' ', '\u00a0') }
+        val marked = SpannableString(kept)
+        for (word in QUOTED.findAll(kept)) {
             marked.setSpan(StyleSpan(Typeface.BOLD), word.range.first, word.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return marked
@@ -463,6 +474,7 @@ class WatchInstallActivity : AppCompatActivity() {
 
     companion object {
         private val QUOTED = Regex("‘[^’]+’")
+        private const val LONG_NAME = 14
 
         private val STAGES = mapOf(
             Stage.LINK to R.string.watch_install_stage_link,

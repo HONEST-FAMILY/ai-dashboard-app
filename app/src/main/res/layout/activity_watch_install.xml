@@ -41,17 +41,19 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fadeScrollbars="false"
+        android:fillViewport="true"
         android:scrollbarStyle="outsideOverlay">
 
         <LinearLayout
             android:id="@+id/watch_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingStart="@dimen/watch_install_side"
             android:paddingTop="4dp"
             android:paddingEnd="@dimen/watch_install_side"
-            android:paddingBottom="20dp">
+            android:paddingBottom="12dp">
 
             <TextView
                 android:id="@+id/watch_title"
@@ -59,6 +61,7 @@
                 android:layout_height="wrap_content"
                 android:accessibilityHeading="true"
                 android:accessibilityLiveRegion="polite"
+                android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="4dp"
                 android:textColor="@color/collector_text"
                 android:textSize="26sp"
@@ -69,6 +72,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="5dp"
                 android:textColor="@color/collector_text_muted"
                 android:textSize="18sp" />
@@ -116,6 +120,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:accessibilityLiveRegion="polite"
+                    android:lineBreakWordStyle="phrase"
                     android:lineSpacingExtra="4dp"
                     android:textColor="@color/collector_text"
                     android:textSize="17sp" />
@@ -222,9 +227,11 @@
             <com.honestfamily.dashboard.watch.WatchPicture
                 android:id="@+id/watch_picture"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/watch_install_picture"
-                android:layout_marginTop="20dp"
-                android:contentDescription="@string/watch_install_picture" />
+                android:layout_height="0dp"
+                android:layout_marginTop="16dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/watch_install_picture"
+                android:minHeight="@dimen/watch_install_picture_least" />
 
             <LinearLayout
                 android:id="@+id/watch_lines"
@@ -240,6 +247,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="4dp"
                 android:textColor="@color/collector_text_muted"
                 android:textSize="16sp" />

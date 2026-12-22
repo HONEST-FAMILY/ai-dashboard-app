@@ -34,6 +34,11 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
         }
     }
 
+    fun awaitWorking(limitMs: Long) {
+        val until = SystemClock.uptimeMillis() + limitMs
+        while (thread != null && !working && SystemClock.uptimeMillis() < until) SystemClock.sleep(20)
+    }
+
     @Synchronized
     fun close() {
         val before = thread
