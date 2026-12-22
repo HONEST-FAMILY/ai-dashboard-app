@@ -10,3 +10,4 @@ build/
 *.apk
 *.keystore
 .kotlin/
+__pycache__/

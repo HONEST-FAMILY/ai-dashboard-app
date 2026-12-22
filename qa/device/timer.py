@@ -1,6 +1,6 @@
 from lib import *
 
-QUEUE = "[{key:'leg_press#2',text:'레그프레스 2/3 · 105kg × 10회',rest_sec:12},{key:'leg_press#3',text:'레그프레스 3/3 · 105kg × 10회',rest_sec:12},{key:'plank#1',text:'플랭크 30초',rest_sec:0}]"
+QUEUE = "[{key:'leg_press#2',text:'레그프레스 2/3 · 105kg × 10회',rest_sec:60},{key:'leg_press#3',text:'레그프레스 3/3 · 105kg × 10회',rest_sec:60},{key:'plank#1',text:'플랭크 30초',rest_sec:0}]"
 
 
 def rest(sec):
