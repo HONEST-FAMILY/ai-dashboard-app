@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="watch_install_title">워치에 운동 앱 설치</string>
+    <string name="watch_install_title">워치에 앱 설치</string>
     <string name="watch_install_back">뒤로</string>
     <string name="watch_install_step">%1$d / 5</string>
     <string name="watch_install_picture">워치 화면 그림</string>
 
-    <string name="watch_install_home_text">컴퓨터 없이 이 폰으로 갤럭시 워치에 바로 설치해요. 처음 한 번만 3분쯤 걸려요.</string>
+    <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련과 시간표가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
     <string name="watch_install_home_button">시작하기</string>
     <string name="watch_install_update_title">워치 앱 업데이트</string>
-    <string name="watch_install_update_text">%1$s에 있는 운동 앱을 새것으로 바꿔요.</string>
-    <string name="watch_install_update_plain">워치에 있는 운동 앱을 새것으로 바꿔요.</string>
+    <string name="watch_install_update_text">%1$s에 있는 앱을 새것으로 바꿔요.</string>
+    <string name="watch_install_update_plain">워치에 있는 앱을 새것으로 바꿔요.</string>
     <string name="watch_install_update_last">마지막 설치 %1$s</string>
     <string name="watch_install_update_button">워치 앱 업데이트</string>
     <string name="watch_install_other_watch">다른 워치에 설치</string>
@@ -70,8 +70,8 @@
     <string name="watch_install_port_button">연결하기</string>
 
     <string name="watch_install_stage_link">워치에 연결하고 있어요</string>
-    <string name="watch_install_stage_download">운동 앱을 폰에 받고 있어요</string>
-    <string name="watch_install_stage_send">운동 앱을 워치로 보내고 있어요</string>
+    <string name="watch_install_stage_download">앱을 폰에 받고 있어요</string>
+    <string name="watch_install_stage_send">앱을 워치로 보내고 있어요</string>
     <string name="watch_install_stage_finish">워치가 설치를 마무리하고 있어요</string>
     <string name="watch_install_stage_open">워치에서 앱을 열고 있어요</string>
     <string name="watch_install_working_text">워치를 폰 가까이에 두고, 끝날 때까지 이 화면을 켜 두세요.</string>
@@ -83,10 +83,10 @@
     <string name="watch_install_stop_yes">그만두기</string>
     <string name="watch_install_stop_no">계속 설치</string>
 
-    <string name="watch_install_done_title">워치에서 운동 앱이 열렸어요</string>
-    <string name="watch_install_done_closed_title">워치에 운동 앱을 설치했어요</string>
+    <string name="watch_install_done_title">워치에서 앱이 열렸어요</string>
+    <string name="watch_install_done_closed_title">워치에 앱을 설치했어요</string>
     <string name="watch_install_done_same_title">워치에 이미 최신 앱이 있어요</string>
-    <string name="watch_install_done_text">이제 워치만 차고 운동해도 돼요.</string>
+    <string name="watch_install_done_text">이제 워치만 차고 운동해도 돼요. ‘시간표’도 워치 앱 목록에 있어요.</string>
     <string name="watch_install_done_same_text">새로 설치하지 않고 워치에서 앱만 열었어요.</string>
     <string name="watch_install_done_closed_text">워치에서 ‘체력훈련’을 눌러 열어 주세요.</string>
     <string name="watch_install_done_off">워치의 ‘무선 디버깅’은 다시 꺼 두었어요</string>
@@ -120,9 +120,9 @@
     <string name="watch_trouble_forgotten_button">숫자 다시 맞추기</string>
     <string name="watch_trouble_not_watch">워치가 아닌 다른 기기에 연결됐어요</string>
     <string name="watch_trouble_not_watch_do">그 기기에는 아무것도 설치하지 않았어요. 워치에서 ‘새 기기 등록’을 누르고 워치에 보이는 숫자를 적어 주세요.</string>
-    <string name="watch_trouble_no_internet">운동 앱을 내려받지 못했어요</string>
+    <string name="watch_trouble_no_internet">앱을 내려받지 못했어요</string>
     <string name="watch_trouble_no_internet_do">폰에서 인터넷이 되는지 본 뒤 다시 해 주세요.</string>
-    <string name="watch_trouble_bad_file">받은 파일이 우리 운동 앱이 아니라서 멈췄어요</string>
+    <string name="watch_trouble_bad_file">받은 파일이 우리 앱이 아니라서 멈췄어요</string>
     <string name="watch_trouble_bad_file_do">워치에는 아무것도 바뀌지 않았어요. 다시 해도 그러면 ‘기록 복사’를 눌러 이슈에 붙여 넣어 주세요.</string>
     <string name="watch_trouble_no_room">워치에 빈 공간이 모자라요</string>
     <string name="watch_trouble_no_room_do">워치에서 안 쓰는 앱이나 음악을 지운 뒤 다시 해 주세요.</string>

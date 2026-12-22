@@ -20,7 +20,7 @@ import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 
-class FakeWatch(private val code: String = "123456") : Closeable {
+class FakeWatch(private val code: String = "123456", private val bond: (SSLSocket) -> ByteArray = { BOND }) : Closeable {
     val known = CopyOnWriteArraySet<String>()
     val asked = CopyOnWriteArrayList<String>()
     val answers = LinkedHashMap<String, String>()
@@ -65,7 +65,7 @@ class FakeWatch(private val code: String = "123456") : Closeable {
     private fun pair(socket: Socket) {
         val secure = tls(socket) { true }
         val input = DataInputStream(secure.inputStream)
-        val spake = Spake2(false, code.toByteArray() + BOND)
+        val spake = Spake2(false, code.toByteArray() + bond(secure))
         write(secure, 0, spake.message)
         val cipher = PairingCipher(spake.key(read(input))!!)
         val card = ByteArray(8192).also { it[0] = 1; NAME.toByteArray().copyInto(it, 1) }
@@ -86,7 +86,7 @@ class FakeWatch(private val code: String = "123456") : Closeable {
         while (true) {
             val open = AdbMessage.read(input)
             if (open.command != AdbMessage.OPEN) continue
-            val command = open.text().trimEnd('\u0000').removePrefix("exec:")
+            val command = open.text().trimEnd('\u0000').removePrefix("exec:").removePrefix("shell:").replace("'", "")
             asked.add(command)
             val mine = 40 + asked.size
             AdbMessage(AdbMessage.OKAY, mine, open.first).write(out)
