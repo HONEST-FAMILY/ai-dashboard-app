@@ -116,7 +116,7 @@
     <string name="watch_trouble_address_do">워치 화면에 보이는 주소와 포트를 그대로 다시 적어 주세요.</string>
     <string name="watch_trouble_address_button">다시 적기</string>
     <string name="watch_trouble_no_answer">워치가 대답하지 않아요</string>
-    <string name="watch_trouble_no_answer_do">워치 화면을 톡 건드려 켜고, 폰과 같은 와이파이인지 본 뒤 다시 해 주세요.</string>
+    <string name="watch_trouble_no_answer_do">워치 화면을 톡 건드려 켜고, 폰과 같은 와이파이인지 본 뒤 다시 해 주세요. 카페 같은 손님용 와이파이에서는 안 될 수 있어요.</string>
     <string name="watch_trouble_switched_off">워치의 ‘무선 디버깅’이 꺼져 있어요</string>
     <string name="watch_trouble_switched_off_do">워치에서 ‘무선 디버깅’을 다시 켜 주세요. 켜는 곳을 보여 드릴게요.</string>
     <string name="watch_trouble_switched_off_button">켜는 곳 보기</string>
