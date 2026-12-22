@@ -215,7 +215,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         }
         Home.NotStarted -> MessagePage(
             "아직 시작 전이에요",
-            "대시보드의 체력훈련에서 먼저 시작해 주세요",
+            "폰에서 체력훈련을 먼저 시작해 주세요",
             "다시 확인",
             link.busy,
         ) { repo.retry() }
