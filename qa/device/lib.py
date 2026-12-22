@@ -210,6 +210,9 @@ class Recorder:
         return x.astype(np.float32)
 
 
+SILENCE = 60.0
+
+
 def level(x, hz, step=0.01, width=0.03):
     n, w = int(RATE * step), int(RATE * width)
     t = np.arange(w) / RATE
@@ -218,18 +221,20 @@ def level(x, hz, step=0.01, width=0.03):
     return np.array([abs(np.dot(x[i:i + w], probe)) * scale for i in range(0, max(0, len(x) - w), n)])
 
 
-def pips(x, hz, least=300, step=0.01):
+def pips(x, hz, least=4000, step=0.01):
     lines = level(x, hz, step)
     floor = max(least, float(np.max(lines)) * 0.3) if len(lines) else least
-    on, out, start = lines > floor, [], None
-    for i, v in enumerate(on):
+    on, runs, start = lines > floor, [], None
+    for i, v in enumerate(list(on) + [False]):
         if v and start is None:
             start = i
         if not v and start is not None:
-            if (i - start) * step > 0.04:
-                out.append((round(start * step + 0.015, 2), round((i - start) * step, 2)))
+            if runs and (start - runs[-1][1]) * step < 0.2:
+                runs[-1][1] = i
+            else:
+                runs.append([start, i])
             start = None
-    return out
+    return [(round(a * step + 0.015, 2), round((b - a) * step, 2)) for a, b in runs if (b - a) * step > 0.04]
 
 
 def load(path, rate=RATE):
@@ -243,18 +248,35 @@ def load(path, rate=RATE):
     return x
 
 
-def find_clip(x, clip, least=0.5):
-    y = load(CLIPS + clip + ".wav" if "/" not in clip else clip)
-    x, y = x[::2], y[::2]
-    if len(x) < len(y):
-        return None
+def match(x, y):
     n = 1 << int(np.ceil(np.log2(len(x) + len(y))))
     corr = np.fft.irfft(np.fft.rfft(x, n) * np.conj(np.fft.rfft(y, n)), n)[: len(x) - len(y) + 1]
-    power = np.concatenate([[0], np.cumsum(x.astype(np.float64) ** 2)])
-    energy = np.sqrt((power[len(y):] - power[: len(x) - len(y) + 1]) * np.sum(y.astype(np.float64) ** 2) + 1)
-    score = corr / energy
-    i = int(np.argmax(score))
-    return (round(i * 2 / RATE, 2), round(float(score[i]), 2)) if score[i] >= least else None
+    power = np.concatenate([[0], np.cumsum(x ** 2)])
+    here = np.maximum(power[len(y):] - power[: len(x) - len(y) + 1], 0) + len(y) * SILENCE ** 2
+    return corr / np.sqrt(here * (np.sum(y ** 2) + 1))
+
+
+def find_clip(x, clip, least=0.7):
+    y = load(CLIPS + clip + ".wav" if "/" not in clip else clip)
+    x, y, rate = x[::2].astype(np.float64), y[::2].astype(np.float64), RATE // 2
+    if len(x) < len(y) + rate:
+        return None
+    size, near = rate // 4, rate // 5
+    pieces = [i for i in range(0, len(y) - size + 1, size) if np.sqrt(np.mean(y[i:i + size] ** 2)) > 200]
+    whole = match(x, y)
+    best = (None, 0.0)
+    for _ in range(3):
+        at = int(np.argmax(whole))
+        scores = []
+        for i in pieces:
+            a = max(0, at + i - near)
+            part = x[a:at + i + size + near]
+            scores.append(float(np.max(match(part, y[i:i + size]))) if len(part) > size else 0.0)
+        score = float(np.median(scores)) if scores else 0.0
+        if score > best[1]:
+            best = (at, score)
+        whole[max(0, at - near):at + near] = -1
+    return (round(best[0] / rate, 2), round(best[1], 2)) if best[1] >= least else None
 
 
 def heard(x):

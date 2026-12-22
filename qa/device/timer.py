@@ -3,6 +3,20 @@ from lib import *
 QUEUE = "[{key:'leg_press#2',text:'레그프레스 2/3 · 105kg × 10회',rest_sec:60},{key:'leg_press#3',text:'레그프레스 3/3 · 105kg × 10회',rest_sec:60},{key:'plank#1',text:'플랭크 30초',rest_sec:0}]"
 
 
+def saved():
+    raw = shell(f"run-as {APP} cat shared_prefs/workout_timer.xml")
+    found = {k: v.replace("&quot;", '"').replace("&amp;", "&") for k, v in re.findall(r'<string name="(\w+)">(.*?)</string>', raw, re.S)}
+    return {k: json.loads(v) for k, v in found.items() if v[:1] in "{["}
+
+
+def actions(notice):
+    raw = shell("dumpsys notification --noredact", 60)
+    for block in raw.split("NotificationRecord(")[1:]:
+        if f"pkg={APP} " in block[:400] and re.search(rf" id={notice}\b", block):
+            return re.findall(r'\[\d+\] "(.*?)" ->', block)
+    return []
+
+
 def rest(sec):
     return js("(()=>{const n=Date.now();const t={id:'leg_press#1-'+n,kind:'rest',startedAt:n,endsAt:n+%d,title:'쉬는 시간',next:'레그프레스 2/3 · 105kg × 10회',key:'leg_press#1',date:'2026-12-22',slot:'weekday_strength',queue:%s};AndroidApp.timerStart(JSON.stringify(t));return t.endsAt})()" % (sec * 1000, QUEUE))
 
@@ -85,23 +99,34 @@ shot("t03_shade_turn")
 done = find("했어요")
 if check("알림에 '했어요' 단추가 있음", done, texts()[:12]):
     begin = int(time.time() * 1000)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", done["bounds"]))
+    info("했어요 자리", done["bounds"])
+    pad, y = x2 - x1 - 102, (y1 + y2) // 2
+    MINUS, PLUS, SKIP = (x1 + (76 + pad) // 2, y), (x1 + (76 + pad) * 3 // 2, y), (x1 + (76 + pad) * 2 + (136 + pad) // 2, y)
     tap(done)
     timer = until(lambda: any(r["id"] == "2919" for r in notices()), 6)
     check("'했어요'를 누르면 다음 휴식이 바로 시작됨", timer, notices())
     sent = until(lambda: log("live", begin), 10)
     check("체크가 서버로 감", sent and "leg_press#2" in sent[0]["body"]["state"]["checks"], sent and sent[0]["body"])
+    time.sleep(2.5)
     shot("t04_shade_running")
-    plus = find("+5초")
-    if check("알림에 +5초가 있음", plus, texts()[:14]):
-        a = notices()
-        tap(plus)
-        time.sleep(0.5)
-        minus = find("−5초")
-        skip = find("건너뛰기")
-        check("알림에 −5초·건너뛰기가 있음", minus and skip)
-        tap(skip)
-        time.sleep(1.2)
-        check("건너뛰면 타이머가 닫힘", not any(r["id"] == "2919" for r in notices()), notices())
+    rows = actions("2919")
+    check("알림에 −5초·+5초·건너뛰기가 있음", rows == ["−5초", "+5초", "건너뛰기"], rows)
+    left = lambda: (saved().get("timer") or {}).get("endsAt", 0)
+    a = left()
+    shell("input tap %d %d" % PLUS)
+    time.sleep(1.2)
+    b = left()
+    check("알림의 +5초를 누르면 5초 늘어남", b - a == 5000, [PLUS, (b - a) / 1000])
+    shell("input tap %d %d" % MINUS)
+    time.sleep(1.2)
+    c = left()
+    check("알림의 −5초를 누르면 5초 줄어듦", c - b == -5000, [MINUS, (c - b) / 1000])
+    shot("t04_shade_adjusted")
+    shell("input tap %d %d" % SKIP)
+    time.sleep(1.5)
+    check("건너뛰기를 누르면 타이머가 닫힘", not any(r["id"] == "2919" for r in notices()), [SKIP, notices()])
+    shot("t04_shade_skipped")
 shell("cmd statusbar collapse")
 
 front()
