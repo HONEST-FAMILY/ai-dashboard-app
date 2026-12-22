@@ -169,7 +169,7 @@ class VoiceService : Service(), TalkHost {
         if (busy.get()) return
         val watcher = watcher ?: return
         val heard = watcher.accept(pcm, length)
-        trace(watcher)
+        trace(watcher, pcm, length, heard)
         VoiceCenter.score = watcher.score
         VoiceCenter.loudness = watcher.loudness
         if (ear.silenced != VoiceCenter.state.silenced) VoiceCenter.change { it.copy(silenced = ear.silenced) }
@@ -186,7 +186,30 @@ class VoiceService : Service(), TalkHost {
     private var tracePeak = 0f
     private var traceLoud = 0.0
 
-    private fun trace(watcher: WakeWatcher) {
+    private val traceSound = ShortArray(16_000 * 5)
+    private var traceAt = 0L
+    private var traceLoudAt = -1L
+
+    private fun trace(watcher: WakeWatcher, pcm: ShortArray, length: Int, heard: Boolean) {
+        for (i in 0 until length) traceSound[((traceAt + i) % traceSound.size).toInt()] = pcm[i]
+        traceAt += length
+        if (watcher.loudness > 500) traceLoudAt = traceAt
+        if (heard) {
+            traceLoudAt = -1
+            Log.d("HonestTrace", "heard")
+        }
+        if (traceLoudAt > 0 && traceAt - traceLoudAt > 16_000 * 3 / 2) {
+            traceLoudAt = -1
+            val bytes = ByteArray(traceSound.size * 2)
+            for (i in traceSound.indices) {
+                val v = traceSound[((traceAt + i) % traceSound.size).toInt()].toInt()
+                bytes[i * 2] = v.toByte()
+                bytes[i * 2 + 1] = (v shr 8).toByte()
+            }
+            val file = java.io.File(getExternalFilesDir("missed"), "${System.currentTimeMillis()}.pcm")
+            file.writeBytes(bytes)
+            Log.d("HonestTrace", "missed ${file.name}")
+        }
         tracePeak = maxOf(tracePeak, watcher.score)
         traceLoud = maxOf(traceLoud, watcher.loudness)
         if (++traceBlocks % 12 != 0) return

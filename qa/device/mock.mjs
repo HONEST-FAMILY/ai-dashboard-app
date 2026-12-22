@@ -52,7 +52,7 @@ async function api(req, res) {
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version;
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version;
     if (c.reset) { log = []; made = 0; orders.clear(); script = []; down = false; refuse = 0; }
     return send(res, 200, { script, delay, down, refuse });
   }

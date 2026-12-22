@@ -60,18 +60,20 @@ check("계속 듣는 일꾼이 앞쪽에서 돎", s["up"] and s["front"], s)
 
 tap(find(rid="button_practice"))
 time.sleep(1.5)
-mic("wake1")
-time.sleep(0.6)
-shot("v03_practice")
-t = (find(rid="text_practice") or {}).get("text", "")
-check("불러 보기 연습에서 알아들음", "들었어요" in t, t)
-time.sleep(1.5)
-mic("wake2")
-time.sleep(2)
-mic("wake1")
-time.sleep(1.5)
-t = (find(rid="text_practice") or {}).get("text", "")
-check("세 번 부르면 연습이 끝남", "세 번 다" in t, t)
+calls = 0
+t = ""
+for name in ("wake1", "wake2", "wake1", "wake2", "wake1", "wake2"):
+    mic(name)
+    calls += 1
+    time.sleep(0.5)
+    if calls == 1:
+        shot("v03_practice")
+    t = (find(rid="text_practice") or {}).get("text", "")
+    info(f"연습 {calls}번째", t)
+    if "세 번 다" in t:
+        break
+    time.sleep(2.5)
+check("불러 보기 연습을 세 번에 끝냄", "세 번 다" in t and calls == 3, [calls, t])
 shot("v03_practised")
 
 home()
@@ -87,7 +89,7 @@ if sent:
 check("등록했다고 말해 줌", "created" in said and "said" in said, said)
 check("더 말하지 않으면 바로 시작", any(c[1].endswith("/start") for c in calls), calls)
 check("결과 알림이 남음", any(r["id"] == "2931" for r in notices()), notices())
-check("결과 알림에 '이슈로 등록했어요'와 등록 취소", any("이슈로 등록했어요" in r["title"] for r in notices() if r["id"] == "2931") and "등록 취소" in actions("2931"), [actions("2931"), notices()])
+check("결과 알림에 '이슈로 등록했어요'와 등록 취소", any("이슈로 등록했어요" in r["text"] for r in notices() if r["id"] == "2931") and "등록 취소" in actions("2931"), [actions("2931"), notices()])
 shell("cmd statusbar expand-notifications")
 time.sleep(1.5)
 shot("v11_shade_result")
@@ -156,7 +158,7 @@ time.sleep(9)
 check("단추로 말해도 등록됨", orders() and orders()[-1]["trigger"] == "button", orders()[-1])
 shell("input keyevent 4")
 time.sleep(1)
-ctl(script=["created"], delay=7000)
+ctl(script=["created"], delay=7000, title="닫은 일")
 since = int(time.time() * 1000)
 tap(find(rid="button_talk"))
 time.sleep(1.2)
@@ -170,7 +172,7 @@ gone = find(rid="button_voice_close") is None
 time.sleep(9)
 after_close = [c["p"] for c in log("voice", since)]
 check("보내는 중에 닫으면 등록이 취소됨", closed and gone and any(p.endswith("/cancel") for p in after_close) and not any(p.endswith("/start") for p in after_close), after_close)
-check("닫으면 결과 알림이 안 뜸", not [r for r in notices() if r["id"] == "2931" and "등록했어요" in r["title"]], [r for r in notices() if r["id"] == "2931"])
+check("닫으면 결과 알림이 안 뜸", not [r for r in notices() if "닫은 일" in r["title"] + r["text"]], [r for r in notices() if r["id"] == "2931"])
 ctl(delay=2200)
 shell("input swipe 540 1900 540 500 200")
 time.sleep(1)

@@ -78,6 +78,7 @@ def finish():
 @atexit.register
 def keep_log():
     open(OUT + "logcat.txt", "w").write(shell("logcat -d -v time", 120))
+    adb("pull", f"/sdcard/Android/data/{APP}/files/missed", OUT + "missed", timeout=60)
 
 
 def until(test, seconds, step=0.3):
