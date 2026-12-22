@@ -82,7 +82,7 @@
     <string name="watch_install_percent">%1$d%%</string>
     <string name="watch_install_stop">그만하기</string>
     <string name="watch_install_stop_title">설치를 그만둘까요?</string>
-    <string name="watch_install_stop_text">지금 그만두면 처음부터 다시 보내야 해요.</string>
+    <string name="watch_install_stop_text">그만두면 처음부터 다시 보내야 해요.</string>
     <string name="watch_install_stop_yes">그만두기</string>
     <string name="watch_install_stop_no">계속 설치</string>
 
