@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">시간표</string>
+    <string name="app_name">AI 대시보드</string>
+    <string name="schedule_name">시간표</string>
+    <string name="workout_name">체력훈련</string>
+    <string name="workout_tile">오늘 운동과 남은 개수를 보여 줍니다</string>
 </resources>
