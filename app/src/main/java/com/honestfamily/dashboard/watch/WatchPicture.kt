@@ -31,6 +31,7 @@ class WatchPicture @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val box = RectF()
     private val mark = ContextCompat.getDrawable(context, R.drawable.ic_watch_workout)?.mutate()
     private val tallest = resources.getDimension(R.dimen.watch_install_picture_most)
+    private val smallest = 120 * resources.displayMetrics.density
     private var before: WatchFrame? = null
     private var since = 0L
 
@@ -44,11 +45,13 @@ class WatchPicture @JvmOverloads constructor(context: Context, attrs: AttributeS
         }
 
     override fun onDraw(canvas: Canvas) {
+        val room = height.toFloat() - paddingTop
+        if (room < smallest) return
         val still = !ValueAnimator.areAnimatorsEnabled()
         val time = if (still) END else SystemClock.uptimeMillis() - since
-        val size = min(min(height.toFloat(), tallest) / TALL, width / WIDE)
+        val size = min(min(room, tallest) / TALL, width / WIDE)
         val across = width / 2f
-        val down = height / 2f
+        val down = paddingTop + room / 2
         canvas.withSave {
             translate(across, down)
             scale(size, size)

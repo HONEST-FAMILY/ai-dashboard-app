@@ -6,8 +6,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.math.BigInteger
+import java.security.Key
 import java.security.KeyFactory
+import java.security.KeyFactorySpi
+import java.security.PrivateKey
+import java.security.Provider
+import java.security.PublicKey
+import java.security.Security
+import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
+import java.security.spec.KeySpec
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
@@ -41,9 +49,40 @@ class AdbKeyTest {
     }
 
     @Test
+    fun savedKeyIsReadOnPhonesThatGiveAPlainerKey() {
+        val home = folder.newFolder("watch")
+        val first = AdbKey.load(home)
+        Security.insertProviderAt(PlainerProvider(), 1)
+        try {
+            val again = AdbKey.load(home)
+            assertEquals(first.publicKey, again.publicKey)
+            again.certificate.verify(first.publicKey)
+        } finally {
+            Security.removeProvider("Plainer")
+        }
+    }
+
+    @Test
     fun ownerNameHasNoSpaces() {
         assertEquals("AI-Dashboard@Galaxy-Z-Fold", AdbKey.create().line("AI-Dashboard@Galaxy Z Fold").substringAfter(' '))
     }
+
+    class PlainerProvider : Provider("Plainer", 1.0, "") {
+        init {
+            put("KeyFactory.RSA", PlainerKeys::class.java.name)
+        }
+    }
+
+    class PlainerKeys : KeyFactorySpi() {
+        private val real = KeyFactory.getInstance("RSA", "SunRsaSign")
+
+        override fun engineGeneratePublic(spec: KeySpec): PublicKey = real.generatePublic(spec)
+        override fun engineGeneratePrivate(spec: KeySpec): PrivateKey = PlainerKey(real.generatePrivate(spec) as RSAPrivateKey)
+        override fun <T : KeySpec> engineGetKeySpec(key: Key, type: Class<T>): T = real.getKeySpec(key, type)
+        override fun engineTranslateKey(key: Key): Key = real.translateKey(key)
+    }
+
+    private class PlainerKey(key: RSAPrivateKey) : RSAPrivateKey by key
 
     companion object {
         private const val MODULUS =

@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.watch
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +30,25 @@ class PortFinderTest {
     @Test
     fun nothingOpenEndsWithoutAnAnswer() {
         val closed = ServerSocket(0, 5, here).use { it.localPort }
-        assertNull(PortFinder(here).find(closed..closed) { it })
+        val finder = PortFinder(here)
+        assertNull(finder.find(closed..closed) { it })
+        assertTrue(finder.whole)
+        assertEquals(1, finder.refused)
+    }
+
+    @Test
+    fun aSilentAddressIsGivenUpEarly() {
+        val start = System.nanoTime()
+        val finder = PortFinder(InetAddress.getByName("192.0.2.1"))
+        assertNull(finder.find { it })
+        assertFalse(finder.whole && finder.refused > 0)
+        assertTrue(System.nanoTime() - start < 12_000_000_000)
+    }
+
+    @Test
+    fun portsSeenOnRealWatchesComeEarly() {
+        val first = PortFinder.PORTS.take(7_100)
+        for (port in listOf(37413, 40799, 32961, 44999)) assertTrue("$port", port in first)
     }
 
     @Test

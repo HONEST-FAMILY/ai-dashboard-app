@@ -82,8 +82,8 @@
             <com.honestfamily.dashboard.watch.CodeField
                 android:id="@+id/watch_code"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_marginTop="22dp"
+                android:layout_height="60dp"
+                android:layout_marginTop="16dp"
                 android:contentDescription="@string/watch_install_code_field"
                 android:imeOptions="actionDone|flagNoExtractUi"
                 android:importantForAutofill="no"
@@ -94,7 +94,7 @@
                 android:id="@+id/watch_state"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center_vertical"
                 android:minHeight="32dp"
                 android:orientation="horizontal">
@@ -133,7 +133,7 @@
                 android:id="@+id/watch_address_box"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:baselineAligned="false"
                 android:orientation="horizontal">
 
@@ -231,10 +231,10 @@
                 android:id="@+id/watch_picture"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_marginTop="16dp"
                 android:layout_weight="1"
                 android:contentDescription="@string/watch_install_picture"
-                android:minHeight="@dimen/watch_install_picture_least" />
+                android:minHeight="@dimen/watch_install_picture_least"
+                android:paddingTop="16dp" />
 
             <LinearLayout
                 android:id="@+id/watch_lines"

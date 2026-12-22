@@ -4,9 +4,6 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.DataMapItem
-import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -17,8 +14,7 @@ class WatchActivity : Activity() {
     private lateinit var view: FocusView
     private val handler = Handler(Looper.getMainLooper())
     private var loadedOnce = false
-    private var pairing = false
-    private var pairCode: String? = null
+    private lateinit var pairing: WatchPairing
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -34,33 +30,35 @@ class WatchActivity : Activity() {
         view.isFocusable = true
         view.requestFocus()
         setContentView(view)
+        pairing = WatchPairing(
+            this,
+            onCode = { view.setPairing(it) },
+            onFailed = { if (!loadedOnce) view.setStatus(FocusView.Status.ERROR) },
+            onPaired = { refresh(true) },
+        )
     }
 
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
-        if (pairing && pairCode != null) {
-            handler.removeCallbacks(pollRunnable)
-            handler.postDelayed(pollRunnable, 1000)
-        } else {
-            refresh(!loadedOnce)
-        }
+        pairing.resume()
+        if (!pairing.waiting) refresh(!loadedOnce)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
-        handler.removeCallbacks(pollRunnable)
+        pairing.pause()
     }
 
     private fun refresh(showLoading: Boolean) {
-        if (showLoading && !pairing) view.setStatus(FocusView.Status.LOADING)
+        if (showLoading && !pairing.active) view.setStatus(FocusView.Status.LOADING)
         Thread {
-            readSyncedToken()
+            TokenListenerService.readSyncedToken(applicationContext)
             val token = WatchStore.token(applicationContext)
             if (token == null) {
-                startPairing()
+                runOnUiThread { pairing.start() }
                 return@Thread
             }
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -69,88 +67,20 @@ class WatchActivity : Activity() {
                 res.code == 200 && res.body != null -> {
                     val parsed = parse(res.body)
                     loadedOnce = true
-                    pairing = false
-                    pairCode = null
-                    handler.removeCallbacks(pollRunnable)
-                    runOnUiThread { view.setData(parsed.first, parsed.second) }
+                    runOnUiThread {
+                        pairing.stop()
+                        view.setData(parsed.first, parsed.second)
+                    }
                 }
-                res.code == 401 -> startPairing()
+                res.code == 401 -> {
+                    WatchStore.refuse(applicationContext, token)
+                    runOnUiThread { pairing.start() }
+                }
                 else -> runOnUiThread {
                     if (!loadedOnce) view.setStatus(FocusView.Status.ERROR)
                 }
             }
         }.start()
-    }
-
-    private fun startPairing() {
-        if (pairing) return
-        pairing = true
-        Thread {
-            val res = WatchApi.public("POST", "/auth/watch/code")
-            val code = if (res.code == 200 && res.body != null) {
-                try { JSONObject(res.body).optJSONObject("data")?.optString("code", "") } catch (e: Exception) { null }
-            } else null
-            if (code.isNullOrBlank()) {
-                pairing = false
-                runOnUiThread { if (!loadedOnce) view.setStatus(FocusView.Status.ERROR) }
-                return@Thread
-            }
-            pairCode = code
-            runOnUiThread {
-                view.setPairing(code)
-                handler.removeCallbacks(pollRunnable)
-                handler.postDelayed(pollRunnable, 3000)
-            }
-        }.start()
-    }
-
-    private val pollRunnable: Runnable = object : Runnable {
-        override fun run() {
-            val self = this
-            val code = pairCode ?: return
-            Thread {
-                val res = WatchApi.public("GET", "/auth/watch/claim?code=$code")
-                if (res.code == 200 && res.body != null) {
-                    try {
-                        val data = JSONObject(res.body).optJSONObject("data")
-                        val st = data?.optString("status", "") ?: ""
-                        val token = data?.optString("token", "") ?: ""
-                        if (st == "linked" && token.isNotBlank()) {
-                            WatchStore.saveToken(applicationContext, token)
-                            pairing = false
-                            pairCode = null
-                            runOnUiThread { refresh(true) }
-                            return@Thread
-                        }
-                        if (st == "expired") {
-                            pairing = false
-                            pairCode = null
-                            runOnUiThread { startPairing() }
-                            return@Thread
-                        }
-                    } catch (e: Exception) {
-                    }
-                }
-                runOnUiThread { handler.postDelayed(self, 3000) }
-            }.start()
-        }
-    }
-
-    private fun readSyncedToken() {
-        try {
-            val buffer = Tasks.await(Wearable.getDataClient(applicationContext).dataItems)
-            try {
-                for (di in buffer) {
-                    if (di.uri.path == TokenListenerService.PATH_TOKEN) {
-                        val t = DataMapItem.fromDataItem(di).dataMap.getString("token")
-                        if (!t.isNullOrBlank()) WatchStore.saveToken(applicationContext, t)
-                    }
-                }
-            } finally {
-                buffer.release()
-            }
-        } catch (e: Exception) {
-        }
     }
 
     private fun parse(body: String): Pair<List<FocusView.Item>, List<String>> {
