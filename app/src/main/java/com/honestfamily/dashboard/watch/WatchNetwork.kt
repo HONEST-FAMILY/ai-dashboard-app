@@ -9,6 +9,7 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.IOException
 import java.net.ConnectException
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -61,13 +62,34 @@ class WatchNetwork(context: Context, private val log: (String) -> Unit) {
         }
     }
 
-    fun away(address: InetAddress): Trouble {
-        val mine = own()
-        return when {
-            mine.isEmpty() -> Trouble.NO_WIFI
-            mine.none { WatchSpot.sameNetwork(it.address, it.bits, address) } -> Trouble.OTHER_WIFI
-            else -> Trouble.NO_ANSWER
+    fun away(address: InetAddress): Trouble = when {
+        !ready -> Trouble.NO_WIFI
+        !near(address) -> Trouble.OTHER_WIFI
+        else -> Trouble.NO_ANSWER
+    }
+
+    fun near(address: InetAddress): Boolean = own().any { WatchSpot.sameNetwork(it.address, it.bits, address) }
+
+    fun throughVpn(address: InetAddress): Boolean {
+        val mine = addresses
+        if (mine.isEmpty() || !vpn()) return false
+        return try {
+            DatagramSocket().use { probe ->
+                try {
+                    wifi()?.bindSocket(probe)
+                } catch (e: IOException) {
+                }
+                probe.connect(address, 9)
+                probe.localAddress !in mine
+            }
+        } catch (e: IOException) {
+            false
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vpn(): Boolean = connectivity.allNetworks.any {
+        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
     @Suppress("DEPRECATION")

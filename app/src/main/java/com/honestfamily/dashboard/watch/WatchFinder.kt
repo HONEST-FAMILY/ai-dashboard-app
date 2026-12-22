@@ -22,13 +22,25 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
     var connect: List<WatchSpot> = emptyList()
         private set
 
+    private val askAgain = object : Runnable {
+        override fun run() {
+            for (search in searches.filter { it.foundNothing }) {
+                searches.remove(search)
+                search.end()
+                if (manager != null) look(search.type, manager, false)
+            }
+            handler.postDelayed(this, ASK_AGAIN)
+        }
+    }
+
     fun start() {
         if (searches.isNotEmpty() || manager == null) return
         for (type in listOf(PAIRING, CONNECT)) look(type, manager)
+        if (Build.VERSION.SDK_INT < 34) handler.postDelayed(askAgain, ASK_AGAIN)
     }
 
-    private fun look(type: String, nsd: NsdManager) {
-        val search = Search(type, nsd)
+    private fun look(type: String, nsd: NsdManager, first: Boolean = true) {
+        val search = Search(type, nsd, first)
         searches.add(search)
         try {
             nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, search)
@@ -45,6 +57,7 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
     }
 
     fun stop() {
+        handler.removeCallbacks(askAgain)
         val old = searches.toList()
         searches.clear()
         old.forEach { it.end() }
@@ -58,12 +71,13 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
         changed()
     }
 
-    private inner class Search(val type: String, private val nsd: NsdManager) : NsdManager.DiscoveryListener {
+    private inner class Search(val type: String, private val nsd: NsdManager, private val first: Boolean) : NsdManager.DiscoveryListener {
         val spots = LinkedHashMap<String, WatchSpot>()
         private val waiting = ArrayDeque<NsdServiceInfo>()
         private val watchers = HashMap<String, Any>()
         private var asking = false
         private var ended = false
+        val foundNothing: Boolean get() = spots.isEmpty() && waiting.isEmpty() && !asking
 
         fun end() {
             ended = true
@@ -75,8 +89,11 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
             watchers.clear()
         }
 
-        override fun onDiscoveryStarted(serviceType: String) = log("search $type on")
-        override fun onDiscoveryStopped(serviceType: String) = log("search $type off")
+        override fun onDiscoveryStarted(serviceType: String) {
+            if (first) log("search $type on")
+        }
+
+        override fun onDiscoveryStopped(serviceType: String) = Unit
         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
             log("search $type failed $errorCode")
             again(this)
@@ -132,7 +149,12 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
             val name = info.serviceName
             if (name in watchers) return
             val watcher = object : NsdManager.ServiceInfoCallback {
-                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = log("follow $name failed $errorCode")
+                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                    log("follow $name failed $errorCode")
+                    watchers.remove(name)
+                    handler.postDelayed({ if (!ended) follow(info) }, 2_000)
+                }
+
                 override fun onServiceUpdated(serviceInfo: NsdServiceInfo) = put(serviceInfo)
                 override fun onServiceInfoCallbackUnregistered() = Unit
                 override fun onServiceLost() = drop(name)
@@ -180,5 +202,6 @@ class WatchFinder(context: Context, private val log: (String) -> Unit, private v
     companion object {
         const val PAIRING = "_adb-tls-pairing._tcp"
         const val CONNECT = "_adb-tls-connect._tcp"
+        private const val ASK_AGAIN = 6_000L
     }
 }

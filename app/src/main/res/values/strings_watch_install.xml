@@ -7,6 +7,8 @@
 
     <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련과 시간표가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
     <string name="watch_install_home_button">시작하기</string>
+    <string name="watch_install_paired_text">숫자는 이미 맞춰 두었어요. 이어서 설치만 하면 돼요.</string>
+    <string name="watch_install_paired_button">이어서 설치</string>
     <string name="watch_install_update_title">워치 앱 업데이트</string>
     <string name="watch_install_update_text">%1$s에 있는 앱을 새것으로 바꿔요.</string>
     <string name="watch_install_update_plain">워치에 있는 앱을 새것으로 바꿔요.</string>
@@ -20,6 +22,7 @@
     <string name="watch_install_wifi_on">이 폰은 와이파이에 연결돼 있어요</string>
     <string name="watch_install_wifi_off">이 폰은 와이파이에 연결돼 있지 않아요</string>
     <string name="watch_install_wifi_open">폰 와이파이 켜기</string>
+    <string name="watch_install_vpn_open">VPN 설정 열기</string>
     <string name="watch_install_wifi_button">연결했어요</string>
 
     <string name="watch_install_options_title">워치에 숨어 있는 ‘개발자 옵션’을 꺼내 주세요</string>
@@ -104,6 +107,8 @@
     <string name="watch_trouble_no_wifi_do">폰을 워치와 같은 와이파이에 연결한 뒤 다시 해 주세요.</string>
     <string name="watch_trouble_other_wifi">폰과 워치가 서로 다른 와이파이에 있어요</string>
     <string name="watch_trouble_other_wifi_do">워치를 폰과 같은 와이파이에 연결한 뒤 다시 해 주세요.</string>
+    <string name="watch_trouble_vpn">폰의 VPN 때문에 워치에 연결하지 못했어요</string>
+    <string name="watch_trouble_vpn_do">폰에서 VPN을 잠시 끈 뒤 다시 해 주세요. 설치가 끝나면 다시 켜도 돼요.</string>
     <string name="watch_trouble_code_closed">워치에서 숫자 화면이 닫혔어요</string>
     <string name="watch_trouble_code_closed_do">워치에서 ‘새 기기 등록’을 다시 누르면 새 숫자가 나와요. 그 숫자를 적어 주세요.</string>
     <string name="watch_trouble_code_closed_button">새 숫자 적기</string>
