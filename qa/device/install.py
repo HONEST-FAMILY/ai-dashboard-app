@@ -210,7 +210,7 @@ def begin():
     time.sleep(3)
     phone.adb("wait-for-device")
     forward()
-    phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
+    phone.shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
     size(SIZE)
     info("워치 디버깅 스위치", watch.shell("settings get global adb_enabled; getprop persist.sys.usb.config; getprop ro.adb.secure; getprop init.svc.adbd").split("\n"))
     watch.shell("settings put global development_settings_enabled 1; settings put global adb_enabled 1; settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; input keyevent 224")
@@ -221,7 +221,7 @@ def begin():
     networks()
     info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {watch.ip()}").split("\n")[-2:])
     info("폰 앱", phone.adb("install", "-r", "-g", APKS + "app.apk", timeout=240)[-200:])
-    phone.shell("logcat -G 8M; logcat -c")
+    phone.shell("logcat -b all -G 8M; logcat -b all -c")
 
 
 def networks():
@@ -602,7 +602,7 @@ def more():
     sent = until(sending, 90, 0.1)
     line = phone.shell(f"ss -tn dst {watch.ip()}").split("\n")[1:]
     info("보내는 중의 연결", line)
-    check("모바일 데이터가 기본이어도 워치와는 와이파이로 이야기함", sent and any(phone.ip() + ":" in l for l in line), line)
+    check("모바일 데이터가 기본이어도 워치와는 와이파이로 이야기함", sent and any(phone.ip() in l.split()[3] for l in line if l.startswith("ESTAB")), line)
     done = ended()
     check("모바일 데이터가 기본이어도 설치됨", done, done or title())
     installed("모바일 데이터가 기본일 때", 102)
@@ -624,7 +624,7 @@ def more():
     press("watch_second")
     check("VPN 설정을 열어 줌", until(lambda: "vpn" in phone.front().lower(), 10, 0.5), phone.front()[-90:])
     vpn(False)
-    phone.shell(f"am start -n {SCREEN}")
+    phone.shell("input keyevent 4")
     titled("VPN", seconds=20)
     press()
     done = ended("최신 앱", seconds=90)
@@ -1031,5 +1031,7 @@ except Exception as e:
 finally:
     story("폰 기록")
     open(OUT + "watch_logcat.txt", "w").write(watch.shell("logcat -d -v time", 120))
-    info("앱 오류", phone.shell("logcat -d | grep -E 'FATAL|AndroidRuntime' | tail -12").split("\n"))
+    broken = [l.strip() for l in phone.shell("logcat -b events -d | grep -E 'am_crash|am_anr'").split("\n") if l.strip()]
+    info("멈추거나 꺼진 앱", broken[-8:])
+    check("우리 앱이 멈추거나 저절로 꺼진 적이 없음", not any(APP in l for l in broken), [l for l in broken if APP in l][:4])
 finish()
