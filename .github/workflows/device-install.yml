@@ -5,11 +5,12 @@ on:
     branches: ['ci/install**']
 
 concurrency:
-  group: device-again-${{ github.ref }}
+  group: device-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[공개 파일만]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -76,12 +77,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [again]
-        size: [phone]
+        part: [auto, hand]
+        size: [phone, fold]
         api: ['37.0']
-        round: [1, 2]
         include:
-          - {part: again, size: fold, api: '37.0', round: 1}
+          - {part: more, size: phone, api: '37.0'}
+          - {part: again, size: fold, api: '37.0'}
+          - {part: auto, size: phone, api: '31'}
+          - {part: hand, size: phone, api: '31'}
+          - {part: auto, size: phone, api: '33'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -129,6 +133,69 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: install-${{ matrix.part }}-${{ matrix.size }}-${{ matrix.api }}-${{ matrix.round }}
+          name: install-${{ matrix.part }}-${{ matrix.size }}-${{ matrix.api }}
+          path: out
+          retention-days: 3
+
+  published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [phone, fold]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 공개된 파일 받기
+        run: |
+          mkdir -p public
+          for f in version.json ai-dashboard.apk ai-dashboard-watch.apk; do
+            curl -fsSL --retry 3 -o "public/$f" "https://github.com/${{ github.repository }}/releases/download/latest/$f"
+          done
+          cat public/version.json; echo; sha256sum public/*
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in public/*.apk; do echo "INFO $f | $("$BT/aapt2" dump badging "$f" | head -1 | cut -c1-110) $("$BT/apksigner" verify --print-certs "$f" | grep -m1 SHA-256)"; done
+      - name: 준비
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -qq && sudo apt-get install -y -qq libpulse0 > /dev/null) &
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" "system-images;android-36;android-wear-signed;x86_64" > /dev/null
+          wait
+          pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
+          "$ANDROID_HOME/emulator/emulator" -version | head -1
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          df -h / | tail -1; free -m | head -2
+      - name: 가상 워치와 폰 켜기
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME" out
+          A="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          echo no | "$A" create avd -n phone -k "system-images;android-37.0;google_apis;x86_64" -d pixel_7 --force
+          echo no | "$A" create avd -n w36 -k "system-images;android-36;android-wear-signed;x86_64" -d wearos_large_round --force
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          printf 'hw.ramSize=1536\nhw.keyboard=yes\n' >> "$ANDROID_AVD_HOME/w36.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd w36 -port 5556 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 > out/watch_emulator.log 2>&1 &
+          for i in $(seq 1 60); do adb devices | grep -q emulator-5556 && break; sleep 1; done
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -cores 3 > out/phone_emulator.log 2>&1 &
+          for i in $(seq 1 60); do adb devices | grep -q emulator-5554 && break; sleep 1; done
+          adb devices
+      - name: 시험
+        env:
+          OUT: ${{ github.workspace }}/out/
+        run: python3 qa/device/install.py published ${{ matrix.size }}
+      - name: 기계 상태
+        if: always()
+        run: |
+          free -m | head -2; cp /tmp/adb.*.log out/ 2>/dev/null || true; ls -la out | head -80
+          grep -iE "netsim|wifi|error|fatal" out/*_emulator.log | head -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: install-published-${{ matrix.size }}
           path: out
           retention-days: 3

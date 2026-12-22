@@ -1,7 +1,9 @@
+import hashlib
 import http.server
 from lib import *
 
 APKS = HERE + "/../../apks/"
+PUBLIC = HERE + "/../../public/"
 SCREEN = APP + "/.watch.WatchInstallActivity"
 SETTINGS = "com.google.android.apps.wearable.settings"
 OPTIONS = "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
@@ -204,12 +206,13 @@ def unfold(name):
     return seen, phone.texts()
 
 
-def begin():
+def begin(public=None):
     check("폰과 워치가 켜짐", phone.booted() and watch.booted(), [d.shell("getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.type").split("\n") for d in (phone, watch)])
     info("adb root", phone.adb("root"))
     time.sleep(3)
     phone.adb("wait-for-device")
-    forward()
+    if not public:
+        forward()
     phone.shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
     size(SIZE)
     info("워치 디버깅 스위치", watch.shell("settings get global adb_enabled; getprop persist.sys.usb.config; getprop ro.adb.secure; getprop init.svc.adbd").split("\n"))
@@ -220,7 +223,8 @@ def begin():
     check("폰이 와이파이에 연결됨", until(phone.ip, 30, 1), phone.ip())
     networks()
     info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {watch.ip()}").split("\n")[-2:])
-    info("폰 앱", phone.adb("install", "-r", "-g", APKS + "app.apk", timeout=240)[-200:])
+    info("폰이 돌릴 수 있는 앱", phone.shell("getprop ro.product.cpu.abilist"))
+    info("폰 앱", phone.adb("install", "-r", *([public] if public else ["-g", APKS + "app.apk"]), timeout=400)[-300:])
     phone.shell("logcat -b all -G 8M; logcat -b all -c")
 
 
@@ -457,6 +461,82 @@ def again():
     info("맞춘 뒤 연결해 본 횟수", [connects(said_since("paired with")), "워치가 거절한 횟수", refused("Pairing succeeded")])
     press()
     pair_again([None, busy, None, busy, busy])
+
+
+def frames():
+    said = phone.shell("dumpsys window windows").split("\n")
+    at = next((i for i, l in enumerate(said) if "Window #" in l and "WatchInstallActivity" in l), len(said))
+    return [l.strip()[:170] for l in said[at:at + 70] if re.search(r"frame|cutout", l, re.I)][:6]
+
+
+def published():
+    names = json.load(open(PUBLIC + "version.json", encoding="utf8"))
+    want = names["watch"]["code"]
+    info("공개된 번호", names)
+    begin(PUBLIC + "ai-dashboard.apk")
+    watch.shell("logcat -b all -G 8M; logcat -b all -c")
+    said = re.sub(r"\s+", " ", phone.shell(f"dumpsys package {APP} | grep -E 'versionCode=|versionName=|pkgFlags='"))
+    if not check("폰에 공개된 앱이 깔림", f"versionCode={names['phone']['code']} " in said and f"versionName={names['phone']['name']}" in said and "DEBUGGABLE" not in said, said):
+        return
+    check("시작할 때 워치에 앱이 없음", version() == 0, version())
+    wireless(False)
+
+    phone.shell(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.MainActivity")
+    until(lambda: phone.find(rid="permission_allow_button"), 20, 1)
+    both("p00_app_asks")
+    phone.tap(phone.find(rid="permission_allow_button"))
+    time.sleep(8)
+    both("p00_app")
+    info("앱을 열면", phone.texts()[:20])
+    check("아이콘으로 앱이 열림", "MainActivity" in phone.front(), phone.front()[-90:])
+
+    screen()
+    info("화면 자리", frames())
+    check("설치 화면이 처음 쓰는 모습으로 열림", title() == "워치에 앱 설치", phone.texts())
+    both("p01_home")
+    info("켜는 화면까지", to_code("p02"))
+    check("워치에서 무선 디버깅을 켬", wireless(True, "w01_on"))
+    check("폰이 켜진 워치를 저절로 봄", until(lambda: phone.find("켜진 걸 확인했어요"), 30, 0.5), title())
+    both("p03_seen")
+    press()
+    both("p04_device")
+    code, place, port = ask_code("w02_code")
+    check("워치에 숫자가 뜨면 폰이 저절로 숫자 적는 화면으로 감", titled("뜬 숫자", seconds=25), title())
+    check("폰이 워치를 찾았다고 말함", until(lambda: phone.find("워치를 찾았어요"), 12, 0.5), phone.texts())
+    both("p05_code")
+    start = time.time()
+    digits(code)
+    done = film("p06_run", ["앱이 열렸어요", "설치했어요"], 150)
+    check("숫자를 적으면 깃허브의 공개 파일로 설치까지 끝남", done and "열렸어요" in done, f"{done or title()} {time.time() - start:.0f}초")
+    both("p07_done")
+    picture("w05_app")
+    story("설치 기록")
+    installed("공개된 앱", want)
+    there = watch.shell(f"sha256sum $(pm path {APP} | head -1 | cut -d: -f2)")[:64]
+    ours = hashlib.sha256(open(PUBLIC + "ai-dashboard-watch.apk", "rb").read()).hexdigest()
+    check("워치에 깔린 파일이 공개된 파일과 똑같음", there == ours, [there[:16], ours[:16]])
+    check("끝나면 워치 무선 디버깅이 꺼짐", turned_off(), watch.shell("settings get global adb_wifi_enabled"))
+    press()
+    check("끝내기를 누르면 앱으로 돌아감", "MainActivity" in phone.front(), phone.front()[-90:])
+
+    stamp = watch.shell(f"dumpsys package {APP} | grep lastUpdateTime")
+    wireless(True)
+    screen()
+    check("두 번째는 업데이트 화면으로 열림", "업데이트" in title(), phone.texts())
+    both("p08_update")
+    press()
+    done = titled("최신 앱", "열렸어요", "설치했어요", seconds=90)
+    check("두 번째는 이미 최신 앱이 있다고 함", done and "최신 앱" in done, done or title())
+    both("p09_same")
+    story("두 번째 기록")
+    check("두 번째에는 다시 깔지 않음", version() == want and watch.shell(f"dumpsys package {APP} | grep lastUpdateTime") == stamp, [version(), stamp.strip()])
+    check("두 번째도 끝나면 워치 무선 디버깅이 꺼짐", turned_off(), watch.shell("settings get global adb_wifi_enabled"))
+    press()
+
+    info("워치 앱을 띄워 둔 모습", watch.front()[-90:])
+    broken = [l.strip() for l in watch.shell("logcat -b events -b crash -d | grep -E 'am_crash|am_anr|FATAL EXCEPTION|Process: '").split("\n") if l.strip()]
+    check("워치에서도 우리 앱이 멈추거나 꺼진 적이 없음", not any(APP in l for l in broken), broken[-4:])
+    check("시험용 파일은 한 번도 쓰지 않음", serve["asked"] == 0, serve["asked"])
 
 
 def auto():
