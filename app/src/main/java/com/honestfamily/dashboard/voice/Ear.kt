@@ -8,6 +8,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 
 class Ear(private val hear: (ShortArray, Int) -> Unit) {
     @Volatile private var thread: Thread? = null
@@ -40,12 +41,14 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
     }
 
     @Synchronized
-    fun close() {
+    fun close(): Boolean {
         val before = thread
         thread = null
         turn++
         working = false
-        if (before != null && before !== Thread.currentThread()) before.join(1_000)
+        if (before == null || before === Thread.currentThread()) return before == null
+        before.join(1_000)
+        return !before.isAlive
     }
 
     private fun run() {
@@ -68,7 +71,11 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
                 val count = fill(record, block, me, mine)
                 if (count <= 0) break
                 if (blocks++ % CHECK_EVERY == 0) silenced = isSilenced(record)
-                hear(block, count)
+                try {
+                    hear(block, count)
+                } catch (e: Exception) {
+                    Log.w(TAG, "voice sound", e)
+                }
             }
             working = false
             try {
@@ -141,6 +148,7 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
     companion object {
         const val RATE = 16_000
         const val BLOCK = 1_280
+        private const val TAG = "HonestVoice"
         private const val CHECK_EVERY = 12
         private const val RETRY_MS = 2_000L
         private const val STALL_MS = 4_000L

@@ -6,8 +6,11 @@ import java.util.concurrent.TimeUnit
 
 class Capture(file: File, private val detector: SpeechDetector, private val end: SpeechEnd) {
     private val aac = AacFile(file)
-    private val finished = CountDownLatch(1)
+    private val over = CountDownLatch(1)
     private var closed = false
+
+    @Volatile
+    private var broken = false
 
     @Volatile
     var blocks = 0
@@ -23,7 +26,9 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
 
     val spokenMs: Long get() = end.spokenMs
 
-    val nothing: Boolean get() = end.step == SpeechEnd.Step.NOTHING || end.step == SpeechEnd.Step.WAITING
+    val finished: Boolean get() = end.step == SpeechEnd.Step.DONE
+
+    val nothing: Boolean get() = broken || end.step == SpeechEnd.Step.NOTHING || end.step == SpeechEnd.Step.WAITING
 
     init {
         detector.reset()
@@ -35,15 +40,21 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         blocks++
         level = WakeWatcher.loudnessOf(pcm, length)
         loudest = maxOf(loudest, level)
-        aac.write(pcm, length)
-        detector.accept(pcm, length) { end.push(it) }
-        if (end.step == SpeechEnd.Step.DONE || end.step == SpeechEnd.Step.NOTHING) finished.countDown()
+        try {
+            aac.write(pcm, length)
+            detector.accept(pcm, length) { end.push(it) }
+        } catch (e: Exception) {
+            broken = true
+            over.countDown()
+            return
+        }
+        if (end.step == SpeechEnd.Step.DONE || end.step == SpeechEnd.Step.NOTHING) over.countDown()
     }
 
     fun await(stopped: () -> Boolean) {
         var last = blocks
         var still = 0
-        while (!finished.await(100, TimeUnit.MILLISECONDS)) {
+        while (!over.await(100, TimeUnit.MILLISECONDS)) {
             if (stopped()) return
             if (blocks == last) still++ else still = 0
             last = blocks
@@ -55,7 +66,11 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
     fun close() {
         if (closed) return
         closed = true
-        aac.close()
+        try {
+            aac.close()
+        } catch (e: Exception) {
+            broken = true
+        }
     }
 
     companion object {

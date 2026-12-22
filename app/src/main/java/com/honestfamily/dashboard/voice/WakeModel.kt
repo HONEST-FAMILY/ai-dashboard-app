@@ -22,5 +22,7 @@ object WakeModel {
         }
 
         override fun reset() = engine.reset()
+
+        override fun close() = engine.close()
     }
 }

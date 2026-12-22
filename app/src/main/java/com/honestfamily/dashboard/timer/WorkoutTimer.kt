@@ -15,6 +15,17 @@ data class TimerPart(
 
 data class QueueRow(val key: String, val text: String, val restSec: Int)
 
+data class Turn(val date: String?, val slot: String?, val queue: List<QueueRow>) {
+    fun accepts(key: String?, sinceCheckMs: Long): Boolean {
+        val first = queue.firstOrNull() ?: return false
+        return sinceCheckMs >= AGAIN_MS && (key == null || key == first.key)
+    }
+
+    companion object {
+        const val AGAIN_MS = 1_000L
+    }
+}
+
 data class TimerView(
     val part: Int,
     val partEndsAt: Long,

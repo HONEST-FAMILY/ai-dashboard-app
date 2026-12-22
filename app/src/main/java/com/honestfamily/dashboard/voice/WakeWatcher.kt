@@ -5,6 +5,7 @@ import kotlin.math.sqrt
 interface WakeScorer {
     fun accept(pcm: ShortArray, length: Int, onScore: (Float) -> Unit)
     fun reset()
+    fun close() = Unit
 }
 
 class WakeWatcher(
@@ -16,6 +17,7 @@ class WakeWatcher(
     private var pastAt = 0
     private var pastSize = 0
     private var awakeSamples = 0
+    private var closed = false
 
     var score = 0f
         private set
@@ -25,7 +27,9 @@ class WakeWatcher(
 
     val awake: Boolean get() = awakeSamples > 0
 
+    @Synchronized
     fun accept(pcm: ShortArray, length: Int): Boolean {
+        if (closed) return false
         loudness = loudnessOf(pcm, length)
         val wasAwake = awake
         if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
@@ -49,7 +53,16 @@ class WakeWatcher(
         return heard
     }
 
+    @Synchronized
+    fun close() {
+        if (closed) return
+        closed = true
+        scorer.close()
+    }
+
+    @Synchronized
     fun reset() {
+        if (closed) return
         pastAt = 0
         pastSize = 0
         awakeSamples = 0

@@ -56,7 +56,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private var rendering = false
     private var practised = false
     private var opened = false
-    private var afterPermission: (() -> Unit)? = null
+    private var afterPermission: Wish? = null
     private val changed: () -> Unit = { runOnUiThread { renderState() } }
 
     private val ticker = object : Runnable {
@@ -70,7 +70,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
         val next = afterPermission
         afterPermission = null
         if (VoiceCenter.micAllowed(this)) {
-            next?.invoke()
+            next?.let { grant(it) }
         } else {
             Toast.makeText(this, "마이크를 허용해야 들을 수 있어요. ‘앱 정보’ → 권한 → 마이크에서 허용해 주세요", Toast.LENGTH_LONG).show()
         }
@@ -80,6 +80,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_voice_settings)
+        afterPermission = savedInstanceState?.getString(KEY_WISH)?.let { Wish.valueOf(it) }
         onSwitch = findViewById(R.id.switch_voice)
         stateText = findViewById(R.id.text_voice_state)
         practiceBox = findViewById(R.id.box_practice)
@@ -112,10 +113,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
             opened = !opened
             renderState()
         }
-        findViewById<Button>(R.id.button_talk).setOnClickListener {
-            allowed { startActivity(Intent(this, VoiceTalkActivity::class.java)) }
-        }
-        practiceButton.setOnClickListener { if (VoiceCenter.practising) stopPractice() else allowed { startPractice() } }
+        findViewById<Button>(R.id.button_talk).setOnClickListener { wish(Wish.TALK) }
+        practiceButton.setOnClickListener { if (VoiceCenter.practising) stopPractice() else wish(Wish.PRACTISE) }
         earphoneSwitch.setOnCheckedChangeListener { _, checked ->
             if (!rendering) {
                 VoicePrefs.setEarphone(this, checked)
@@ -164,6 +163,11 @@ class VoiceSettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_WISH, afterPermission?.name)
+    }
+
     private fun toggle(on: Boolean) {
         if (!on) {
             VoicePrefs.setOn(this, false)
@@ -171,23 +175,31 @@ class VoiceSettingsActivity : AppCompatActivity() {
             render()
             return
         }
-        allowed {
-            VoicePrefs.setOn(this, true)
-            VoiceService.wakeUp(this)
-            render()
-        }
+        wish(Wish.LISTEN)
         render()
     }
 
-    private fun allowed(next: () -> Unit) {
+    private fun grant(wish: Wish) {
+        when (wish) {
+            Wish.LISTEN -> {
+                VoicePrefs.setOn(this, true)
+                VoiceService.wakeUp(this)
+                render()
+            }
+            Wish.TALK -> startActivity(Intent(this, VoiceTalkActivity::class.java))
+            Wish.PRACTISE -> startPractice()
+        }
+    }
+
+    private fun wish(wish: Wish) {
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (VoiceCenter.micAllowed(this)) {
-            next()
+            grant(wish)
             return
         }
-        afterPermission = next
+        afterPermission = wish
         permissions.launch(missing.toTypedArray())
     }
 
@@ -375,7 +387,10 @@ class VoiceSettingsActivity : AppCompatActivity() {
         null
     }
 
+    private enum class Wish { LISTEN, TALK, PRACTISE }
+
     companion object {
+        private const val KEY_WISH = "wish"
         private const val PRACTICE_TIMES = 3
         private val NOTES = listOf(
             R.string.voice_know_after,

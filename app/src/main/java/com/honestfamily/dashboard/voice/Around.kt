@@ -38,6 +38,14 @@ class Around(
         override fun onReceive(context: Context, intent: Intent) = changed()
     }
 
+    private val link = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val now = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)
+            val before = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_PREVIOUS_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)
+            if (now == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && before == AudioManager.SCO_AUDIO_STATE_CONNECTED) earphone.linkDropped()
+        }
+    }
+
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
             earphoneFailedAt = LONG_AGO
@@ -64,6 +72,12 @@ class Around(
             IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            context,
+            link,
+            IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         audio.registerAudioDeviceCallback(devices, handler)
         audio.registerAudioPlaybackCallback(playback, handler)
         audio.registerAudioRecordingCallback(recording, handler)
@@ -74,6 +88,7 @@ class Around(
 
     fun unwatch() {
         context.unregisterReceiver(screen)
+        context.unregisterReceiver(link)
         audio.unregisterAudioDeviceCallback(devices)
         audio.unregisterAudioPlaybackCallback(playback)
         audio.unregisterAudioRecordingCallback(recording)

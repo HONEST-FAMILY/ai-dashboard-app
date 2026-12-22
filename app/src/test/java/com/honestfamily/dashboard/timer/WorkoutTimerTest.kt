@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.timer
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -57,6 +58,16 @@ class WorkoutTimerTest {
         assertEquals(listOf("stretch#1"), last.queue.map { it.key })
         assertNull(WorkoutTimer.afterSet(last.queue, last.date, last.slot, t))
         assertNull(WorkoutTimer.afterSet(emptyList(), null, null, t))
+    }
+
+    @Test
+    fun oneTapChecksOneSetOnly() {
+        val turn = Turn("2026-12-22", "weekday_strength", rest.queue)
+        assertTrue(turn.accepts("leg_press#2", 60_000))
+        assertTrue(turn.accepts(null, 60_000))
+        assertFalse(turn.accepts("leg_press#1", 60_000))
+        assertFalse(turn.accepts("leg_press#2", 300))
+        assertFalse(turn.copy(queue = emptyList()).accepts("leg_press#2", 60_000))
     }
 
     @Test

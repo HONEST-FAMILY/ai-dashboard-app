@@ -17,14 +17,17 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         if (VoiceCenter.talking) return Result.retry()
         var again = false
         OrderStore.waiting(applicationContext).forEach { stored ->
-            val reply = VoiceApi.send(applicationContext, stored.sound, stored.clientId, stored.spokenAt, stored.trigger)
+            val reply = VoiceApi.send(applicationContext, stored)
             val order = reply.order
             when {
                 order != null -> {
                     OrderStore.remove(applicationContext, stored.clientId)
-                    VoiceNotices(applicationContext).late(order)
+                    VoiceNotices(applicationContext).late(order, stored.cut)
                 }
-                reply.code == 422 -> OrderStore.remove(applicationContext, stored.clientId)
+                reply.code == VoiceApi.UNREADABLE -> {
+                    OrderStore.remove(applicationContext, stored.clientId)
+                    VoiceNotices(applicationContext).unreadable()
+                }
                 else -> again = true
             }
         }

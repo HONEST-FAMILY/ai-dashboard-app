@@ -210,9 +210,9 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val url = intent.getStringExtra(AppConfig.EXTRA_OPEN_URL)?.takeIf { it.isNotBlank() } ?: return
+        val url = asked(intent) ?: return
         val page = intent.getStringExtra(EXTRA_KEEP_PAGE)
-        if (page == null) {
+        if (page == null || !page.startsWith("/") || page.startsWith("//")) {
             open(url)
         } else {
             webView.evaluateJavascript(MOVE_JS.replace("PAGE", JSONObject.quote(page))) { moved ->
@@ -267,10 +267,10 @@ class MainActivity : AppCompatActivity() {
         webView.saveState(outState)
     }
 
-    private fun startUrl(intent: Intent?): String {
-        val url = intent?.getStringExtra(AppConfig.EXTRA_OPEN_URL)
-        return if (!url.isNullOrBlank()) url else AppConfig.BASE_WEB
-    }
+    private fun startUrl(intent: Intent?): String = asked(intent) ?: AppConfig.BASE_WEB
+
+    private fun asked(intent: Intent?): String? =
+        intent?.getStringExtra(AppConfig.EXTRA_OPEN_URL)?.takeIf { isDashboardScreen(Uri.parse(it)) }
 
     private fun applySwipeEnabled() {
         swipe.isEnabled = !swipeLocked && webView.scrollY == 0

@@ -71,7 +71,7 @@ async function api(req, res) {
     if (what === "start" || what === "cancel") { note({ kind: "voice", p }); const o = orders.get(id); return send(res, 200, { data: answer(id, o?.client_id || "", what === "cancel" ? "cancelled" : o?.status === "need_project" ? "placed" : "ended") }); }
     const f = parts(raw, req.headers["content-type"] || ""); const file = `${Date.now()}_${what || "order"}.aac`;
     if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-    note({ kind: "voice", p, client: f.client_id, spoken: f.spoken_at, trigger: f.trigger, dry: f.dry_run, bytes: f.audio?.data.length, file });
+    note({ kind: "voice", p, client: f.client_id, spoken: f.spoken_at, trigger: f.trigger, dry: f.dry_run, cut: f.cut, bytes: f.audio?.data.length, file });
     await new Promise((r) => setTimeout(r, delay));
     const kind = script.shift() || (what ? "ended" : "created");
     return send(res, 200, { data: answer(what ? id : ++made, what ? orders.get(id)?.client_id : f.client_id, kind) });

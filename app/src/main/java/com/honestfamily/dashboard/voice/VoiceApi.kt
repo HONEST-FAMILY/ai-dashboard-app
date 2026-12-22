@@ -12,19 +12,28 @@ import java.net.URL
 
 object VoiceApi {
     const val OFFLINE = -1
+    const val UNREADABLE = 422
     private const val PATH = "/voice/orders"
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 60_000
 
     class Reply(val code: Int, val order: VoiceOrder?)
 
-    fun send(context: Context, sound: File, clientId: String, spokenAt: String, trigger: String): Reply {
-        val fields = mapOf("client_id" to clientId, "spoken_at" to spokenAt, "trigger" to trigger)
-        val first = upload(context, PATH, sound, fields)
+    fun send(context: Context, stored: StoredOrder): Reply {
+        val fields = mapOf(
+            "client_id" to stored.clientId,
+            "spoken_at" to stored.spokenAt,
+            "trigger" to stored.trigger,
+            "cut" to if (stored.cut) "1" else "0",
+        )
+        val first = upload(context, PATH, stored.sound, fields)
         if (first.code != OFFLINE) return first
         Thread.sleep(1_200)
-        return upload(context, PATH, sound, fields)
+        return upload(context, PATH, stored.sound, fields)
     }
+
+    fun forget(context: Context, clientId: String): Boolean =
+        post(context, "$PATH/cancel", JSONObject().put("client_id", clientId)) != null
 
     fun follow(context: Context, id: Long, sound: File): Reply = upload(context, "$PATH/$id/follow", sound, emptyMap())
 
@@ -56,14 +65,14 @@ object VoiceApi {
         }
     }
 
-    private fun post(context: Context, path: String): VoiceOrder? {
+    private fun post(context: Context, path: String, body: JSONObject = JSONObject()): VoiceOrder? {
         val token = AppConfig.widgetToken(context) ?: return null
         var conn: HttpURLConnection? = null
         return try {
             conn = open(path, token, "POST", READ_MS)
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write("{}".toByteArray()) }
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
             answer(conn)
         } catch (e: Exception) {
             null
