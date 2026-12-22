@@ -1,0 +1,317 @@
+package com.honestfamily.dashboard.wear.workout.ui
+
+import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
+import com.honestfamily.dashboard.wear.R
+import com.honestfamily.dashboard.wear.workout.Countdown
+import com.honestfamily.dashboard.wear.workout.Now
+import com.honestfamily.dashboard.wear.workout.RowText
+import com.honestfamily.dashboard.wear.workout.WorkoutRow
+import com.honestfamily.dashboard.wear.workout.WorkoutTimer
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+
+const val ENDING_MS = 5000L
+
+fun clock(left: Long): String = Countdown.clock(left)
+
+@Composable
+fun rememberLeft(timer: WorkoutTimer, step: Long = 60): State<Long> {
+    val app = LocalContext.current.applicationContext
+    val left = remember(timer) { mutableLongStateOf(timer.left(Now.moment(app)).coerceAtLeast(0)) }
+    LaunchedEffect(timer, step) {
+        while (true) {
+            left.longValue = timer.left(Now.moment(app)).coerceAtLeast(0)
+            delay(step)
+        }
+    }
+    return left
+}
+
+class Tone(val ring: Color, val deep: Color, val text: Color)
+
+fun toneOf(timer: WorkoutTimer, row: WorkoutRow?): Tone = when {
+    timer.rest -> Tone(Ink.Blue, Ink.BlueDeep, Ink.BlueText)
+    row?.hard == true -> Tone(Ink.Coral, Ink.CoralDeep, Ink.CoralText)
+    else -> Tone(Ink.Green, Ink.GreenDeep, Ink.GreenText)
+}
+
+@Composable
+fun TimerScreen(
+    timer: WorkoutTimer,
+    row: WorkoutRow?,
+    next: WorkoutRow?,
+    shift: (Int) -> Unit,
+    go: () -> Unit,
+    undo: () -> Unit,
+) {
+    val left by rememberLeft(timer)
+    val ending = left <= ENDING_MS
+    val tone = toneOf(timer, row)
+    val ring by animateColorAsState(if (ending) Ink.Amber else tone.ring, tween(160), label = "ring")
+    val ink by animateColorAsState(if (ending) Ink.Amber else Ink.White, tween(160), label = "ink")
+    val opened = remember { SystemClock.elapsedRealtime() }
+    val calm = { SystemClock.elapsedRealtime() - opened > SETTLE_MS }
+
+    LimitedFont(1.12f) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Ink.Ground)
+                .turning { shift(it * 5) },
+        ) {
+            Ring(left, timer, ring)
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(u(104))
+                    .height(u(35))
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { if (calm()) undo() },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = u(9)),
+                ) {
+                    Mark(if (timer.rest) R.drawable.ic_undo else R.drawable.ic_close, Ink.Faint, u(13))
+                    Spacer(Modifier.width(3.dp))
+                    Say(if (timer.rest) "되돌리기" else "멈추기", words(11.5.sp, FontWeight.Medium, Ink.Sub), lines = 1)
+                }
+            }
+
+            Digits(left, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(30)))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top,
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = u(75.5f)).width(u(154)),
+            ) {
+                if (timer.rest) {
+                    if (next != null) {
+                        Title(next.title, words(13.5.sp, FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                        val detail = RowText.amount(next)
+                        if (detail.isNotEmpty()) Say(detail, words(12.sp, FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                    }
+                } else if (row != null) {
+                    Title(row.title, words(13.5.sp, FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                    val detail = listOfNotNull(row.level?.let { "레벨 $it" }, row.heart?.let { "심박 $it" }, RowText.count(row))
+                    if (detail.isNotEmpty()) {
+                        Say(detail.joinToString(" · "), words(12.sp, FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                    }
+                }
+            }
+
+            Knob(47f, 133f, 25f, Ink.Track, "5초 줄이기", { shift(-5) }) {
+                Say("−5", digits(fixed(u(21)), Ink.White), lines = 1)
+            }
+            Knob(145f, 133f, 25f, Ink.Track, "5초 늘리기", { shift(5) }) {
+                Say("+5", digits(fixed(u(21)), Ink.White), lines = 1)
+            }
+            Knob(96f, 157f, 26f, tone.deep, if (timer.rest) "건너뛰기" else "다 했어요", { if (calm()) go() }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mark(if (timer.rest) R.drawable.ic_skip else R.drawable.ic_check, tone.text, u(19))
+                    Say(
+                        if (timer.rest) "건너뛰기" else "다 했어요",
+                        words(fixed(u(10.4f)), FontWeight.Bold, tone.text, line = 1.1f),
+                        lines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Ring(left: Long, timer: WorkoutTimer, color: Color) {
+    val whole = maxOf(timer.span, left, 1L)
+    val share by animateFloatAsState(left.toFloat() / whole, tween(120), label = "ring")
+    val thick = u(7)
+    val gap = u(3)
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = clock(left) }) {
+        val line = thick.toPx()
+        val inset = gap.toPx() + line / 2
+        val box = Size(size.width - inset * 2, size.height - inset * 2)
+        val from = Offset(inset, inset)
+        drawArc(Ink.Track, 0f, 360f, false, from, box, style = Stroke(line))
+        if (share > 0.002f) {
+            drawArc(color, -90f, 360f * share, false, from, box, style = Stroke(line, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+private fun Digits(left: Long, color: Color, ending: Boolean, modifier: Modifier) {
+    val text = clock(left)
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(text, ending) {
+        if (ending) {
+            pulse.snapTo(1.16f)
+            pulse.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+        } else {
+            pulse.snapTo(1f)
+        }
+    }
+    val size = if (text.length >= 5) u(46) else u(56)
+    Box(modifier.height(u(45)).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Say(
+            text,
+            digits(fixed(size), color),
+            Modifier.graphicsLayer {
+                scaleX = pulse.value
+                scaleY = pulse.value
+            },
+            lines = 1,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.Knob(
+    x: Float,
+    y: Float,
+    radius: Float,
+    ground: Color,
+    spoken: String,
+    tap: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val push by animateFloatAsState(if (pressed) 0.9f else 1f, tween(80), label = "knob")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset(u(x - radius), u(y - radius))
+            .size(u(radius * 2))
+            .graphicsLayer {
+                scaleX = push
+                scaleY = push
+            }
+            .clip(CircleShape)
+            .background(ground)
+            .clickable(touch, null, role = Role.Button, onClickLabel = spoken, onClick = tap)
+            .semantics { contentDescription = spoken },
+        content = content,
+    )
+}
+
+@Composable
+fun Modifier.turning(step: (Int) -> Unit): Modifier {
+    val lowRes = LocalContext.current.packageManager.hasSystemFeature(LOW_RES)
+    val notch = with(androidx.compose.ui.platform.LocalDensity.current) { NOTCH.toPx() }
+    var pile by remember { mutableLongStateOf(0L) }
+    var lastAt by remember { mutableLongStateOf(0L) }
+    return this
+        .onRotaryScrollEvent { event ->
+            val amount = event.verticalScrollPixels
+            if (lowRes) {
+                if (abs(amount) > 0.5f) step(if (amount > 0) 1 else -1)
+            } else {
+                if (event.uptimeMillis - lastAt > 400) pile = 0
+                lastAt = event.uptimeMillis
+                pile += (amount * 100).toLong()
+                val whole = (pile / (notch * 100)).toInt()
+                if (whole != 0) {
+                    pile -= (whole * notch * 100).toLong()
+                    step(whole.coerceIn(-3, 3))
+                }
+            }
+            true
+        }
+        .requestFocusOnHierarchyActive()
+        .focusable()
+}
+
+@Composable
+fun CueScreen(row: WorkoutRow?, done: () -> Unit) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
+    LimitedFont(1.15f) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = enter.value }
+                .background(Color(0xFF12B76A))
+                .clickable(interactionSource = null, indication = null, onClick = done)
+                .padding(horizontal = u(20)),
+        ) {
+            Say(
+                "시작",
+                words(fixed(u(50)), FontWeight.Black, Color(0xFF032314), line = 1.12f),
+                Modifier.graphicsLayer {
+                    val scale = 0.8f + 0.2f * enter.value
+                    scaleX = scale
+                    scaleY = scale
+                },
+                lines = 1,
+            )
+            if (row != null) {
+                Spacer(Modifier.height(u(5)))
+                Title(row.title, words(18.sp, FontWeight.Bold, Color(0xFF032314), line = 1.2f), lines = 2)
+                val detail = RowText.amount(row)
+                if (detail.isNotEmpty()) {
+                    Spacer(Modifier.height(1.dp))
+                    Say(detail, words(15.sp, FontWeight.Bold, Color(0xFF0A4A2C), line = 1.2f), lines = 2)
+                }
+            }
+        }
+    }
+}
+
+private val NOTCH: Dp = 40.dp
+private const val LOW_RES = "android.hardware.rotaryencoder.lowres"
+private const val SETTLE_MS = 420L

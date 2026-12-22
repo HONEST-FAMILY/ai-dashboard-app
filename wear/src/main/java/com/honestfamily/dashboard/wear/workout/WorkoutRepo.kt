@@ -1,0 +1,541 @@
+package com.honestfamily.dashboard.wear.workout
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import com.honestfamily.dashboard.wear.TokenListenerService
+import com.honestfamily.dashboard.wear.WatchApi
+import com.honestfamily.dashboard.wear.WatchPairing
+import com.honestfamily.dashboard.wear.WatchStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.UUID
+
+sealed interface Home {
+    data object Loading : Home
+    data class Pair(val code: String?, val failed: Boolean) : Home
+    data class Trouble(val offline: Boolean, val busy: Boolean) : Home
+    data object NotStarted : Home
+    data class Late(val doc: Doc) : Home
+    data class Work(val doc: Doc) : Home
+    data class Done(val outcome: Outcome, val more: NextDay?, val canPull: Boolean) : Home
+    data class Rest(val next: NextDay?, val canPull: Boolean) : Home
+}
+
+data class Link(val waiting: Int = 0, val offline: Boolean = false, val signedOut: Boolean = false, val busy: Boolean = false)
+
+data class Cue(val id: Long, val row: WorkoutRow?, val until: Long)
+
+class WorkoutRepo private constructor(private val app: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val disk = Disk(app)
+    private val wire = Mutex()
+    private val ready = CompletableDeferred<Unit>()
+    val prefs = Prefs(app)
+    val signals = Signals(app, prefs)
+    private val ticker = Ticker(app, signals) { id -> scope.launch(Dispatchers.Main) { over(id) } }
+
+    private var saved = Saved()
+    private var loaded = false
+    private var token: String? = null
+    private var signedOut = false
+    private var pairFailed = false
+    private var trouble: Trouble? = null
+    private var fetching = false
+    private var fetchedAt = 0L
+    private var job: Job? = null
+    private var again = false
+    private var wantFetch = false
+    private var retry: Job? = null
+
+    private val homeState = MutableStateFlow<Home>(Home.Loading)
+    private val linkState = MutableStateFlow(Link())
+    private val timerState = MutableStateFlow<WorkoutTimer?>(null)
+    private val cueState = MutableStateFlow<Cue?>(null)
+    private val pairState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
+
+    val home: StateFlow<Home> get() = homeState
+    val link: StateFlow<Link> get() = linkState
+    val timer: StateFlow<WorkoutTimer?> get() = timerState
+    val cue: StateFlow<Cue?> get() = cueState
+    val pairCode: StateFlow<Pair<String?, Boolean>> get() = pairState
+
+    var visible = false
+        private set
+
+    private enum class Trouble { OFFLINE, SERVER }
+
+    private val pairing = WatchPairing(
+        app,
+        onCode = { publish() },
+        onFailed = {
+            pairFailed = true
+            publish()
+        },
+        onPaired = { },
+    )
+
+    private val onToken = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == WatchStore.KEY_TOKEN) scope.launch(Dispatchers.Main) { signedIn() }
+    }
+
+    init {
+        WatchStore.prefs(app).registerOnSharedPreferenceChangeListener(onToken)
+        scope.launch {
+            val start = withContext(Dispatchers.IO) { disk.load() }
+            val now = Now.moment(app)
+            val step = Flow.catchUp(start.saved.settled(now.wall), start.timer, now)
+            loaded = true
+            put(step, now)
+            fetchedAt = start.saved.payload?.at ?: 0
+            watchNetwork()
+            ready.complete(Unit)
+            if (!saved.outbox.empty) kick(false)
+        }
+    }
+
+    suspend fun awaitReady() = ready.await()
+
+    fun show() {
+        visible = true
+        Notices.clearGo(app)
+        scope.launch {
+            ready.await()
+            settle()
+            pairing.resume()
+            if (signedOut) pairing.start()
+            val old = System.currentTimeMillis() - fetchedAt > FRESH_MS
+            if (old || homeState.value !is Home.Work) kick(true) else if (!saved.outbox.empty) kick(false)
+        }
+    }
+
+    fun hide() {
+        visible = false
+        pairing.pause()
+        if (!saved.outbox.empty) WorkoutWork.send(app)
+    }
+
+    fun check(key: String): Boolean {
+        val now = Now.moment(app)
+        val step = Flow.check(saved, timerState.value, key, now) ?: return false
+        ticker.touch()
+        clearCue()
+        put(step, now)
+        WorkoutService.start(app)
+        kick(false)
+        return true
+    }
+
+    fun work(key: String): Boolean {
+        val next = Flow.work(saved, key, Now.moment(app)) ?: return false
+        ticker.touch()
+        clearCue()
+        setTimer(next)
+        return true
+    }
+
+    fun putBack(key: String) {
+        val doc = saved.doc ?: return
+        if (doc.closed || !doc.live.isOn(key)) return
+        ticker.touch()
+        if (timerState.value?.let { it.rest && it.key == key } == true) setTimer(null)
+        update(saved.checked(key, false, System.currentTimeMillis()))
+        kick(false)
+    }
+
+    fun undo() {
+        val running = timerState.value ?: return
+        if (running.rest) putBack(running.key) else setTimer(null)
+    }
+
+    fun skip() {
+        val running = timerState.value ?: return
+        if (running.rest) {
+            ticker.touch()
+            setTimer(null)
+        } else {
+            check(running.key)
+        }
+    }
+
+    fun shift(seconds: Int) {
+        val running = timerState.value ?: return
+        setTimer(running.shifted(seconds * 1000L, Now.moment(app)))
+    }
+
+    fun weigh(block: String, value: Double) {
+        if (saved.doc?.closed != false) return
+        update(saved.weighed(block, value, System.currentTimeMillis()))
+        kick(false)
+    }
+
+    fun remove(block: String) {
+        update(saved.removed(block, System.currentTimeMillis()))
+        kick(false)
+    }
+
+    fun finish(rating: String?) {
+        setTimer(null)
+        clearCue()
+        update(saved.finished(rating, UUID.randomUUID().toString(), System.currentTimeMillis()))
+        kick(false)
+    }
+
+    fun finishLate() {
+        update(saved.lateFinished(UUID.randomUUID().toString()))
+        kick(false)
+    }
+
+    fun dropLate() {
+        update(saved.copy(late = null))
+    }
+
+    fun pull() {
+        if (saved.payload?.preview == null) return
+        clearCue()
+        update(saved.pulled(Day.of(System.currentTimeMillis())))
+        kick(false)
+    }
+
+    suspend fun add(text: String): String? {
+        val doc = saved.doc ?: return null
+        val hint = "무엇을 할지 말해 주세요. 예) 자유형 25m 빠르게 3세트 30초 휴식"
+        val answer = wire.withLock { addOnline(doc, text) }
+        if (answer != null) {
+            if (answer.ok) {
+                val live = ServerLive.of(answer.data)
+                if (live != null) update(saved.received(live))
+                return null
+            }
+            if (answer.code == 422 || answer.code == 400) return answer.message ?: hint
+        }
+        val now = System.currentTimeMillis()
+        val extra = ExtraText.parse(text, now) ?: return hint
+        update(saved.added(newId(), extra, now))
+        kick(false)
+        return null
+    }
+
+    private suspend fun addOnline(doc: Doc, text: String): WatchApi.Reply? {
+        if (signedOut || trouble == Trouble.OFFLINE) return null
+        val key = token ?: WatchStore.token(app) ?: return null
+        if (!flush(key)) return null
+        val body = JSONObject().put("date", doc.date).put("slot", doc.slot).put("text", text)
+        return withContext(Dispatchers.IO) { WatchApi.post("/fitness/live/extra", key, body) }
+    }
+
+    fun retry() {
+        pairFailed = false
+        if (signedOut) pairing.start()
+        kick(true)
+        publish()
+    }
+
+    fun tryOut() = ticker.tryOut()
+
+    fun clearCue() {
+        cueState.value = null
+    }
+
+    suspend fun sync(fetch: Boolean): Boolean {
+        ready.await()
+        return withContext(Dispatchers.Main) { wire.withLock { pass(fetch) } || signedOut }
+    }
+
+    fun settle() {
+        val next = saved.settled(System.currentTimeMillis())
+        if (next !== saved) update(next) else publish()
+    }
+
+    private fun signedIn() {
+        val fresh = WatchStore.token(app) ?: return
+        if (fresh == token && !signedOut) return
+        token = fresh
+        signedOut = false
+        pairFailed = false
+        pairing.stop()
+        publish()
+        kick(true)
+    }
+
+    private fun put(step: Step, now: Moment) {
+        if (step.saved !== saved) update(step.saved)
+        setTimer(step.timer)
+        if (step.stopped) {
+            val row = step.saved.doc?.board?.next
+            cueState.value = Cue(now.wall, row, now.up + CUE_MS)
+            if (!visible) {
+                scope.launch {
+                    delay(NOTICE_MS)
+                    if (!visible) Notices.go(app, row)
+                }
+            }
+        }
+    }
+
+    private fun over(id: Long) {
+        val running = timerState.value ?: return
+        if (running.id != id) return
+        val now = Now.moment(app)
+        if (running.left(now) > EARLY_MS) return
+        put(Flow.over(saved, running, now), now)
+        kick(false)
+    }
+
+    private fun setTimer(next: WorkoutTimer?) {
+        if (next == null && timerState.value == null) return
+        timerState.value = next
+        disk.timer(next)
+        ticker.set(next)
+        if (next != null) WorkoutService.start(app)
+    }
+
+    private fun update(next: Saved) {
+        saved = next
+        disk.save(next)
+        publish()
+    }
+
+    private fun publish() {
+        homeState.value = view()
+        pairState.value = pairing.code to pairFailed
+        linkState.value = Link(
+            waiting = saved.outbox.waiting,
+            offline = trouble == Trouble.OFFLINE,
+            signedOut = signedOut,
+            busy = fetching,
+        )
+    }
+
+    private fun view(): Home {
+        if (!loaded) return Home.Loading
+        val doc = saved.doc
+        val fresh = saved.payload
+        val today = Day.of(System.currentTimeMillis())
+        saved.late?.let { return Home.Late(it) }
+        if (doc != null && !doc.closed) return Home.Work(doc)
+        val canPull = fresh?.preview != null && fresh.date == today
+        if (doc != null) {
+            val outcome = saved.outcome ?: Outcome(doc.date, doc.slot, doc.title)
+            return Home.Done(outcome, outcome.next ?: fresh?.next, canPull && outcome.sent)
+        }
+        if (signedOut) return Home.Pair(pairing.code, pairFailed)
+        if (fresh == null || (fresh.date != today && !fresh.setupNeeded)) {
+            return when (trouble) {
+                null -> Home.Loading
+                else -> Home.Trouble(trouble == Trouble.OFFLINE, fetching)
+            }
+        }
+        if (fresh.setupNeeded) return Home.NotStarted
+        if (fresh.mode == Payload.WORKOUT) return Home.Trouble(false, fetching)
+        val last = fresh.done.lastOrNull()
+        if (fresh.mode == Payload.DONE && last != null) {
+            return Home.Done(Outcome(today, last.slot, last.title, last.lines, fresh.next, true), fresh.next, canPull)
+        }
+        return Home.Rest(fresh.next, canPull)
+    }
+
+    private fun kick(fetch: Boolean) {
+        wantFetch = wantFetch || fetch
+        if (job?.isActive == true) {
+            again = true
+            return
+        }
+        job = scope.launch {
+            ready.await()
+            do {
+                again = false
+                val ask = wantFetch
+                wantFetch = false
+                val ok = wire.withLock { pass(ask) }
+                if (!ok) break
+            } while (again)
+        }
+    }
+
+    private suspend fun pass(fetch: Boolean): Boolean {
+        val ok = travel(fetch)
+        publish()
+        if (!ok && !signedOut) {
+            if (!saved.outbox.empty) WorkoutWork.send(app)
+            later()
+        }
+        return ok
+    }
+
+    private suspend fun travel(fetch: Boolean): Boolean {
+        repeat(2) {
+            val key = signIn() ?: return false
+            if (flush(key) && (!fetch || load(key))) return true
+            if (!signedOut) return false
+        }
+        return false
+    }
+
+    private suspend fun signIn(): String? {
+        val current = token ?: WatchStore.token(app)
+        if (current != null && !withContext(Dispatchers.IO) { WatchStore.refused(app, current) }) {
+            token = current
+            return current
+        }
+        withContext(Dispatchers.IO) { TokenListenerService.readSyncedToken(app) }
+        val synced = WatchStore.token(app)
+        if (synced != null && !WatchStore.refused(app, synced)) {
+            token = synced
+            signedOut = false
+            return synced
+        }
+        token = null
+        signedOut = true
+        if (visible) pairing.start()
+        return null
+    }
+
+    private suspend fun flush(key: String): Boolean {
+        while (true) {
+            val op = saved.outbox.head ?: return true
+            saved = saved.copy(outbox = saved.outbox.start(op.id))
+            val ok = send(op, key)
+            saved = saved.copy(outbox = saved.outbox.rest())
+            if (!ok) return false
+        }
+    }
+
+    private suspend fun send(op: Op, key: String): Boolean = when (op) {
+        is LiveOp -> {
+            val body = JSONObject().put("date", op.date).put("slot", op.slot).put("device", "watch").put("state", op.state.toJson())
+            val reply = withContext(Dispatchers.IO) { WatchApi.post("/fitness/live", key, body) }
+            settleSent(op, reply, key) { ServerLive.of(it)?.let { live -> saved.received(live) } }
+        }
+        is FinishOp -> sendFinish(op, key)
+        is PullOp -> {
+            val at = System.currentTimeMillis()
+            val reply = withContext(Dispatchers.IO) { WatchApi.post("/fitness/next", key, JSONObject()) }
+            settleSent(op, reply, key) { keep(it, at) }
+        }
+    }
+
+    private suspend fun sendFinish(op: FinishOp, key: String): Boolean {
+        val look = withContext(Dispatchers.IO) { WatchApi.get("/fitness/live?date=${op.date}&slot=${op.slot}", key) }
+        if (look.ok && ServerLive.of(look.data)?.finished == true) {
+            update(saved.copy(outbox = saved.outbox.sent(op.id)))
+            return load(key)
+        }
+        if (!look.ok && !refused(look.code)) return failed(look.code, key)
+        val body = JSONObject().put("date", op.date).put("slot", op.slot).put("from_live", true).put("client_id", op.clientId)
+        if (op.rating != null) body.put("rating", op.rating)
+        val at = System.currentTimeMillis()
+        val reply = withContext(Dispatchers.IO) { WatchApi.post("/fitness/complete", key, body) }
+        val ok = settleSent(op, reply, key) { keep(it, at) }
+        if (ok && !reply.ok) return load(key)
+        return ok
+    }
+
+    private fun settleSent(op: Op, reply: WatchApi.Reply, key: String, take: (JSONObject) -> Saved?): Boolean {
+        if (reply.ok) {
+            trouble = null
+            saved = saved.copy(outbox = saved.outbox.sent(op.id))
+            update(take(reply.data!!) ?: saved)
+            return true
+        }
+        if (refused(reply.code)) {
+            update(saved.copy(outbox = saved.outbox.sent(op.id)))
+            return true
+        }
+        return failed(reply.code, key)
+    }
+
+    private fun refused(code: Int): Boolean = code == 400 || code == 409 || code == 413 || code == 422
+
+    private fun failed(code: Int, key: String): Boolean {
+        if (code == 401) {
+            WatchStore.refuse(app, key)
+            token = null
+            signedOut = true
+        } else {
+            trouble = if (code == -1) Trouble.OFFLINE else Trouble.SERVER
+        }
+        return false
+    }
+
+    private suspend fun load(key: String): Boolean {
+        fetching = true
+        publish()
+        val at = System.currentTimeMillis()
+        val reply = withContext(Dispatchers.IO) { WatchApi.get("/fitness", key) }
+        fetching = false
+        if (!reply.ok) return failed(reply.code, key)
+        trouble = null
+        val next = keep(reply.data!!, at)
+        if (next == null) {
+            trouble = Trouble.SERVER
+            return false
+        }
+        update(next)
+        return true
+    }
+
+    private fun keep(data: JSONObject, at: Long): Saved? {
+        val fresh = Payload.of(data, at) ?: return null
+        disk.payload(data, at)
+        fetchedAt = at
+        return saved.received(fresh, System.currentTimeMillis())
+    }
+
+    private fun later() {
+        retry?.cancel()
+        retry = scope.launch {
+            delay(RETRY_MS)
+            if ((visible || timerState.value != null) && (trouble != null || !saved.outbox.empty)) kick(homeState.value is Home.Trouble)
+        }
+    }
+
+    private fun watchNetwork() {
+        try {
+            app.getSystemService(ConnectivityManager::class.java)
+                .registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        scope.launch(Dispatchers.Main) {
+                            delay(400)
+                            if (trouble != null || !saved.outbox.empty) kick(homeState.value is Home.Trouble)
+                        }
+                    }
+                })
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun newId(): String {
+        val letters = "abcdefghijklmnopqrstuvwxyz0123456789"
+        return "x_" + (1..8).map { letters.random() }.joinToString("")
+    }
+
+    companion object {
+        private const val FRESH_MS = 45_000L
+        private const val RETRY_MS = 25_000L
+        private const val CUE_MS = 3_200L
+        private const val EARLY_MS = 60L
+        private const val NOTICE_MS = 900L
+
+        @SuppressLint("StaticFieldLeak")
+        @Volatile
+        private var one: WorkoutRepo? = null
+
+        fun get(context: Context): WorkoutRepo = one ?: synchronized(this) {
+            one ?: WorkoutRepo(context.applicationContext).also { one = it }
+        }
+    }
+}
