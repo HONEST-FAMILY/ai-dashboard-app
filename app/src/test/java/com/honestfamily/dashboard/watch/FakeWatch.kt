@@ -14,6 +14,7 @@ import java.security.cert.X509Certificate
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedKeyManager
@@ -26,6 +27,8 @@ class FakeWatch(private val code: String = "123456", private val bond: (SSLSocke
     val answers = LinkedHashMap<String, String>()
     var installAnswer = "Success\n"
     var stopAfter = Long.MAX_VALUE
+    var writesKeyAfter = 0L
+    val refused = AtomicInteger()
     var installed = ByteArray(0)
     val pairingPort: Int get() = pairing.localPort
     val connectPort: Int get() = connect.localPort
@@ -72,14 +75,23 @@ class FakeWatch(private val code: String = "123456", private val bond: (SSLSocke
         write(secure, 1, cipher.seal(card))
         val theirs = cipher.open(read(input))
         val line = String(theirs, 1, theirs.drop(1).indexOf(0), Charsets.US_ASCII)
-        known.add(line.substringBefore(' '))
+        val name = line.substringBefore(' ')
+        if (writesKeyAfter == 0L) known.add(name) else thread(isDaemon = true) {
+            Thread.sleep(writesKeyAfter)
+            known.add(name)
+        }
+    }
+
+    private fun knows(guest: X509Certificate): Boolean {
+        val name = Base64.getEncoder().encodeToString(AdbKey.watchForm(guest.publicKey as java.security.interfaces.RSAPublicKey))
+        return (name in known).also { if (!it) refused.incrementAndGet() }
     }
 
     private fun talk(plain: Socket) {
         check(AdbMessage.read(plain.inputStream).command == AdbMessage.CNXN)
         AdbMessage(AdbMessage.STLS, 0x01000000, 0).write(plain.outputStream)
         check(AdbMessage.read(plain.inputStream).command == AdbMessage.STLS)
-        val secure = tls(plain) { Base64.getEncoder().encodeToString(AdbKey.watchForm(it.publicKey as java.security.interfaces.RSAPublicKey)) in known }
+        val secure = tls(plain, ::knows)
         val out = secure.outputStream
         val input = secure.inputStream
         AdbMessage(AdbMessage.CNXN, 0x01000001, 1024 * 1024, "device::ro.product.name=wise;ro.product.model=SM-R960;ro.product.device=wise;features=cmd,shell_v2".toByteArray()).write(out)
