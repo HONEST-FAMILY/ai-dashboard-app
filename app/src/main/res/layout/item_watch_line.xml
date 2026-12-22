@@ -31,5 +31,6 @@
         android:lineBreakWordStyle="phrase"
         android:lineSpacingExtra="3dp"
         android:textColor="@color/collector_text"
+        android:textLocale="ko-KR"
         android:textSize="18sp" />
 </LinearLayout>

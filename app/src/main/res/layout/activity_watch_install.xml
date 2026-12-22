@@ -64,6 +64,7 @@
                 android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="4dp"
                 android:textColor="@color/collector_text"
+                android:textLocale="ko-KR"
                 android:textSize="26sp"
                 android:textStyle="bold" />
 
@@ -75,6 +76,7 @@
                 android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="5dp"
                 android:textColor="@color/collector_text_muted"
+                android:textLocale="ko-KR"
                 android:textSize="18sp" />
 
             <com.honestfamily.dashboard.watch.CodeField
@@ -123,6 +125,7 @@
                     android:lineBreakWordStyle="phrase"
                     android:lineSpacingExtra="4dp"
                     android:textColor="@color/collector_text"
+                    android:textLocale="ko-KR"
                     android:textSize="17sp" />
             </LinearLayout>
 
@@ -250,6 +253,7 @@
                 android:lineBreakWordStyle="phrase"
                 android:lineSpacingExtra="4dp"
                 android:textColor="@color/collector_text_muted"
+                android:textLocale="ko-KR"
                 android:textSize="16sp" />
         </LinearLayout>
     </ScrollView>
