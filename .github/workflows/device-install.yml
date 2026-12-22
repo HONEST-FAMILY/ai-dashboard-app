@@ -18,7 +18,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apks
-          key: install2-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: install3-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
@@ -46,6 +46,8 @@ jobs:
           print(f'INFO 단위 시험 | {n}개, 실패 {f}개')
           P
           cp app/build/outputs/apk/debug/app-debug.apk apks/app.apk
+          gradle :app:assembleDebug -PapiBase=http://localhost:18939/api -PwebBase=http://localhost:3919 --console=plain
+          cp app/build/outputs/apk/debug/app-debug.apk apks/app-live.apk
           BT="$ANDROID_HOME/build-tools/37.0.0"
           keytool -genkeypair -keystore /tmp/other.jks -storepass android -keypass android -alias other -dname CN=other -keyalg RSA -keysize 2048 -validity 1000
           number() { sed -i -E "s/versionCode [0-9]+/versionCode $1/" wear/build.gradle; }
@@ -79,7 +81,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: apks
-          key: install2-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: install3-apk-${{ hashFiles('app/**', 'wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |

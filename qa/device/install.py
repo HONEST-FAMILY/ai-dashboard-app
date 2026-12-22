@@ -218,9 +218,16 @@ def begin():
     info("워치 디버깅을 켠 뒤", watch.shell("settings get global adb_enabled; getprop init.svc.adbd").split("\n"))
     check("워치가 와이파이에 연결됨", join(), watch.ip())
     check("폰이 와이파이에 연결됨", until(phone.ip, 30, 1), phone.ip())
+    networks()
     info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {watch.ip()}").split("\n")[-2:])
     info("폰 앱", phone.adb("install", "-r", "-g", APKS + "app.apk", timeout=240)[-200:])
     phone.shell("logcat -G 8M; logcat -c")
+
+
+def networks():
+    said = phone.shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo\\{network'")
+    info("폰의 통신망", [re.sub(r"\s+", " ", l)[:150] + (" VALIDATED" if "VALIDATED" in l else "") for l in said.split("\n")[:6]])
+    return said
 
 
 def join():
@@ -482,6 +489,16 @@ def auto():
     both("c03_again")
     story("다시 맞춘 기록")
     info("남아 있던 옛 주소", [n for n in notes() if n.startswith("closed ") or " (2) " in n])
+    press()
+
+    info("진짜 내려받는 주소를 쓰는 앱", phone.adb("install", "-r", "-g", APKS + "app-live.apk", timeout=240)[-200:])
+    was = version()
+    wireless(True)
+    screen()
+    press()
+    done = titled("우리 앱이 아니라서", "내려받지 못했어요", "최신 앱", "앱이 열렸어요", seconds=150)
+    story("진짜 주소 기록")
+    check("깃허브에서 진짜로 내려받고, 서명이 다르니 보내지 않음", done and "아니라서" in done and version() == was, [done, was, version()])
 
 
 def silence(on):
@@ -574,7 +591,7 @@ def hand():
     press()
 
     silence(False)
-    serve["file"] = "watch-101.apk"
+    serve.update(file="watch-101.apk", code=404)
     phone.shell("svc wifi disable")
     until(lambda: not phone.ip(), 20, 0.5)
     screen()
@@ -584,15 +601,32 @@ def hand():
     both("h06_no_wifi")
     phone.shell("svc wifi enable")
     until(phone.ip, 40, 1)
-    serve["code"] = 404
     press()
     done = titled("무선 디버깅", seconds=30)
     check("와이파이를 켜고 다시 하면 켜는 곳으로 이어짐", done, done or title())
     wireless(True)
-    done = titled("내려받지 못했어요", seconds=60)
-    serve["code"] = 200
-    check("파일을 못 받으면 인터넷을 보라고 함", done, done or title())
+    done = titled("내려받지 못했어요", "앱이 열렸어요", seconds=60)
+    check("파일을 못 받으면 인터넷을 보라고 함", done and "내려받지" in done and version() == 100, [done or title(), version(), serve["asked"]])
     both("h07_no_internet")
+    whole = open(APKS + "watch-101.apk", "rb").read()
+    open(APKS + "short.apk", "wb").write(whole[:-70_000])
+    open(APKS + "bent.apk", "wb").write(whole[:len(whole) // 2] + bytes([whole[len(whole) // 2] ^ 1]) + whole[len(whole) // 2 + 1:])
+    open(APKS + "page.html", "w").write("<html><body>로그인해 주세요</body></html>")
+    for name, change, word in (
+        ("받다가 끊긴 파일", {"code": 200, "cut": 1_500_000}, "내려받지 못했어요"),
+        ("끝이 잘린 파일", {"cut": 0, "file": "short.apk"}, "우리 앱이 아니라서"),
+        ("한 글자가 바뀐 파일", {"file": "bent.apk"}, "우리 앱이 아니라서"),
+        ("앱 대신 온 웹 화면", {"file": "page.html"}, "우리 앱이 아니라서"),
+        ("우리 폰 앱 파일", {"file": "app.apk"}, "우리 앱이 아니라서")
+    ):
+        serve.update(change)
+        asked, sends = serve["asked"], sent_times()
+        press()
+        until(lambda: serve["asked"] > asked, 40, 0.3)
+        time.sleep(1)
+        done = titled("내려받지 못했어요", "우리 앱이 아니라서", "앱이 열렸어요", "설치했어요", "최신 앱", seconds=60)
+        check(f"{name}은 보내지 않음", done and word in done and sent_times() == sends and version() == 100, [done or title(), sent_times() - sends, version()])
+    serve.update(file="watch-101.apk")
     press()
     done = titled("앱이 열렸어요", "설치했어요", seconds=120)
     check("다시 하면 설치됨", done, done or title())
@@ -604,11 +638,13 @@ def hand():
     screen()
     press()
     sent = until(sending, 90, 0.1)
+    info("보내는 중의 연결", phone.shell(f"ss -tno dst {watch.ip()}").split("\n")[1:4])
     since = time.time()
     watch.shell("svc wifi disable")
     both("h08_sending")
     done = titled("연결이 끊겼어요", "대답하지 않아요", "앱이 열렸어요", "설치했어요", seconds=120)
-    check("보내다가 워치 와이파이가 끊기면 말해 줌", sent and done and ("끊겼" in done or "대답하지" in done), [bool(sent), done, f"{time.time() - since:.0f}초"])
+    took = time.time() - since
+    check("보내다가 워치 와이파이가 끊기면 30초쯤 안에 말해 줌", sent and done and ("끊겼" in done or "대답하지" in done) and took < 40, [bool(sent), done, f"{took:.0f}초"])
     both("h09_cut")
     story("끊긴 기록")
     check("끊겨도 워치에 있던 앱은 그대로", version() == 101, version())
@@ -635,14 +671,45 @@ def hand():
     serve["slow"] = 0
     press()
     sent = until(sending, 90, 0.1)
-    stop("h12_stop")
-    time.sleep(3)
-    check("보내다가 그만두면 워치에 아무것도 안 깔림", sent and "업데이트" in title() and version() == 0, [bool(sent), title(), version()])
+    since, through = time.time(), sum(n.startswith("sent in") for n in notes())
+    stop_at_once()
+    took = time.time() - since
+    phone.shot("h12_stopped")
+    time.sleep(6)
+    check("보내다가 그만두면 워치에 아무것도 안 깔림", sent and "업데이트" in title() and version() == 0, [bool(sent), f"{took:.1f}초 만에 그만둠", title(), version()])
+    check("그만두면 보내기도 멈춤", sum(n.startswith("sent in") for n in notes()) == through, notes()[-6:])
     story("그만둔 기록")
     press()
     done = titled("앱이 열렸어요", "설치했어요", seconds=150)
     check("그만둔 뒤에도 다시 하면 됨", done, done or title())
     installed("그만둔 뒤 설치", 102)
+    press()
+
+    serve["file"] = "watch-101.apk"
+    wireless(True)
+    screen()
+    press()
+    done = titled("최신 앱", "앱이 열렸어요", seconds=60)
+    check("워치에 더 새 앱이 있으면 그대로 둠", done and "최신" in done and version() == 102, [done, version()])
+    press()
+
+    watch.shell(f"pm uninstall {APP}")
+    serve["file"] = "watch-big.apk"
+    left = int(watch.shell("df -k /data | tail -1").split()[3])
+    watch.shell(f"fallocate -l {max(1, left - 15000) * 1024} /data/local/tmp/full")
+    info("워치 빈 공간", [left, watch.shell("df -k /data | tail -1")])
+    wireless(True)
+    screen()
+    press()
+    done = titled("빈 공간이 모자라요", "앱이 열렸어요", "설치했어요", "끝내지 못했어요", seconds=120)
+    story("자리 없는 기록")
+    check("워치에 자리가 없으면 말해 줌", done and "공간" in done and version() == 0, [done, version()])
+    both("h13_no_room")
+    watch.shell("rm /data/local/tmp/full")
+    press()
+    done = titled("앱이 열렸어요", "설치했어요", seconds=150)
+    check("자리를 비우고 다시 하면 설치됨", done, done or title())
+    installed("자리를 비운 뒤 설치", 102)
     story("마지막 기록")
 
 
@@ -651,11 +718,31 @@ def sending():
     return bool(last) and last[-1].startswith("send ")
 
 
+def sent_times():
+    return sum(n.startswith("send ") for n in notes())
+
+
+places = []
+
+
+def middle(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
+    return f"{(x1 + x2) // 2} {(y1 + y2) // 2}"
+
+
 def stop(name):
-    press("watch_second")
+    first = phone.find(rid="watch_second")
+    phone.tap(first)
+    time.sleep(1.2)
     phone.shot(name)
-    phone.tap(phone.find("그만두기"))
+    second = phone.find("그만두기")
+    phone.tap(second)
+    places[:] = [middle(first), middle(second)] if first and second else []
     time.sleep(2)
+
+
+def stop_at_once():
+    phone.shell(f"input tap {places[0]}; sleep 0.7; input tap {places[1]}")
 
 
 part = sys.argv[1]
