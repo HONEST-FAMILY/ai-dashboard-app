@@ -28,11 +28,15 @@ object Api {
 
     fun get(path: String, token: String): String? = request(path, token).body
 
-    fun put(path: String, token: String, json: String): Boolean {
+    fun put(path: String, token: String, json: String): Boolean = send("PUT", path, token, json) in 200..299
+
+    fun post(path: String, token: String, json: String): Int = send("POST", path, token, json)
+
+    private fun send(method: String, path: String, token: String, json: String): Int {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(AppConfig.BASE_API + path).openConnection() as HttpURLConnection).apply {
-                requestMethod = "PUT"
+                requestMethod = method
                 doOutput = true
                 connectTimeout = 10000
                 readTimeout = 10000
@@ -41,9 +45,9 @@ object Api {
                 setRequestProperty("Content-Type", "application/json")
             }
             conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            conn.responseCode in 200..299
+            conn.responseCode
         } catch (e: Exception) {
-            false
+            -1
         } finally {
             conn?.disconnect()
         }

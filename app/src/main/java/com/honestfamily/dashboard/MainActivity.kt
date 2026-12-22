@@ -29,6 +29,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.honestfamily.dashboard.timer.TimerCenter
+import com.honestfamily.dashboard.timer.TimerNotices
+import com.honestfamily.dashboard.timer.TimerService
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -38,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var touching = false
     private var swipeLocked = false
+    private val timerChanged: () -> Unit = { runOnUiThread { sendTimer() } }
 
     private val fileChooser: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -188,15 +193,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         ConversationCollector.ensureScheduled(applicationContext)
+        TimerCenter.listen(timerChanged)
+    }
+
+    override fun onDestroy() {
+        TimerCenter.unlisten(timerChanged)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(AppConfig.EXTRA_OPEN_URL)?.takeIf { it.isNotBlank() }?.let {
-            AppConfig.seedSessionCookie(this)
-            webView.loadUrl(it)
+        val url = intent.getStringExtra(AppConfig.EXTRA_OPEN_URL)?.takeIf { it.isNotBlank() } ?: return
+        val page = intent.getStringExtra(EXTRA_KEEP_PAGE)
+        if (page == null) {
+            open(url)
+        } else {
+            webView.evaluateJavascript(MOVE_JS.replace("PAGE", JSONObject.quote(page))) { moved ->
+                if (moved != "true") open(url)
+            }
         }
+    }
+
+    private fun open(url: String) {
+        AppConfig.seedSessionCookie(this)
+        webView.loadUrl(url)
+    }
+
+    private fun sendTimer() {
+        val detail = TimerCenter.state(this)
+        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('hf:timer',{detail:$detail}))", null)
     }
 
     override fun onResume() {
@@ -272,6 +298,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun timerStart(json: String?) = TimerCenter.start(applicationContext, json)
+
+        @JavascriptInterface
+        fun timerAdjust(seconds: Int) {
+            runOnUiThread { TimerService.running?.adjust(seconds.coerceIn(-600, 600)) }
+        }
+
+        @JavascriptInterface
+        fun timerStop() {
+            runOnUiThread { TimerService.running?.stop() ?: TimerNotices(applicationContext).clearTurn() }
+        }
+
+        @JavascriptInterface
+        fun timerState(): String = TimerCenter.state(applicationContext).toString()
+
+        @JavascriptInterface
+        fun appInfo(): String = JSONObject()
+            .put("version", BuildConfig.VERSION_NAME)
+            .put("code", BuildConfig.VERSION_CODE)
+            .toString()
+
+        @JavascriptInterface
         fun collectorStatus(): String = try {
             ConversationCollector.bridgeStatus(applicationContext).toString()
         } catch (e: Exception) {
@@ -280,6 +328,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_KEEP_PAGE = "keep_page"
+
+        private const val MOVE_JS =
+            "(function(p){if(location.pathname===p)return true;var r=window.next&&window.next.router;if(r&&r.push){r.push(p);return true}return false})(PAGE)"
         private val DASHBOARD_HOST = Uri.parse(AppConfig.BASE_WEB).host
         private val STATIC_FILE_PATH = Regex("\\.[a-z0-9]+$", RegexOption.IGNORE_CASE)
 
