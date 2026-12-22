@@ -6,6 +6,7 @@ enum class Trouble {
     PHONE_TOO_OLD,
     NO_WIFI,
     OTHER_WIFI,
+    VPN_ON,
     WRONG_CODE,
     CODE_CLOSED,
     WRONG_ADDRESS,

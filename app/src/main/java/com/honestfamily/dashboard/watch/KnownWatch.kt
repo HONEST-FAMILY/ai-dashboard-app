@@ -36,7 +36,10 @@ data class KnownWatch(
 
         fun save(context: Context, watch: KnownWatch) {
             try {
-                File(folder(context), FILE).writeText(watch.json())
+                val file = File(folder(context), FILE)
+                val fresh = File(folder(context), "$FILE.new")
+                fresh.writeText(watch.json())
+                if (!fresh.renameTo(file)) file.writeText(watch.json())
             } catch (e: Exception) {
             }
         }

@@ -32,9 +32,18 @@ class WatchSpotTest {
         val old = WatchSpot("adb-R5-abcdef", at("192.168.0.12"), 40001)
         val copy = WatchSpot("adb-R5-abcdef (2)", at("192.168.0.13"), 40002)
         val other = WatchSpot("adb-R5-abcdefgh", at("192.168.0.14"), 40003)
-        assertEquals(old, WatchSpot.named(listOf(copy, old, other), "adb-R5-abcdef"))
-        assertEquals(copy, WatchSpot.named(listOf(copy, other), "adb-R5-abcdef"))
-        assertNull(WatchSpot.named(listOf(other), "adb-R5-abcdef"))
+        assertEquals(listOf(copy, old), WatchSpot.named(listOf(old, other, copy), "adb-R5-abcdef"))
+        assertEquals(listOf(copy), WatchSpot.named(listOf(copy, other), "adb-R5-abcdef"))
+        assertTrue(WatchSpot.named(listOf(other), "adb-R5-abcdef").isEmpty())
+    }
+
+    @Test
+    fun theNewestOtherDeviceComesFirst() {
+        val phone = WatchSpot("adb-phone", at("192.168.0.3"), 40000)
+        val first = WatchSpot("adb-first", at("192.168.0.12"), 40001)
+        val second = WatchSpot("adb-second", at("192.168.0.13"), 40002)
+        assertEquals(listOf(second, first), WatchSpot.others(listOf(first, phone, second), setOf(at("192.168.0.3"))))
+        assertEquals(second, WatchSpot.pick(listOf(first, phone, second), setOf(at("192.168.0.3"))))
     }
 
     @Test

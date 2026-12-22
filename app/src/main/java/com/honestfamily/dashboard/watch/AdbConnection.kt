@@ -100,7 +100,7 @@ class AdbConnection private constructor(private val socket: Socket, hello: AdbMe
         private const val SMALLEST_PIECE = 4 * 1024
         private const val LARGEST_PIECE = 128 * 1024
         private const val SHORT_WAIT = 20_000
-        private const val SEND_WAIT = 60_000
+        private const val SEND_WAIT = 30_000
         private const val LONG_WAIT = 300_000
 
         fun open(socket: Socket, key: AdbKey): AdbConnection {
