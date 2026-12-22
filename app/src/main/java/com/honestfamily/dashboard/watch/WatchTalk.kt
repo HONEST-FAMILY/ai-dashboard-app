@@ -25,8 +25,12 @@ class WatchTalk(private val adb: AdbConnection, private val log: (String) -> Uni
 
     fun remove(): Boolean = ask("cmd package uninstall $PACKAGE").startsWith("Success")
 
-    fun openApp(): Boolean {
+    fun wake() {
         ask("input keyevent KEYCODE_WAKEUP")
+    }
+
+    fun openApp(): Boolean {
+        wake()
         if (started(ask("am start -n $PACKAGE/$WORKOUT"))) return true
         val first = ask("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $PACKAGE")
             .lines().lastOrNull { it.startsWith("$PACKAGE/") } ?: return false

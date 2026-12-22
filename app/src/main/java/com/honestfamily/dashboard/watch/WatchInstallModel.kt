@@ -406,6 +406,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private fun send(talk: WatchTalk, apk: WatchApk) {
         show(Stage.SEND)
+        talk.wake()
         val size = apk.file.length()
         val start = SystemClock.elapsedRealtime()
         note("send $size")

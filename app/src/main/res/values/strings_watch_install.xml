@@ -39,8 +39,8 @@
     <string name="watch_install_wireless_title">워치에서 ‘무선 디버깅’을 켜 주세요</string>
     <string name="watch_install_wireless_1">‘개발자 옵션’에서 ‘무선 디버깅’을 눌러요</string>
     <string name="watch_install_wireless_2">맨 위 스위치를 켜요</string>
-    <string name="watch_install_wireless_3">영어로 물으면 ‘Always allow on this network’와 ‘Allow’를 눌러요</string>
-    <string name="watch_install_wireless_hint">스위치가 안 켜지면 워치가 와이파이에 연결돼 있는지 봐 주세요.</string>
+    <string name="watch_install_wireless_3">영어로 물으면 아래로 내려 ‘Always allow on this network’와 ‘Allow’를 눌러요</string>
+    <string name="watch_install_wireless_hint">안 켜지면 워치 와이파이가 켜져 있는지 봐 주세요.</string>
     <string name="watch_install_wireless_seen">워치에서 켜진 걸 확인했어요</string>
     <string name="watch_install_wireless_look">켜면 저절로 이어서 할게요</string>
     <string name="watch_install_wireless_button">켰어요</string>
