@@ -34,7 +34,8 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          mkdir -p apks
+          export ANDROID_USER_HOME="$HOME/.android"
+          mkdir -p apks "$ANDROID_USER_HOME"
           gradle :app:testDebugUnitTest --tests 'com.honestfamily.dashboard.watch.*' :app:assembleDebug -PapiBase=http://localhost:18939/api -PwebBase=http://localhost:3919 -PwatchApkUrl=http://localhost:18941/watch.apk --console=plain
           python3 - <<'P'
           import glob, re
