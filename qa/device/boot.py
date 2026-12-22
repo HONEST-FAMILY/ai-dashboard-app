@@ -28,10 +28,15 @@ check("폰을 껐다 켜면 '꺼졌어요' 알림이 뜸", rows and "꺼졌어�
 shot("b00_heads_up")
 s = service("voice.VoiceService")
 info("일꾼", s)
-shell("cmd statusbar expand-notifications")
-time.sleep(1.5)
+row = None
+for _ in range(5):
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2)
+    row = find("헤이 어니스트가 꺼졌어요")
+    if row:
+        break
+    time.sleep(4)
 shot("b01_after_boot")
-row = find("헤이 어니스트가 꺼졌어요")
 if check("알림을 누름", tap(row), texts()[:8]):
     up = until(lambda: service("voice.VoiceService")["front"], 15)
     check("누르면 다시 듣기 시작", up, service("voice.VoiceService"))
@@ -42,6 +47,7 @@ info("기본 값", shell("settings get secure voice_recognition_service; setting
 check("다시 켜기", reboot())
 up = until(lambda: service("voice.VoiceService")["front"], 60, 3)
 check("기본 어시스턴트면 폰을 껐다 켜도 저절로 들음", up, service("voice.VoiceService"))
+info("마이크 열림", until(lambda: "mic open true" in shell("logcat -d -s HonestTrace"), 40, 1))
 info("듣기 시작까지 (켜진 뒤 초)", shell("cat /proc/uptime").split(" ")[0])
 info("바쁜 정도", shell("cat /proc/loadavg"))
 trace = lambda: shell("logcat -d -v time -s HonestTrace HonestVoice | tail -45")
