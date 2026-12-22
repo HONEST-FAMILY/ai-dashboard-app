@@ -63,7 +63,7 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
             working = true
             var blocks = 0
             while (thread === me && turn == mine) {
-                val count = record.read(block, 0, BLOCK)
+                val count = fill(record, block, me, mine)
                 if (count <= 0) break
                 if (blocks++ % CHECK_EVERY == 0) silenced = isSilenced(record)
                 hear(block, count)
@@ -76,6 +76,25 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
             record.release()
             if (turn == mine) pause(me)
         }
+    }
+
+    private fun fill(record: AudioRecord, block: ShortArray, me: Thread, mine: Int): Int {
+        var filled = 0
+        var last = SystemClock.uptimeMillis()
+        while (filled < BLOCK) {
+            if (thread !== me || turn != mine) return 0
+            val count = record.read(block, filled, BLOCK - filled, AudioRecord.READ_NON_BLOCKING)
+            if (count < 0) return count
+            val now = SystemClock.uptimeMillis()
+            if (count > 0) {
+                filled += count
+                last = now
+            } else if (now - last > STALL_MS) {
+                return 0
+            }
+            if (filled < BLOCK) SystemClock.sleep(maxOf(LEAST_NAP_MS, (BLOCK - filled) / 2L * 1_000 / RATE))
+        }
+        return filled
     }
 
     private fun pause(me: Thread) {
@@ -121,5 +140,7 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
         const val BLOCK = 1_280
         private const val CHECK_EVERY = 12
         private const val RETRY_MS = 2_000L
+        private const val STALL_MS = 4_000L
+        private const val LEAST_NAP_MS = 10L
     }
 }

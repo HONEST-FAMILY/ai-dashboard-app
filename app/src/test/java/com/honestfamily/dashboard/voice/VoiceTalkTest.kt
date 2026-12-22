@@ -13,6 +13,7 @@ class VoiceTalkTest {
         val log = mutableListOf<String>()
         private var count = 0
         override var stopped = false
+        override var dropped = false
 
         override fun listen(waitMs: Long, pauseMs: Long, keep: Boolean): Recording? {
             log.add("listen $waitMs${if (keep) " keep" else ""}")
@@ -53,6 +54,10 @@ class VoiceTalkTest {
 
         override fun drop(recording: Recording) {
             log.add("drop ${recording.clientId}")
+        }
+
+        override fun forget(recording: Recording, order: VoiceOrder?) {
+            log.add("forget ${recording.clientId} ${order?.id}")
         }
 
         override fun show(order: VoiceOrder) {
@@ -109,6 +114,14 @@ class VoiceTalkTest {
         val host = FakeHost(mutableListOf(true), mutableListOf(Answer(null, false)))
         VoiceTalk(host).run("wake")
         assertEquals(listOf("later c1", "failed"), host.log.takeLast(2))
+    }
+
+    @Test
+    fun `giving up while it is being sent leaves nothing behind`() {
+        val host = FakeHost(mutableListOf(true), mutableListOf(Answer(made)))
+        host.dropped = true
+        VoiceTalk(host).run("wake")
+        assertEquals(listOf("ready", "listen 8000 keep", "working", "send c1 wake", "forget c1 3"), host.log)
     }
 
     @Test

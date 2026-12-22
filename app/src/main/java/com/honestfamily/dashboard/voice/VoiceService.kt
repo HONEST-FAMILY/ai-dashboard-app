@@ -23,6 +23,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 class VoiceService : Service(), TalkHost {
@@ -51,9 +52,12 @@ class VoiceService : Service(), TalkHost {
     @Volatile private var capture: Capture? = null
     @Volatile private var mic = Mic.OFF
     @Volatile private var interrupted = false
+    @Volatile private var quit = AtomicBoolean(false)
     @Volatile private var closing = false
 
     override val stopped: Boolean get() = interrupted || closing
+
+    override val dropped: Boolean get() = quit.get()
 
     private val waiting: Boolean get() = VoicePrefs.on(this) || VoiceCenter.practising
 
@@ -124,6 +128,16 @@ class VoiceService : Service(), TalkHost {
             watcher = null
             prepare()
         }
+    }
+
+    fun hush() {
+        interrupted = true
+        speaker.cut()
+    }
+
+    fun giveUp() {
+        quit.set(true)
+        hush()
     }
 
     fun settleSoon() {
@@ -200,6 +214,7 @@ class VoiceService : Service(), TalkHost {
 
     private fun converse() {
         interrupted = false
+        quit = AtomicBoolean(false)
         buzz()
         VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null, clip = null) }
         if (VoiceCenter.screenOpen) main.post { VoiceTalkActivity.open(this) }
@@ -235,7 +250,8 @@ class VoiceService : Service(), TalkHost {
         use(MicRule.forWaiting(look, now))
         VoiceCenter.change { it.copy(phase = if (mic == Mic.OFF) Phase.RESTING else Phase.WAITING) }
         route.removeCallbacks(settleNow)
-        MicRule.checkAgainIn(look, now)?.let { route.postDelayed(settleNow, it + 200) }
+        val again = if (watcher == null || detector == null) MODEL_RETRY_MS else MicRule.checkAgainIn(look, now)
+        if (again != null) route.postDelayed(settleNow, again + 200)
     }
 
     @Synchronized
@@ -293,7 +309,7 @@ class VoiceService : Service(), TalkHost {
             taking.close()
         }
         lastLoudest = taking.loudest
-        if (taking.nothing || (stopped && taking.spokenMs < WORTH_KEEPING_MS)) {
+        if (dropped || taking.nothing || (stopped && taking.spokenMs < WORTH_KEEPING_MS)) {
             OrderStore.remove(this, id)
             return null
         }
@@ -309,13 +325,20 @@ class VoiceService : Service(), TalkHost {
 
     override fun playWhile(clip: String, work: () -> Answer): Answer {
         VoiceCenter.change { it.copy(phase = Phase.THINKING) }
-        val answer = network.submit(Callable { work() })
+        val mine = quit
+        val answer = network.submit(Callable { work().also { if (mine.get()) cancel(it.order) } })
         play(clip)
-        return try {
-            answer.get(ANSWER_MAX_MS, TimeUnit.MILLISECONDS)
-        } catch (e: Exception) {
-            Answer(null, true)
+        val until = SystemClock.elapsedRealtime() + ANSWER_MAX_MS
+        while (!dropped && SystemClock.elapsedRealtime() < until) {
+            try {
+                return answer.get(ANSWER_CHECK_MS, TimeUnit.MILLISECONDS)
+            } catch (e: TimeoutException) {
+                continue
+            } catch (e: Exception) {
+                break
+            }
         }
+        return Answer(null, true)
     }
 
     override fun read(order: VoiceOrder) {
@@ -365,6 +388,15 @@ class VoiceService : Service(), TalkHost {
     override fun later(recording: Recording) = OrderWorker.schedule(this)
 
     override fun drop(recording: Recording) = OrderStore.remove(this, recording.clientId)
+
+    override fun forget(recording: Recording, order: VoiceOrder?) {
+        drop(recording)
+        if (order != null) network.execute { cancel(order) }
+    }
+
+    private fun cancel(order: VoiceOrder?) {
+        if (order != null) VoiceApi.cancel(applicationContext, order.id)
+    }
 
     override fun show(order: VoiceOrder) {
         prefetch(order)
@@ -425,9 +457,11 @@ class VoiceService : Service(), TalkHost {
         private const val TAG = "HonestVoice"
         private const val SPEECH_MAX_MS = 6_000L
         private const val ANSWER_MAX_MS = 75_000L
+        private const val ANSWER_CHECK_MS = 200L
         private const val WORTH_KEEPING_MS = 1_000L
         private const val DEAF = 2.0
         private const val EAR_START_MS = 1_000L
+        private const val MODEL_RETRY_MS = 5_000L
         private const val WAKE_LOCK_MS = 12 * 60 * 60 * 1000L
 
         @Volatile
