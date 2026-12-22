@@ -205,7 +205,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         }
         is Home.Pair -> PairPage(home.code, home.failed) { repo.retry() }
         is Home.Trouble -> if (home.offline) {
-            MessagePage("인터넷이 안 돼요", "폰이 가까이 있는지, 와이파이가 켜져 있는지 봐 주세요", "다시 시도", home.busy) { repo.retry() }
+            MessagePage("인터넷이 안 돼요", "폰이나 와이파이가 연결됐는지 봐\u00A0주세요", "다시 시도", home.busy) { repo.retry() }
         } else {
             MessagePage("운동을 못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
         }

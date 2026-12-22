@@ -2,7 +2,9 @@ package com.honestfamily.dashboard.wear.workout.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -17,7 +19,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -125,8 +126,6 @@ fun words(
     letterSpacing = 0.sp,
 )
 
-fun TextStyle.snug(): TextStyle = copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
-
 fun digits(size: TextUnit, color: Color, weight: FontWeight = FontWeight.Bold): TextStyle = TextStyle(
     fontSize = size,
     fontWeight = weight,
@@ -135,6 +134,8 @@ fun digits(size: TextUnit, color: Color, weight: FontWeight = FontWeight.Bold): 
     letterSpacing = (-0.02).em,
     fontFeatureSettings = "tnum",
 )
+
+fun Modifier.band(height: Dp): Modifier = height(height).wrapContentHeight(unbounded = true)
 
 @Composable
 fun Say(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {

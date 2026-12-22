@@ -108,11 +108,17 @@ private fun TransformingLazyColumnScope.head(text: String, spec: TransformationS
     )
 }
 
-private fun TransformingLazyColumnScope.body(text: String, spec: TransformationSpec, color: Color = Ink.Sub, key: String = "body") = item(key = key) {
+private fun TransformingLazyColumnScope.body(
+    text: String,
+    spec: TransformationSpec,
+    color: Color = Ink.Sub,
+    key: String = "body",
+    side: Int = 5,
+) = item(key = key) {
     Say(
         text,
         words(13.5.sp, FontWeight.Normal, color, line = 1.34f),
-        Modifier.fillMaxWidth().padding(horizontal = u(5)).transformedHeight(this, spec),
+        Modifier.fillMaxWidth().padding(horizontal = u(side)).transformedHeight(this, spec),
     )
 }
 
@@ -163,7 +169,7 @@ fun PairPage(code: String?, failed: Boolean, retry: () -> Unit) {
 fun AskPage(allow: () -> Unit, later: () -> Unit) {
     Page(action = "켜기", onAction = allow) { spec ->
         head("알림을 켤까요?", spec)
-        body("다른 화면을 볼 때도 남은 쉬는 시간이 보여요. 안 켜도 괜찮아요.", spec)
+        body("다른 화면을 볼 때도 남은 쉬는 시간이 보여요", spec)
         item(key = "later") {
             Box(
                 contentAlignment = Alignment.Center,
@@ -282,9 +288,9 @@ private fun TransformingLazyColumnScope.upcoming(next: NextDay?, today: String, 
 @Composable
 fun LatePage(doc: Doc, today: String, save: () -> Unit, drop: () -> Unit) {
     val board = doc.board
-    Page(action = "저장하기", onAction = save) { spec ->
-        head("못 끝낸 운동이 있어요", spec)
-        body("${Day.near(doc.date, today)} ${doc.title}\n${board.total}개 중 ${board.done.size}개 했어요. 한 만큼만 기록할까요?", spec)
+    Page(action = "한 만큼 기록", onAction = save) { spec ->
+        head("못 끝낸 운동", spec)
+        body("${Day.near(doc.date, today)} ${doc.title}\n${board.total}개 중 ${board.done.size}개 했어요", spec)
         item(key = "drop") {
             Box(
                 contentAlignment = Alignment.Center,
@@ -320,8 +326,8 @@ fun CheckedPage(board: Board, putBack: (WorkoutRow) -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Title(row.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth())
-                    val detail = RowText.amount(row)
-                    if (detail.isNotEmpty()) Say(detail, words(12.5.sp, FontWeight.Normal, Ink.Faint, TextAlign.Start), lines = 1)
+                    val parts = listOfNotNull(row.amount.ifEmpty { null }, RowText.count(row))
+                    if (parts.isNotEmpty()) Parts(parts, words(12.5.sp, FontWeight.Normal, Ink.Faint, TextAlign.Start), Modifier.fillMaxWidth())
                 }
             }
         }
@@ -356,7 +362,7 @@ fun DetailPage(
                 Parts(parts, words(13.5.sp, FontWeight.Medium, Ink.BlueText), Modifier.fillMaxWidth().transformedHeight(this, spec))
             }
         }
-        if (row.cue.isNotEmpty()) body(row.cue, spec, Ink.Main)
+        if (row.cue.isNotEmpty()) body(row.cue, spec, Ink.Main, side = 15)
         if (row.timed) item(key = "just") { MenuCard(R.drawable.ic_check, "시간 안 재고 체크", null, spec, check) }
         if (row.kind == WorkoutRow.EXTRA) item(key = "remove") { MenuCard(R.drawable.ic_close, "이 운동 지우기", null, spec, remove) }
     }
