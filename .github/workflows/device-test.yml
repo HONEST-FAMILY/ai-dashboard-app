@@ -1,0 +1,104 @@
+name: 가상 폰 시험
+
+on:
+  push:
+    branches: ['ci/device**']
+
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - id: apk
+        uses: actions/cache@v4
+        with:
+          path: |
+            app.apk
+            player.apk
+          key: device-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/player/**') }}
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: false
+      - if: steps.apk.outputs.cache-hit != 'true'
+        name: 앱 만들기
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          gradle :app:assembleDebug -PapiBase=http://localhost:18939/api -PwebBase=http://localhost:3919 --console=plain
+          cp app/build/outputs/apk/debug/app-debug.apk app.apk
+          gradle -p qa/device/player assembleDebug --console=plain
+          cp $(find qa/device/player/build/outputs -name '*.apk' | head -1) player.apk
+          ls -l *.apk
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [timer, voice, boot]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            app.apk
+            player.apk
+          key: device-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/player/**') }}
+          fail-on-cache-miss: true
+      - name: 준비
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          (sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 > /dev/null) &
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" > /dev/null
+          wait
+          pip install -q numpy
+          pulseaudio --version; "$ANDROID_HOME/emulator/emulator" -version | head -1
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: 가상 폰 켜기
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=out rate=48000
+          pactl load-module module-null-sink sink_name=mic rate=48000
+          pactl set-default-sink out; pactl set-default-source mic.monitor
+          mkdir -p "$HOME/.android/avd"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n p37 -k "system-images;android-37.0;google_apis;x86_64" -d pixel_7 --force
+          printf 'hw.audioInput=yes\nhw.audioOutput=yes\nhw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$HOME/.android/avd/p37.avd/config.ini"
+          mkdir -p out
+          nohup "$ANDROID_HOME/emulator/emulator" -avd p37 -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 4 -audio pa -allow-host-audio > out/emulator.log 2>&1 &
+          OUT="$PWD/out/" nohup node qa/device/mock.mjs > out/mock.out 2>&1 &
+          for i in $(seq 1 60); do adb devices | grep -q emulator && break; sleep 1; done
+          adb devices
+      - name: 시험
+        env:
+          OUT: ${{ github.workspace }}/out/
+        run: python3 qa/device/${{ matrix.part }}.py
+      - name: 소리 장치
+        if: always()
+        run: |
+          pactl list short sink-inputs; pactl list short source-outputs
+          grep -iE "audio|error|warn" out/emulator.log | head -20
+          ls -la out out/up || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: phone-${{ matrix.part }}
+          path: out
+          retention-days: 3
