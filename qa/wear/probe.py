@@ -174,7 +174,75 @@ def kill():
             one(kind, i)
 
 
+def keyboard():
+    for i in range(4):
+        press("Keyboard input")
+        time.sleep(4)
+        if "WearRemoteInputActivity" in top():
+            time.sleep(2)
+            if "WearRemoteInputActivity" in top():
+                return i + 1
+    return 0
+
+
+def ways():
+    stop()
+    for way in ("a", "b", "c", "d", "e"):
+        for act in ("send", "enter"):
+            shell("logcat -c")
+            shell(f"am start -n {PKG}/com.honestfamily.dashboard.wear.TypeActivity --es way {way}")
+            time.sleep(3)
+            tried = keyboard()
+            shell("input text 'swim%s25m%sx3'")
+            time.sleep(2.5)
+            shot(f"w_{way}_{act}_1")
+            tap(159, 56) if act == "send" else shell("input keyevent 66")
+            time.sleep(3)
+            shot(f"w_{way}_{act}_2")
+            log = shell("logcat -d -v time", 60)
+            raw(f"w_{way}_{act}_log.txt", log)
+            got = [l.split("TypeProbe")[1][:300] for l in log.splitlines() if "TypeProbe" in l]
+            sent = [l[-60:] for l in log.splitlines() if "sendImeAction" in l]
+            info(f"{way} {act}", {"자판 연 횟수": tried, "보냄": sent, "받은 것": got, "맨 위": top()[-90:]})
+            if not got:
+                key_back()
+                time.sleep(1)
+                key_back()
+                time.sleep(1)
+                log = shell("logcat -d -v time -s TypeProbe:*", 30)
+                info(f"{way} {act} 뒤로 누른 뒤", [l[-200:] for l in log.splitlines() if "way=" in l])
+    raw("sysui.txt", shell("pm path com.google.android.wearable.sysui; dumpsys package com.google.android.wearable.sysui | grep -E 'version(Name|Code)'; dumpsys package com.google.android.inputmethod.latin | grep -E 'version(Name|Code)'; cmd package resolve-activity --brief -a android.support.wearable.input.action.REMOTE_INPUT"))
+
+
+def idle():
+    for i in range(10):
+        busy = i % 2
+        fresh("mid")
+        shell("logcat -c")
+        rec = Recorder()
+        time.sleep(0.5)
+        press("레그프레스")
+        t = until(timer, 5, 0.1)
+        time.sleep(1)
+        a = shell(f"pidof {PKG}").strip()
+        shell(f"run-as {PKG} kill -9 {a}")
+        until(lambda: shell(f"pidof {PKG}").strip() not in ("", a) and shell(f"pidof {PKG}").strip(), 25, 0.5)
+        work = None
+        if busy:
+            time.sleep(max(0, end_of(t) - 1.6 - time.time()))
+            work = subprocess.Popen(["adb", "-s", SERIAL, "shell", "top -b -q -d 1 -n 5 -m 14 -o PID,USER,PR,%CPU,CMDLINE"], stdout=subprocess.PIPE, text=True)
+        time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+        name = f"i_{'busy' if busy else 'idle'}_{i}"
+        x = rec.stop(name)
+        if work:
+            work.communicate(timeout=30)
+        raw(name + "_log.txt", shell("logcat -d -v epoch", 90))
+        long = [(round(rec.first + a - end_of(t), 2), d) for a, d in pips(x, 1320)]
+        judge(name, rec, x, end_of(t), strict=False)
+        info(name + " 자세히", [long, awake(), [(m[1], m[2]) for m in marks()]])
+
+
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", install())
-step({"clock": clock, "net": net, "sound": sound_level, "typing": typing, "kill": kill}[sys.argv[1]])
+step({"clock": clock, "net": net, "sound": sound_level, "typing": typing, "kill": kill, "ways": ways, "idle": idle}[sys.argv[1]])
 finish()

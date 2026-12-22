@@ -108,7 +108,7 @@ jobs:
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
       KIND: debug
-      IMAGE: system-images;${{ matrix.os == 'w5' && 'android-34;android-wear' || 'android-36;android-wear-signed' }};x86_64
+      IMAGE: system-images;${{ matrix.os == 'w3' && 'android-30;android-wear;x86' || matrix.os == 'w4' && 'android-33;android-wear;x86_64' || matrix.os == 'w5' && 'android-34;android-wear;x86_64' || 'android-36;android-wear-signed;x86_64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -151,7 +151,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: wear-${{ matrix.size }}-${{ matrix.part }}${{ matrix.os == 'w5' && '-w5' || '' }}
+          name: wear-${{ matrix.size }}-${{ matrix.part }}${{ matrix.os != 'w6' && format('-{0}', matrix.os) || '' }}
           path: out
           retention-days: 3
 

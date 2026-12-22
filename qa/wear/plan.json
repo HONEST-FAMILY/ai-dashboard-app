@@ -2,43 +2,48 @@
  "watch": [
   {
    "size": 384,
-   "part": "probe-kill",
+   "part": "probe-ways",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "probe-kill",
+   "part": "probe-ways",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "probe-clock",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "probe-clock",
+   "part": "probe-ways",
    "os": "w5"
   },
   {
    "size": 384,
-   "part": "probe-net",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "probe-sound",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "probe-typing",
+   "part": "probe-idle",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "probe-typing",
+   "part": "probe-idle",
    "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "tour-a",
+   "os": "w4"
+  },
+  {
+   "size": 454,
+   "part": "timer",
+   "os": "w4"
+  },
+  {
+   "size": 384,
+   "part": "tour-a",
+   "os": "w3"
+  },
+  {
+   "size": 454,
+   "part": "timer",
+   "os": "w3"
   }
  ],
  "release": []
