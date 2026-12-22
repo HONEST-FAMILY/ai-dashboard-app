@@ -10,10 +10,18 @@ LOST = re.compile(r"device offline|device '[^']*' not found|device unauthorized|
 serve = {"file": "watch-100.apk", "code": 200, "slow": 0, "cut": 0, "asked": 0}
 
 
+def quick(args, timeout):
+    try:
+        return run(args, timeout)
+    except subprocess.TimeoutExpired:
+        return "timeout"
+
+
 class Device:
     def __init__(self, port, tag):
         self.port, self.tag, self.serial = port, tag, f"emulator-{port}"
         self.names = [self.serial, f"127.0.0.1:{port + 1}"]
+        self.given_up = 0
 
     def raw(self, *args, timeout=60):
         try:
@@ -29,43 +37,43 @@ class Device:
 
     def alive(self):
         for name in self.names:
-            if run(["adb", "-s", name, "get-state"], 20) == "device":
+            if quick(["adb", "-s", name, "get-state"], 20) == "device":
                 self.serial = name
                 return True
         return False
 
     def back(self, why):
+        if time.time() < self.given_up:
+            return False
         begin, tried = time.time(), []
-        ways = [
-            ("기다림", []),
-            ("reconnect offline", ["adb", "reconnect", "offline"]),
-            ("reconnect", ["adb", "-s", self.names[0], "reconnect"]),
-            ("connect", ["adb", "connect", self.names[1]]),
-            ("새로 켬", ["adb", "kill-server"]),
-        ]
+        ways = [("기다림", []), ("reconnect", ["adb", "reconnect", "offline"]), ("새로 켬", ["adb", "kill-server"])]
         for name, command in ways:
-            said = run(command, 30) if command else ""
+            said = quick(command, 30) if command else ""
             if "kill-server" in command:
-                run(["adb", "start-server"], 30)
+                quick(["adb", "start-server"], 30)
             ok = until(self.alive, 10, 1)
-            tried.append(f"{name}: {said[:80]} {'됨' if ok else run(['adb', 'devices'], 20)[24:200]}")
+            tried.append(f"{name}: {said[:80]} {'됨' if ok else quick(['adb', 'devices'], 20)[24:200]}")
             if ok:
                 if "kill-server" in command:
                     until(phone.alive, 30, 1)
                     forward()
                 break
         info(self.tag + " 시험 줄 다시 잇기", [why[:60], f"{time.time() - begin:.0f}초", self.serial, tried])
-        if not self.alive():
-            run(["adb", "-s", self.names[0], "emu", "screenrecord", "screenshot", OUT], 20)
-            return False
-        return True
+        if self.alive():
+            return True
+        quick(["adb", "-s", self.names[0], "emu", "screenrecord", "screenshot", OUT], 20)
+        self.given_up = time.time() + 90
+        return False
 
     def shell(self, command, timeout=60):
         return self.adb("shell", command, timeout=timeout)
 
     def shot(self, name):
         with open(OUT + name + ".png", "wb") as f:
-            subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], stdout=f, stderr=subprocess.DEVNULL, timeout=60)
+            try:
+                subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], stdout=f, stderr=subprocess.DEVNULL, timeout=60)
+            except subprocess.TimeoutExpired:
+                info(self.tag + " 사진 실패", name)
 
     def nodes(self, tries=4):
         said = ""
@@ -153,14 +161,14 @@ def scroll(up=False):
     time.sleep(0.7)
 
 
-def seek(*words, tries=16):
+def seek(*words, tries=16, part=None):
     seen = []
     for _ in range(tries):
         for n in watch.nodes():
             label = n.get("text") or n.get("content-desc") or ""
             if label and label not in seen:
                 seen.append(label)
-            if any(w.lower() == label.lower() for w in words):
+            if any(w.lower() == label.lower() for w in words) or (part and re.search(part, label, re.I)):
                 y = [int(v) for v in re.findall(r"\d+", n["bounds"])]
                 if 60 < (y[1] + y[3]) // 2 < 400:
                     return n
@@ -191,7 +199,10 @@ def begin():
     forward()
     phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000")
     phone.shell("wm size 1080x2340; wm density 480")
-    watch.shell("settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; settings put global development_settings_enabled 1; input keyevent 224")
+    info("워치 디버깅 스위치", watch.shell("settings get global adb_enabled; getprop persist.sys.usb.config; getprop ro.adb.secure; getprop init.svc.adbd").split("\n"))
+    watch.shell("settings put global development_settings_enabled 1; settings put global adb_enabled 1; settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 7; input keyevent 224")
+    time.sleep(3)
+    info("워치 디버깅을 켠 뒤", watch.shell("settings get global adb_enabled; getprop init.svc.adbd").split("\n"))
     check("워치가 와이파이에 연결됨", join(), watch.ip())
     check("폰이 와이파이에 연결됨", until(phone.ip, 30, 1), phone.ip())
     info("폰에서 워치로", phone.shell(f"ping -c 2 -W 2 {watch.ip()}").split("\n")[-2:])
@@ -234,7 +245,10 @@ def wireless(on, name=None):
         if always:
             watch.tap(always)
             time.sleep(0.8)
-        watch.tap(seek("Allow", "OK", "Turn on", tries=6))
+        yes = seek("Allow", "OK", "Turn on", tries=6)
+        if name:
+            picture(name + "_allow")
+        watch.tap(yes)
         time.sleep(2)
     if name:
         picture(name)
@@ -253,7 +267,7 @@ def read_code():
 
 
 def ask_code(name=None):
-    watch.tap(seek("Pair new device"))
+    watch.tap(seek("Pair new device", part="^pair (new|device)"))
     until(lambda: read_code()[0], 15, 1)
     if name:
         picture(name)
@@ -365,6 +379,7 @@ def auto():
     info("끝 화면", phone.texts())
     picture("w05_app")
     installed("첫 설치", 100)
+    info("워치가 기억한 폰", re.sub(r"\s+", " ", watch.shell("dumpsys adb"))[:900])
     check("끝나면 워치 무선 디버깅이 꺼짐", not on_watch(), watch.shell("settings get global adb_wifi_enabled"))
     press()
     check("끝내기를 누르면 화면이 닫힘", "WatchInstallActivity" not in phone.front(), phone.front()[-80:])
