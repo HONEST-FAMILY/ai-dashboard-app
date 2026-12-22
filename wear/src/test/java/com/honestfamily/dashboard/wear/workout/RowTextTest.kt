@@ -56,6 +56,15 @@ class RowTextTest {
     }
 
     @Test
+    fun longDetailsBreakWhereTheyReadWell() {
+        val parts = listOf("덤벨 한 손 14kg × 10회", "1/3", "쉬는 시간 1분 30초")
+        assertEquals(listOf("덤벨 한 손", "14kg × 10회 · 1/3", "쉬는 시간 1분 30초"), RowText.lines(parts) { it.length <= 16 })
+        assertEquals(listOf("쉬는 시간", "1분 30초"), RowText.lines(listOf("쉬는 시간 1분 30초")) { it.length <= 9 })
+        assertEquals(listOf("종아리·허벅지", "앞 각 30초"), RowText.lines(listOf("종아리·허벅지 앞 각 30초")) { it.length <= 8 })
+        assertEquals(listOf("5분", "자전거"), RowText.lines(listOf("5분 자전거")) { it.length <= 4 })
+    }
+
+    @Test
     fun wordsAreNotSplitInTheMiddle() {
         assertEquals("쉬\u2060는 시\u2060간 30초", RowText.keepWords("쉬는 시간 30초"))
         assertEquals("25m", RowText.keepWords("25m"))

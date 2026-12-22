@@ -30,8 +30,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,17 +68,20 @@ const val ENDING_MS = 5000L
 fun clock(left: Long): String = Countdown.clock(left)
 
 @Composable
-fun rememberLeft(timer: WorkoutTimer, step: Long = 60): State<Long> {
+fun rememberLeft(timer: WorkoutTimer, step: Long = 1000): State<Long> {
     val app = LocalContext.current.applicationContext
     val left = remember(timer) { mutableLongStateOf(timer.left(Now.moment(app)).coerceAtLeast(0)) }
     LaunchedEffect(timer, step) {
         while (true) {
-            left.longValue = timer.left(Now.moment(app)).coerceAtLeast(0)
-            delay(step)
+            val now = timer.left(Now.moment(app)).coerceAtLeast(0)
+            left.longValue = now
+            delay(minOf(step, if (now % 1000 == 0L) 1000 else now % 1000).coerceAtLeast(16))
         }
     }
     return left
 }
+
+private fun pace(timer: WorkoutTimer): Long = (timer.span / 1400).coerceIn(50, 250)
 
 class Tone(val ring: Color, val deep: Color, val text: Color)
 
@@ -91,15 +96,23 @@ fun TimerScreen(
     timer: WorkoutTimer,
     row: WorkoutRow?,
     next: WorkoutRow?,
+    muted: () -> Boolean,
     shift: (Int) -> Unit,
     go: () -> Unit,
     undo: () -> Unit,
 ) {
-    val left by rememberLeft(timer)
-    val ending = left <= ENDING_MS
+    val left = rememberLeft(timer, pace(timer))
+    val text by remember(left) { derivedStateOf { clock(left.value) } }
+    val ending by remember(left) { derivedStateOf { left.value <= ENDING_MS } }
     val tone = toneOf(timer, row)
     val ring by animateColorAsState(if (ending) Ink.Amber else tone.ring, tween(160), label = "ring")
     val ink by animateColorAsState(if (ending) Ink.Amber else Ink.White, tween(160), label = "ink")
+    val silent by produceState(false, timer.id) {
+        while (true) {
+            value = muted()
+            delay(2000)
+        }
+    }
     val opened = remember { SystemClock.elapsedRealtime() }
     val calm = { SystemClock.elapsedRealtime() - opened > SETTLE_MS }
 
@@ -110,7 +123,7 @@ fun TimerScreen(
                 .background(Ink.Ground)
                 .turning { shift(it * 5) },
         ) {
-            Ring(left, timer, ring)
+            Ring(left, timer, ring, text)
 
             Box(
                 contentAlignment = Alignment.Center,
@@ -130,26 +143,35 @@ fun TimerScreen(
                 }
             }
 
-            Digits(left, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(30)))
+            Digits(text, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(31)))
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Top,
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = u(75.5f)).width(u(154)),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = u(76)).width(u(154)),
             ) {
                 if (timer.rest) {
                     if (next != null) {
-                        Title(next.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                        Title(next.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f).snug(), lines = 1)
                         val detail = RowText.amount(next)
-                        if (detail.isNotEmpty()) Say(detail, words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                        if (detail.isNotEmpty()) Say(detail, words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f).snug(), lines = 1)
                     }
                 } else if (row != null) {
-                    Title(row.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                    Title(row.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f).snug(), lines = 1)
                     val detail = listOfNotNull(row.level?.let { "레벨 $it" }, row.heart?.let { "심박 $it" }, RowText.count(row))
                     if (detail.isNotEmpty()) {
-                        Say(detail.joinToString(" · "), words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                        Say(detail.joinToString(" · "), words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f).snug(), lines = 1)
                     }
                 }
+            }
+
+            if (silent) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .offset(u(89), u(111))
+                        .semantics { contentDescription = "시계 소리 크기가 0이에요" },
+                ) { Mark(R.drawable.ic_mute, Ink.Faint, u(14)) }
             }
 
             Knob(47f, 133f, 25f, Ink.Track, "5초 줄이기", { shift(-5) }) {
@@ -158,7 +180,7 @@ fun TimerScreen(
             Knob(145f, 133f, 25f, Ink.Track, "5초 늘리기", { shift(5) }) {
                 Say("+5", digits(fixed(u(21)), Ink.White), lines = 1)
             }
-            Knob(96f, 157f, 26f, tone.deep, if (timer.rest) "건너뛰기" else "다 했어요", { if (calm()) go() }) {
+            Knob(96f, 156f, 25f, tone.deep, if (timer.rest) "건너뛰기" else "다 했어요", { if (calm()) go() }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Mark(if (timer.rest) R.drawable.ic_skip else R.drawable.ic_check, tone.text, u(19))
                     Say(
@@ -173,12 +195,16 @@ fun TimerScreen(
 }
 
 @Composable
-private fun Ring(left: Long, timer: WorkoutTimer, color: Color) {
-    val whole = maxOf(timer.span, left, 1L)
-    val share by animateFloatAsState(left.toFloat() / whole, tween(120), label = "ring")
+private fun Ring(left: State<Long>, timer: WorkoutTimer, color: Color, spoken: String) {
+    val drawn = remember { floatArrayOf(timer.share(left.value)) }
+    val from = remember(timer.id, timer.upEnd) { drawn[0] }
+    val move = remember(timer.id, timer.upEnd) { Animatable(0f) }
+    LaunchedEffect(move) { move.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
     val thick = u(7)
     val gap = u(3)
-    Canvas(Modifier.fillMaxSize().semantics { contentDescription = clock(left) }) {
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = spoken }) {
+        val share = from + (timer.share(left.value) - from) * move.value
+        drawn[0] = share
         val line = thick.toPx()
         val inset = gap.toPx() + line / 2
         val box = Size(size.width - inset * 2, size.height - inset * 2)
@@ -191,12 +217,11 @@ private fun Ring(left: Long, timer: WorkoutTimer, color: Color) {
 }
 
 @Composable
-private fun Digits(left: Long, color: Color, ending: Boolean, modifier: Modifier) {
-    val text = clock(left)
+private fun Digits(text: String, color: Color, ending: Boolean, modifier: Modifier) {
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(text, ending) {
         if (ending) {
-            pulse.snapTo(1.16f)
+            pulse.snapTo(1.1f)
             pulse.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
         } else {
             pulse.snapTo(1f)

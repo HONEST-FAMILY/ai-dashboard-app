@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -123,6 +124,8 @@ fun words(
     lineHeight = line.em,
     letterSpacing = 0.sp,
 )
+
+fun TextStyle.snug(): TextStyle = copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
 
 fun digits(size: TextUnit, color: Color, weight: FontWeight = FontWeight.Bold): TextStyle = TextStyle(
     fontSize = size,

@@ -5,6 +5,7 @@ import java.util.Locale
 object RowText {
     private val tail = Regex("^(.*\\S)\\s+(\\d+(?:[.,]\\d+)?\\s?(?:m|km|kg|초|분|회|번|바퀴))$")
     private val aside = Regex("\\s*\\([^)]*\\)")
+    private val gap = Regex("(?<!×)(?<!\\d분) (?!×)|(?<=\\d분) (?!\\d+초)")
 
     fun kg(value: Double): String =
         (if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')) + "kg"
@@ -36,7 +37,20 @@ object RowText {
         val out = ArrayList<String>()
         for (part in parts) {
             val joined = out.lastOrNull()?.let { "$it · $part" }
-            if (joined != null && fits(joined)) out[out.size - 1] = joined else out += part
+            when {
+                joined != null && fits(joined) -> out[out.size - 1] = joined
+                fits(part) -> out += part
+                else -> out += pieces(part, fits)
+            }
+        }
+        return out
+    }
+
+    private fun pieces(part: String, fits: (String) -> Boolean): List<String> {
+        val out = ArrayList<String>()
+        for (word in part.split(gap)) {
+            val joined = out.lastOrNull()?.let { "$it $word" }
+            if (joined != null && fits(joined)) out[out.size - 1] = joined else out += word
         }
         return out
     }

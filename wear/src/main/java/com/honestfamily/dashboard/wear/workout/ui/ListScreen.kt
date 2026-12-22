@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -122,7 +123,7 @@ fun ListScreen(
 
     ScreenScaffold(
         scrollState = scroll,
-        contentPadding = PaddingValues(start = u(9), end = u(9), top = u(21), bottom = u(40)),
+        contentPadding = PaddingValues(start = u(9), end = u(9), top = u(21) + ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 14).dp, bottom = u(40)),
     ) { padding ->
         TransformingLazyColumn(
             state = scroll,
@@ -314,8 +315,13 @@ private fun TransformingLazyColumnItemScope.RowCard(
         if (row.timed && !leaving) StartMark(next, running) else CheckMark(next, tick.value)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Title(row.title, words(16.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.2f), Modifier.fillMaxWidth())
             val parts = RowText.parts(row)
+            Title(
+                row.title,
+                words(16.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.2f),
+                Modifier.fillMaxWidth(),
+                lines = if (parts.isEmpty()) 3 else 2,
+            )
             if (parts.isNotEmpty()) {
                 Spacer(Modifier.height(1.dp))
                 Parts(parts, words(13.sp, FontWeight.Medium, soft, TextAlign.Start, 1.28f), Modifier.fillMaxWidth())

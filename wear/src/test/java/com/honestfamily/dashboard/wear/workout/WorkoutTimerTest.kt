@@ -16,7 +16,9 @@ class WorkoutTimerTest {
         assertEquals(120_000, timer.left(start))
         assertEquals(90_000, timer.left(later(30_000)))
         assertEquals("1:30", Countdown.clock(timer.left(later(30_000))))
-        assertEquals(0.75f, timer.share(later(30_000)), 0.001f)
+        assertEquals(0.75f, timer.share(90_000), 0.001f)
+        assertEquals(1f, timer.share(125_000), 0.001f)
+        assertEquals(0f, timer.share(-500), 0.001f)
     }
 
     @Test
