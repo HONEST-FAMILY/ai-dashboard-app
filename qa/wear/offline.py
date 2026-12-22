@@ -250,6 +250,7 @@ def unlinked_finish():
     ctl(linked=True)
     until(lambda: mstate()["sessions"], 40, 1)
     time.sleep(2)
+    to_top()
     s = mstate()["sessions"]
     check("다시 연결하면 끝낸 기록이 올라가고 결과가 보임", len(s) == 1 and s[0]["done"] == 2 and find("100kg → 105kg"), [s and s[0]["done"], texts()])
 
@@ -295,45 +296,62 @@ def yesterday():
     shot("o14_late")
     seen = texts()
     check("어제 못 끝낸 운동을 물어봄", "못 끝낸 운동" in seen and "한 만큼 기록" in seen, seen)
-    press("한 만큼 기록")
+    press_row("한 만큼 기록")
     sent = [(x["date"], x["done"], x["total"]) for x in until(lambda: mstate()["sessions"], 20, 1) or []]
     time.sleep(1.5)
     check("한 만큼 기록을 누르면 어제 날짜로 한 것만", sent == [(before, 1, 6)], sent)
     shot("o15_after_late")
     check("그다음에는 오늘 할 일", find("남은 6개"), texts())
     behind()
-    press("기록 안 하기")
+    press_row("기록 안 하기")
     time.sleep(2.5)
     left = mstate()["sessions"]
     check("기록 안 하기를 누르면 기록 없이 오늘 할 일", not left and find("남은 6개"), [len(left), texts()])
 
 
-def typed():
-    fresh("mid")
+def extras():
+    return ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
+
+
+def write(put, name):
     bottom("직접 추가")
     press("직접 추가")
     time.sleep(3)
-    shot("o10_input")
-    info("입력 화면", texts())
-    added = lambda: ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
+    shot(name + "1_choose")
     info("자판을 연 횟수", keyboard())
-    shot("o11_keyboard")
-    shell("input text 'swim%s25m%sx3'")
-    time.sleep(2.5)
-    shot("o12_typed")
+    put()
+    time.sleep(2)
+    shot(name + "2_typed")
     tap(159, 56)
-    until(added, 8, 1)
+    until(extras, 10, 1)
     time.sleep(1.5)
-    shot("o13_added")
-    extra = added()
-    rows = [n for n in (1, 2, 3) if scroll_to(f"swim 25m, {n}/3")]
-    check("직접 추가로 세 줄이 생김", [(e["title"], e["sets"]) for e in extra.values()] == [("swim 25m", 3)] and rows == [1, 2, 3], [extra, rows, texts()])
+    shot(name + "3_added")
+
+
+def typed():
+    fresh("mid")
+    write(lambda: tap_keys("swim"), "o10_tap_")
+    got = list(extras().values())
+    near = got and find(got[0]["title"])
+    check("화면 자판을 눌러 직접 추가하면 한 줄이 생기고 바로 보임", [(e["title"].lower(), e["sets"]) for e in got] == [("swim", 1)] and near, [got, texts()])
     sent = until(lambda: any(l["state"]["extra"] for l in mstate()["lives"].values()), 20, 1)
     check("직접 추가한 것이 서버에도 있음", sent, [r["p"] for r in mlog() if r["m"] == "POST"])
 
 
+def typed_sets():
+    if api() > 35:
+        info("세트 수까지 적기", "이 가상 워치의 자판은 밖에서 넣은 글자를 받지 않아 5와 그 아래에서만 봄")
+        return
+    fresh("mid")
+    write(lambda: shell("input text 'swim%s25m%sx3'"), "o11_sets_")
+    got = extras()
+    to_top()
+    rows = [n for n in (1, 2, 3) if scroll_to(f"swim 25m, {n}/3")]
+    check("세트 수까지 적으면 세 줄이 생김", [(e["title"], e["sets"]) for e in got.values()] == [("swim 25m", 3)] and rows == [1, 2, 3], [got, rows, texts()])
+
+
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", install())
-for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, unlinked_finish, next_day_offline, pull_next, two_devices, phone_puts_back, phone_finishes, stop_early, yesterday, typed):
+for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, unlinked_finish, next_day_offline, pull_next, two_devices, phone_puts_back, phone_finishes, stop_early, yesterday, typed, typed_sets):
     step(part)
 finish()

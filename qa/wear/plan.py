@@ -8,6 +8,10 @@ WATCH += [
     {"size": 454, "part": "timer", "os": "w5"},
     {"size": 454, "part": "life", "os": "w5"},
     {"size": 384, "part": "offline", "os": "w5"},
+    {"size": 454, "part": "night", "os": "w6"},
+    {"size": 384, "part": "night", "os": "w5"},
+    {"size": 454, "part": "timer", "os": "w4"},
+    {"size": 454, "part": "timer", "os": "w3"},
 ]
 RELEASE = [{"size": size, "part": "release", "os": "w6"} for size in (454, 384)]
 

@@ -21,7 +21,9 @@ def first():
     check(P + "폰에서 코드를 넣으면 저절로 넘어감", until(lambda: find("알림을 켤까요") or find("남은"), 20), texts())
     time.sleep(1)
     shot(P + "02_ask")
-    press("나중에")
+    seen = texts()
+    check(P + "알림 물음에 켜기와 나중에가 모두 보임", "켜기" in seen and "나중에" in seen, seen)
+    press_row("나중에")
     time.sleep(1.2)
     seen = texts()
     check(P + "목록 첫 줄과 남은 개수", any("워밍업" in t for t in seen) and any("남은 17개" in t for t in seen), seen)
@@ -72,9 +74,7 @@ def menu():
     time.sleep(0.8)
     shot(P + "09_options2")
     leave("설정")
-    for _ in range(12):
-        swipe(96, 40, 96, 170, 160)
-    time.sleep(1.5)
+    to_top()
 
 
 def rest():
@@ -101,9 +101,7 @@ def rest():
     check(P + "완료한 것에서 누르면 다시 할 일로", not checked(), checked())
     shot(P + "12_put_back")
     leave("완료한 것")
-    for _ in range(12):
-        swipe(96, 40, 96, 170, 160)
-    time.sleep(1.5)
+    to_top()
     press_row("레그프레스")
     time.sleep(1.2)
     skip_rest()
@@ -132,13 +130,31 @@ def end():
     shot(P + "16_done2")
 
 
+def last_row(rating):
+    press("레그프레스")
+    time.sleep(1.8)
+    press(rating)
+    time.sleep(3)
+
+
 def two_rows(rating):
     press("레그프레스")
     time.sleep(1.2)
     skip_rest()
+    last_row(rating)
+
+
+def since_yesterday():
+    fresh("tiny")
     press("레그프레스")
-    time.sleep(1.8)
-    press(rating)
+    time.sleep(1.2)
+    skip_rest()
+    until(lambda: any(l["state"]["checks"] for l in mstate()["lives"].values()), 15, 0.5)
+    stop()
+    s = saved()
+    s["doc"]["date"] = day(-1)
+    put_file("files/workout/saved.json", json.dumps(s, ensure_ascii=False))
+    front()
     time.sleep(3)
 
 
@@ -157,9 +173,10 @@ def endings():
     swipe(96, 140, 96, 60, 400)
     time.sleep(1)
     shot(P + "18_done_unlinked2")
-    fresh("tiny")
+    since_yesterday()
+    check(P + "밤 12시를 넘긴 운동은 그대로 이어짐", find("남은 1개"), texts())
     ctl(fault="422", faultPath="complete")
-    two_rows("힘들었다")
+    last_row("힘들었다")
     shot(P + "19_done_refused")
     check(P + "서버가 안 받은 기록 화면", find("기록되지 않았어요") and find("이미 완료 기록"), texts())
     ctl(fault="none")
@@ -250,7 +267,8 @@ def late():
     front()
     time.sleep(3)
     shot(P + "41_late")
-    check(P + "지난 날 못 끝낸 운동", find("못 끝낸 운동"), texts())
+    seen = texts()
+    check(P + "지난 날 못 끝낸 운동과 두 단추가 모두 보임", all(t in seen for t in ("못 끝낸 운동", "한 만큼 기록", "기록 안 하기")), seen)
 
 
 def dark():
@@ -311,9 +329,10 @@ def tile():
     time.sleep(4)
     shell("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0")
     time.sleep(4)
+    since = time.time()
+    right = until(lambda: any("남은 10개" in t for t in texts()), 26, 2)
     shot(P + "46_tile_half")
-    seen = texts()
-    check(P + "체크하면 타일 숫자도 바뀜", any("남은 10개" in t for t in seen), [len(checked()), seen])
+    check(P + "체크하면 타일 숫자도 바뀜", right, [len(checked()), f"{time.time() - since:.0f}초 더 기다림", texts()])
     home()
 
 

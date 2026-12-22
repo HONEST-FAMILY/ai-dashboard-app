@@ -71,9 +71,11 @@ def over_midnight():
     ok = ends("딱 좋았다")
     s = mstate()["sessions"]
     check("12시가 지나 끝내도 시작한 날의 기록으로 올라감", len(s) == 1 and (s[0]["date"], s[0]["done"], s[0]["total"]) == (began, 6, 6), [began, [(r["date"], r["done"], r["total"]) for r in s]])
-    seen = texts()
     shot("n06_done_after_midnight")
-    check("결과가 보이고 다음 운동은 오늘 것", ok and "근력 B" in seen and "오늘" in seen, seen)
+    scroll_to("다음 운동")
+    seen = texts()
+    shot("n06_next_is_today")
+    check("결과가 보이고 다음 운동은 오늘 것", ok and "근력 B" in seen and "오늘" in seen, [ok and label(ok), seen])
     reopen()
     check("다시 봐도 결과가 그대로", find(RESULT), texts())
 
@@ -105,7 +107,7 @@ def next_morning():
     seen = texts()
     shot("n07_left_behind")
     check("하다 만 운동은 다음 날 아침에 물어봄", "못 끝낸 운동" in seen and any("6개 중 1개" in s for s in seen), seen)
-    press("한 만큼 기록")
+    press_row("한 만큼 기록")
     until(lambda: mstate()["sessions"], 20, 1)
     time.sleep(1.5)
     s = mstate()["sessions"]

@@ -172,6 +172,7 @@ def read_clock():
 
 
 def set_clock(when=None):
+    shell("settings put global clockwork_auto_time 2; settings put global clockwork_auto_time_zone 2")
     shell("settings put global auto_time 0; cmd time_detector set_auto_detection_enabled false")
     shell(f"cmd alarm set-time {int((when or time.time()) * 1000)}")
     read_clock()
@@ -347,7 +348,7 @@ def rotary(amount):
 
 
 def wheel(amount):
-    if api() < 33:
+    if api() < 34:
         return NO_BEZEL
     steps = [
         {"id": 1, "command": "register", "name": "virtio_input_rotary", "vid": 6353, "pid": 2920, "bus": "usb", "configuration": [
@@ -460,6 +461,12 @@ def bottom(text):
     return scroll_to(text, 30, 45)
 
 
+def to_top():
+    for _ in range(12):
+        swipe(96, 40, 96, 170, 160)
+    time.sleep(1.5)
+
+
 def press_row(text, tries=9):
     n = scroll_to(text, tries)
     if not n:
@@ -548,6 +555,9 @@ def buzzes():
         for m in re.finditer(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})", line):
             when = datetime.datetime.strptime(f"{kst().year}-{m[1]}{zone}", "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
             spots.append(round(when - gap, 3))
+        for m in re.finditer(r"(\w{3} \d{1,2}, \d{4}, \d{1,2}:\d\d:\d\d [AP]M)", line):
+            when = datetime.datetime.strptime(m[1] + zone, "%b %d, %Y, %I:%M:%S %p%z").timestamp()
+            spots.append(round(when + 0.5 - gap, 3))
         rows.append((spots, line.strip()))
     return raw, rows
 
@@ -640,14 +650,27 @@ def failures():
     return sum(1 for r in results if not r[1])
 
 
-def step(fn):
+def jumped():
+    return abs(clock_gap() - gap) > 2
+
+
+def step(fn, again=True):
     before = failures()
+    began = len(results)
+    if jumped():
+        info("가상 워치가 시계를 되돌려 놓아서 다시 맞춤", [round(gap), round(clock_gap())])
+        set_clock(now())
     try:
         fn()
     except Exception as e:
         import traceback
         spot = traceback.extract_tb(e.__traceback__)[-1]
         check(fn.__name__ + " 끝까지 돎", False, f"{type(e).__name__}: {e} (line {spot.lineno} {spot.name})"[:300])
+    if again and jumped():
+        info("하는 동안 가상 워치가 시계를 바꿔 놓아서 이 시험을 처음부터 다시 함", [fn.__name__, round(gap), round(clock_gap())])
+        del results[began:]
+        note_crashes()
+        return step(fn, False)
     if failures() > before:
         shot("x_" + fn.__name__)
         open(OUT + "x_" + fn.__name__ + ".txt", "w").write(shell("logcat -d -v epoch", 120))

@@ -1,44 +1,19 @@
 {
  "watch": [
   {
-   "size": 384,
-   "part": "life-a",
+   "size": 454,
+   "part": "tour-a",
    "os": "w6"
   },
   {
-   "size": 384,
-   "part": "life-b",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "life-c",
+   "size": 454,
+   "part": "timer",
    "os": "w6"
   },
   {
    "size": 454,
    "part": "life",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "offline",
    "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "offline",
-   "os": "w5"
-  },
-  {
-   "size": 454,
-   "part": "night",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "night",
-   "os": "w5"
   },
   {
    "size": 384,
@@ -47,41 +22,36 @@
   },
   {
    "size": 384,
-   "part": "tour-a",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "tour-a",
-   "os": "w4"
-  },
-  {
-   "size": 384,
-   "part": "tour-a",
-   "os": "w3"
-  },
-  {
-   "size": 454,
    "part": "timer",
-   "os": "w4"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w3"
-  },
-  {
-   "size": 384,
-   "part": "probe-taps",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "probe-taps",
+   "part": "life",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "tour-a",
    "os": "w5"
+  },
+  {
+   "size": 454,
+   "part": "timer",
+   "os": "w4"
+  },
+  {
+   "size": 454,
+   "part": "timer",
+   "os": "w3"
   }
  ],
  "release": [
+  {
+   "size": 454,
+   "part": "release",
+   "os": "w6"
+  },
   {
    "size": 384,
    "part": "release",

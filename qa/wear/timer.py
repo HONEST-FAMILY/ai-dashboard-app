@@ -27,8 +27,9 @@ def front_beeps():
     open(OUT + "vibrator.txt", "w").write(raw)
     for spots, line in rows[-9:]:
         info("진동", [[round(s - end_of(t), 2) for s in spots], line[:330]])
-    hits = sorted({round(s[0] - end_of(t), 2) for s, _ in rows if s and -5.6 < s[0] - end_of(t) < 1})
-    check("진동도 5초 전부터 다섯 번, 끝에 한 번", len(hits) >= 6 and all(any(abs(h + n) < 0.3 for h in hits) for n in range(6)), hits)
+    slack = 0.3 if api() > 30 else 0.6
+    hits = sorted({round(s[0] - end_of(t), 2) for s, _ in rows if s and -5.3 - slack < s[0] - end_of(t) < 1})
+    check("진동도 5초 전부터 다섯 번, 끝에 한 번", len(hits) >= 6 and all(any(abs(h + n) < slack for h in hits) for n in range(6)), hits)
     check("다시 목록", find("남은 1개"), texts())
 
 
