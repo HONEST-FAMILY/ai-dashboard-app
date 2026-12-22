@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.AppConfig
@@ -71,7 +72,7 @@ class TimerNotices(private val context: Context) {
         if (row != null) {
             builder.setContentTitle(if (loud) "쉬는 시간 끝, 시작하세요" else "지금 할 차례")
                 .setContentText(row.text)
-                .addAction(0, "세트 완료", service(TimerService.ACTION_SET_DONE, 4))
+                .addAction(0, "세트 완료", done(row.key))
         } else if (loud) {
             builder.setContentTitle("시간 끝").setContentText("체력훈련으로 돌아가기")
         } else {
@@ -97,10 +98,20 @@ class TimerNotices(private val context: Context) {
         return PendingIntent.getActivity(context, 5, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun service(action: String, code: Int, seconds: Int = 0): PendingIntent = PendingIntent.getForegroundService(
+    private fun service(action: String, code: Int, seconds: Int = 0): PendingIntent =
+        service(code, Intent(context, TimerService::class.java).setAction(action).putExtra(TimerService.EXTRA_SECONDS, seconds))
+
+    private fun done(key: String): PendingIntent = service(
+        4,
+        Intent(context, TimerService::class.java).setAction(TimerService.ACTION_SET_DONE)
+            .setData(Uri.fromParts("set", key, null))
+            .putExtra(TimerService.EXTRA_KEY, key)
+    )
+
+    private fun service(code: Int, intent: Intent): PendingIntent = PendingIntent.getForegroundService(
         context,
         code,
-        Intent(context, TimerService::class.java).setAction(action).putExtra(TimerService.EXTRA_SECONDS, seconds),
+        intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 

@@ -90,7 +90,10 @@ class VoiceTalkActivity : AppCompatActivity() {
     private fun render() {
         val state = VoiceCenter.state
         val order = state.order
-        if (VoiceCenter.talking) talked = true
+        if (VoiceCenter.talking) {
+            talked = true
+            handler.removeCallbacksAndMessages(null)
+        }
         val listening = state.phase == Phase.HEARING
         val thinking = state.phase == Phase.THINKING
         val made = order != null && order.made && order.status != "cancelled"
@@ -108,6 +111,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         moreWave.mode = if (settled && listening) VoiceWave.Mode.HEARING else VoiceWave.Mode.STILL
         when {
             thinking -> say("정리하고 있어요", order?.title ?: "")
+            order != null && order.status == "cancelled" && order.title == null -> say("취소할 것이 없어요", "방금 시킨 이슈가 없어요")
             order != null && order.status == "cancelled" -> say("취소했어요", order.title ?: "")
             asking -> say("어느 프로젝트인지 말씀해 주세요", order?.title ?: "")
             made -> say(order?.title ?: "", order?.project ?: "")

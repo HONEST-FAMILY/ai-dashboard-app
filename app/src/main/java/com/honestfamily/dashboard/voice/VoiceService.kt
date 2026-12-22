@@ -31,7 +31,7 @@ class VoiceService : Service(), TalkHost {
     private val routing = HandlerThread("voice-route")
     private lateinit var route: Handler
     private val talker = Executors.newSingleThreadExecutor()
-    private val network = Executors.newCachedThreadPool()
+    private val models = Any()
     private lateinit var ear: Ear
     private lateinit var earphone: EarphoneMic
     private lateinit var around: Around
@@ -46,18 +46,23 @@ class VoiceService : Service(), TalkHost {
     private var speech: Future<ByteArray?>? = null
     private var trigger = WAKE
     private var lastLoudest = 0.0
+    private var lastStart = 0
+    private var deafBlocks = 0
 
     @Volatile private var watcher: WakeWatcher? = null
     @Volatile private var detector: SpeechDetector? = null
     @Volatile private var capture: Capture? = null
     @Volatile private var mic = Mic.OFF
     @Volatile private var interrupted = false
+    @Volatile private var phoned = false
     @Volatile private var quit = AtomicBoolean(false)
     @Volatile private var closing = false
 
     override val stopped: Boolean get() = interrupted || closing
 
     override val dropped: Boolean get() = quit.get()
+
+    override val called: Boolean get() = phoned
 
     private val waiting: Boolean get() = VoicePrefs.on(this) || VoiceCenter.practising
 
@@ -66,7 +71,7 @@ class VoiceService : Service(), TalkHost {
         routing.start()
         route = Handler(routing.looper)
         ear = Ear { pcm, length -> sound(pcm, length) }
-        earphone = EarphoneMic(this)
+        earphone = EarphoneMic(this) { earphoneLost() }
         around = Around(this, main, earphone) { settleSoon() }
         speaker = Speaker(this)
         notices = VoiceNotices(this)
@@ -77,7 +82,7 @@ class VoiceService : Service(), TalkHost {
         TimerCenter.listen(timerChanged)
         VoiceCenter.listen(stateChanged)
         OrderStore.clean(this)
-        if (OrderStore.waiting(this).isNotEmpty()) OrderWorker.schedule(this)
+        sendStored()
         route.post { prepare() }
         running = this
     }
@@ -85,9 +90,11 @@ class VoiceService : Service(), TalkHost {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         if (intent?.action == ACTION_OFF) {
             VoicePrefs.setOn(this, false)
             VoiceCenter.stopPractice()
+            giveUp()
             leave()
             return START_NOT_STICKY
         }
@@ -110,13 +117,11 @@ class VoiceService : Service(), TalkHost {
         around.unwatch()
         main.removeCallbacksAndMessages(null)
         talker.shutdown()
-        network.shutdown()
         route.removeCallbacksAndMessages(null)
         route.post {
-            ear.close()
-            earphone.release()
+            val still = closeEar()
             speaker.close()
-            release()
+            if (still) closeModels()
             routing.quitSafely()
         }
         VoiceCenter.change { VoiceState() }
@@ -125,9 +130,35 @@ class VoiceService : Service(), TalkHost {
 
     fun reload() {
         route.post {
+            val before = watcher
             watcher = null
+            before?.close()
             prepare()
         }
+    }
+
+    @Synchronized
+    private fun closeEar(): Boolean {
+        val still = ear.close()
+        earphone.release()
+        release()
+        return still
+    }
+
+    private fun closeModels() = synchronized(models) {
+        watcher?.close()
+        watcher = null
+        detector?.close()
+        detector = null
+    }
+
+    private fun sendStored() {
+        if (OrderStore.waiting(this).isNotEmpty()) OrderWorker.schedule(this)
+    }
+
+    private fun earphoneLost() {
+        around.earphoneFailedAt = SystemClock.elapsedRealtime()
+        settleSoon()
     }
 
     fun hush() {
@@ -146,11 +177,14 @@ class VoiceService : Service(), TalkHost {
     }
 
     private fun prepare() {
-        try {
-            if (detector == null) detector = SpeechDetector(asset("voice/speech.onnx"))
-            if (watcher == null) watcher = WakeModel.load(this)
-        } catch (e: Exception) {
-            Log.w(TAG, "voice models", e)
+        synchronized(models) {
+            if (closing) return
+            try {
+                if (detector == null) detector = SpeechDetector(asset("voice/speech.onnx"))
+                if (watcher == null && waiting) watcher = WakeModel.load(this)
+            } catch (e: Exception) {
+                Log.w(TAG, "voice models", e)
+            }
         }
     }
 
@@ -168,6 +202,8 @@ class VoiceService : Service(), TalkHost {
         val heard = watcher.accept(pcm, length)
         VoiceCenter.score = watcher.score
         VoiceCenter.loudness = watcher.loudness
+        if (mic == Mic.EARPHONE && watcher.loudness == 0.0) deafBlocks++ else deafBlocks = 0
+        if (deafBlocks == DEAF_BLOCKS) earphoneLost()
         if (ear.silenced != VoiceCenter.state.silenced) VoiceCenter.change { it.copy(silenced = ear.silenced) }
         if (!heard) return
         if (VoiceCenter.practising) {
@@ -193,13 +229,15 @@ class VoiceService : Service(), TalkHost {
                 busy.set(false)
                 watcher?.reset()
                 VoiceCenter.change { it.copy(phase = Phase.WAITING, speaking = false) }
-                if (waiting) settleSoon() else main.post { leave() }
+                sendStored()
+                if (waiting) settleSoon() else main.post { if (!busy.get() && !waiting) leave() }
             }
         }
     }
 
     private fun converse() {
         interrupted = false
+        phoned = false
         quit = AtomicBoolean(false)
         buzz()
         VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null, clip = null) }
@@ -222,8 +260,11 @@ class VoiceService : Service(), TalkHost {
         val look = around.look(ear.open)
         if (busy.get()) {
             if (look.inCall) {
+                phoned = true
                 interrupted = true
                 speaker.cut()
+            } else if (mic == Mic.EARPHONE && (earphone.connected() == null || now - around.earphoneFailedAt < JUST_NOW_MS)) {
+                use(Mic.PHONE)
             }
             return
         }
@@ -236,12 +277,13 @@ class VoiceService : Service(), TalkHost {
         use(MicRule.forWaiting(look, now))
         VoiceCenter.change { it.copy(phase = if (mic == Mic.OFF) Phase.RESTING else Phase.WAITING) }
         route.removeCallbacks(settleNow)
-        val again = if (watcher == null || detector == null) MODEL_RETRY_MS else MicRule.checkAgainIn(look, now)
+        val again = if (watcher == null || detector == null) MODEL_RETRY_MS else MicRule.checkAgainIn(around.look(ear.open), now)
         if (again != null) route.postDelayed(settleNow, again + 200)
     }
 
     @Synchronized
     private fun use(wanted: Mic) {
+        if (closing) return
         var now = wanted
         when (wanted) {
             Mic.OFF -> {
@@ -267,6 +309,7 @@ class VoiceService : Service(), TalkHost {
             }
         }
         if (now != mic) watcher?.reset()
+        deafBlocks = 0
         mic = now
         speaker.throughEarphoneMic = now == Mic.EARPHONE
         val name = earphone.connected()?.let { EarphoneMic.nameOf(it) }
@@ -299,8 +342,9 @@ class VoiceService : Service(), TalkHost {
             OrderStore.remove(this, id)
             return null
         }
-        if (keep) OrderStore.keep(this, id, at, trigger)
-        return Recording(id, taking.spokenMs)
+        val cut = phoned && !taking.finished
+        if (keep) OrderStore.keep(this, id, at, trigger, cut)
+        return Recording(id, taking.spokenMs, cut)
     }
 
     override fun play(clip: String) {
@@ -311,8 +355,7 @@ class VoiceService : Service(), TalkHost {
 
     override fun playWhile(clip: String, work: () -> Answer): Answer {
         VoiceCenter.change { it.copy(phase = Phase.THINKING) }
-        val mine = quit
-        val answer = network.submit(Callable { work().also { if (mine.get()) cancel(it.order) } })
+        val answer = network.submit(Callable { work() })
         play(clip)
         val until = SystemClock.elapsedRealtime() + ANSWER_MAX_MS
         while (!dropped && SystemClock.elapsedRealtime() < until) {
@@ -351,14 +394,15 @@ class VoiceService : Service(), TalkHost {
 
     override fun send(recording: Recording, trigger: String): Answer {
         val stored = OrderStore.waiting(this).firstOrNull { it.clientId == recording.clientId } ?: return Answer(null)
-        val reply = VoiceApi.send(this, stored.sound, stored.clientId, stored.spokenAt, stored.trigger)
-        return Answer(reply.order, reply.code == VoiceApi.OFFLINE)
+        return answer(VoiceApi.send(this, stored))
     }
 
     override fun follow(order: VoiceOrder, recording: Recording): Answer {
-        val reply = VoiceApi.follow(this, order.id, OrderStore.soundFile(this, recording.clientId))
-        return Answer(reply.order, reply.code == VoiceApi.OFFLINE)
+        return answer(VoiceApi.follow(this, order.id, OrderStore.soundFile(this, recording.clientId)))
     }
+
+    private fun answer(reply: VoiceApi.Reply): Answer =
+        Answer(reply.order, reply.code == VoiceApi.OFFLINE, reply.code == VoiceApi.UNREADABLE)
 
     override fun start(order: VoiceOrder): VoiceOrder? {
         val app = applicationContext
@@ -375,14 +419,18 @@ class VoiceService : Service(), TalkHost {
 
     override fun drop(recording: Recording) = OrderStore.remove(this, recording.clientId)
 
-    override fun forget(recording: Recording, order: VoiceOrder?) {
+    override fun forget(recording: Recording) {
         drop(recording)
-        if (order != null) network.execute { cancel(order) }
+        val app = applicationContext
+        network.execute {
+            for (wait in FORGET_AFTER_MS) {
+                SystemClock.sleep(wait)
+                if (VoiceApi.forget(app, recording.clientId)) break
+            }
+        }
     }
 
-    private fun cancel(order: VoiceOrder?) {
-        if (order != null) VoiceApi.cancel(applicationContext, order.id)
-    }
+    override fun unheard(order: VoiceOrder, cut: Boolean) = notices.late(order, cut)
 
     override fun show(order: VoiceOrder) {
         prefetch(order)
@@ -424,7 +472,7 @@ class VoiceService : Service(), TalkHost {
 
     private fun leave() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStart)
     }
 
     private fun hold() = wake.acquire(WAKE_LOCK_MS)
@@ -446,6 +494,10 @@ class VoiceService : Service(), TalkHost {
         private const val ANSWER_CHECK_MS = 200L
         private const val WORTH_KEEPING_MS = 1_000L
         private const val DEAF = 2.0
+        private const val DEAF_BLOCKS = 30 * Ear.RATE / Ear.BLOCK
+        private const val JUST_NOW_MS = 1_500L
+        private val FORGET_AFTER_MS = longArrayOf(0L, 3_000L, 15_000L)
+        private val network = Executors.newCachedThreadPool()
         private const val EAR_START_MS = 1_000L
         private const val MODEL_RETRY_MS = 5_000L
         private const val WAKE_LOCK_MS = 12 * 60 * 60 * 1000L

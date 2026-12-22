@@ -53,7 +53,19 @@ class VoiceNotices(private val context: Context) {
 
     fun result(order: VoiceOrder) = show(order, true)
 
-    fun late(order: VoiceOrder) = show(order, false)
+    fun late(order: VoiceOrder, cut: Boolean = false) {
+        if (order.status == "empty") unreadable() else show(order, false, cut)
+    }
+
+    fun unreadable() {
+        val notice = base(RESULT)
+            .setContentTitle("말씀을 알아듣지 못했어요")
+            .setContentText("저장해 둔 말을 글로 옮기지 못했어요. 누르면 다시 말할 수 있어요")
+            .setAutoCancel(true)
+            .setContentIntent(screen(VoiceTalkActivity::class.java, 16))
+            .build()
+        notify(UNREADABLE_ID, notice)
+    }
 
     fun hideResult() = manager.cancel(RESULT_ID)
 
@@ -69,7 +81,7 @@ class VoiceNotices(private val context: Context) {
 
     fun clearOff() = manager.cancel(OFF_ID)
 
-    private fun show(order: VoiceOrder, spoken: Boolean) {
+    private fun show(order: VoiceOrder, spoken: Boolean, cut: Boolean = false) {
         val builder = base(RESULT).setAutoCancel(true).setSilent(spoken)
         when {
             order.status == "cancelled" -> {
@@ -77,7 +89,7 @@ class VoiceNotices(private val context: Context) {
                 return
             }
             order.made -> {
-                val made = context.getString(R.string.voice_made)
+                val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
                 val where = listOfNotNull(made, order.project).joinToString(" · ")
                 builder.setContentTitle(order.title ?: made)
                     .setContentText(where)
@@ -144,6 +156,7 @@ class VoiceNotices(private val context: Context) {
         const val LISTENING_ID = 2930
         private const val RESULT_ID = 2931
         private const val OFF_ID = 2932
+        private const val UNREADABLE_ID = 2933
         private const val LISTENING = "voice_listening"
         private const val RESULT = "voice_result"
         private const val STOPPED = "voice_stopped"

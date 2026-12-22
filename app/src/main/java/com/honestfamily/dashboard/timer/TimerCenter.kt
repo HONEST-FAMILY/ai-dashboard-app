@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.timer
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.Api
 import com.honestfamily.dashboard.AppConfig
@@ -10,17 +11,22 @@ import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
-data class Turn(val date: String?, val slot: String?, val queue: List<QueueRow>)
-
 object TimerCenter {
     private const val PREFS = "workout_timer"
     private const val KEY_TIMER = "timer"
     private const val KEY_LAST = "last"
     private const val KEY_CHECKS = "checks"
     private const val KEEP_CHECKS = 80
+    private const val LONGEST_MS = 3 * 60 * 60 * 1000L
+    private val TRY_AGAIN = setOf(401, 408, 419, 425, 429)
 
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private val network = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var checkedAt = -Turn.AGAIN_MS
+
+    fun sinceCheck(): Long = SystemClock.elapsedRealtime() - checkedAt
 
     fun listen(listener: () -> Unit) {
         listeners.add(listener)
@@ -32,6 +38,7 @@ object TimerCenter {
 
     fun start(context: Context, json: String?) {
         val timer = WorkoutTimer.parse(json) ?: return
+        if (timer.endsAt - System.currentTimeMillis() > LONGEST_MS) return
         val intent = Intent(context, TimerService::class.java)
             .setAction(TimerService.ACTION_START)
             .putExtra(TimerService.EXTRA_TIMER, timer.json().toString())
@@ -76,6 +83,14 @@ object TimerCenter {
     }
 
     fun check(context: Context, turn: Turn, key: String, at: Long) {
+        checkedAt = SystemClock.elapsedRealtime()
+        keep(context, turn, key, at)
+        changed()
+        send(context)
+    }
+
+    @Synchronized
+    private fun keep(context: Context, turn: Turn, key: String, at: Long) {
         val list = checks(context)
         list.put(
             JSONObject().put("date", turn.date ?: JSONObject.NULL).put("slot", turn.slot ?: JSONObject.NULL)
@@ -84,8 +99,6 @@ object TimerCenter {
         val kept = JSONArray()
         for (i in maxOf(0, list.length() - KEEP_CHECKS) until list.length()) kept.put(list.get(i))
         prefs(context).edit().putString(KEY_CHECKS, kept.toString()).commit()
-        changed()
-        send(context)
     }
 
     fun send(context: Context) {
@@ -107,7 +120,7 @@ object TimerCenter {
             val body = JSONObject().put("date", date).put("slot", slot).put("device", "phone")
                 .put("state", JSONObject().put("checks", marks))
             val code = Api.post("/fitness/live", token, body.toString())
-            if (code in 200..299 || code in 400..499) markSent(context, items) else ok = false
+            if (code in 200..299 || (code in 400..499 && code !in TRY_AGAIN)) markSent(context, items) else ok = false
         }
         return ok
     }

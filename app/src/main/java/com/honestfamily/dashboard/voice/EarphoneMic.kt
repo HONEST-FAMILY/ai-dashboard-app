@@ -4,12 +4,20 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class EarphoneMic(private val context: Context) {
+class EarphoneMic(private val context: Context, private val lost: () -> Unit = {}) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var watching: Any? = null
+
+    @Volatile
+    private var heldId = 0
+
+    @Volatile
+    private var heldAt = 0L
 
     @Volatile
     var held = false
@@ -26,7 +34,13 @@ class EarphoneMic(private val context: Context) {
     fun release() {
         if (!held || Build.VERSION.SDK_INT < 31) return
         held = false
+        (watching as? AudioManager.OnCommunicationDeviceChangedListener)?.let { audio.removeOnCommunicationDeviceChangedListener(it) }
+        watching = null
         audio.clearCommunicationDevice()
+    }
+
+    fun linkDropped() {
+        if (held && SystemClock.elapsedRealtime() - heldAt > SETTLE_MS) lost()
     }
 
     @RequiresApi(31)
@@ -46,8 +60,18 @@ class EarphoneMic(private val context: Context) {
         }
         held = true
         val from = if (taken) input(target) else null
-        if (from == null) release()
+        if (from == null) release() else watch(target)
         return from
+    }
+
+    @RequiresApi(31)
+    private fun watch(target: AudioDeviceInfo) {
+        heldId = target.id
+        heldAt = SystemClock.elapsedRealtime()
+        if (watching != null) return
+        val listener = AudioManager.OnCommunicationDeviceChangedListener { if (held && it?.id != heldId) lost() }
+        audio.addOnCommunicationDeviceChangedListener({ it.run() }, listener)
+        watching = listener
     }
 
     @RequiresApi(31)
@@ -66,6 +90,7 @@ class EarphoneMic(private val context: Context) {
 
     companion object {
         private const val WAIT_MS = 3_000L
+        private const val SETTLE_MS = 2_500L
 
         fun nameOf(device: AudioDeviceInfo): String = device.productName?.toString()?.trim().orEmpty()
     }
