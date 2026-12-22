@@ -61,7 +61,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private val app: Application get() = getApplication()
     private val handler = Handler(Looper.getMainLooper())
-    private val network = WatchNetwork(app)
+    private val network = WatchNetwork(app, ::note)
     private val finder = WatchFinder(app, ::note) { onSeen() }
     private val worker = Executors.newCachedThreadPool()
     private val turn = AtomicInteger()
