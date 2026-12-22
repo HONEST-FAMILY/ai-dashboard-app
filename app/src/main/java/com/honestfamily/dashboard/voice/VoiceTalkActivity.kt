@@ -96,6 +96,10 @@ class VoiceTalkActivity : AppCompatActivity() {
                 listOfNotNull(order.project, if (state.phase == Phase.HEARING) "더 하실 말씀이 있으면 이어서 하세요" else "이슈로 등록했어요").joinToString(" · ")
             )
             state.phase == Phase.HEARING -> say("듣고 있어요", "말씀을 멈추면 알아서 정리해요")
+            state.clip == VoiceTalk.AGAIN -> say("잘 못 들었어요", "다시 말씀해 주세요")
+            state.clip == VoiceTalk.SAVED_OFFLINE -> say("인터넷이 안 돼서 저장해 뒀어요", "연결되면 바로 등록할게요")
+            state.clip == VoiceTalk.FAILED -> say("지금은 등록을 못 했어요", "저장해 두고 다시 해 볼게요")
+            state.clip == VoiceTalk.NOTHING -> say("네, 그럼 들어가 볼게요", "")
             else -> say("네, 말씀 부탁드려요", "")
         }
         val made = order != null && order.made && order.status != "cancelled"

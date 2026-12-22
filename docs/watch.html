@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>갤럭시워치 시간표 미리보기</title>
+<title>갤럭시워치에 설치하고 쓰기</title>
 <style>
   :root{ --bg:#f6f8f5; --panel:#ffffff; --border:#eaece6; --text:#0f150e; --muted:#8b938a; --accent:#02955a; }
   *{box-sizing:border-box}
@@ -22,15 +22,48 @@
   .btn.now{background:var(--accent);color:#fff;border-color:var(--accent)}
   .legend{font-size:12px;color:var(--muted);line-height:1.7;margin:16px 2px 0}
   .legend b{color:var(--text)}
+  h2{font-size:15px;margin:26px 0 8px}
+  .step{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:0 0 8px;font-size:13.5px;line-height:1.7}
+  .step b{display:block;font-size:14px;margin-bottom:2px}
+  .step ol,.step ul{margin:4px 0 0;padding-left:19px}
+  .step li{margin:2px 0}
+  .small{font-size:12px;color:var(--muted);line-height:1.7;margin:8px 2px 0}
   .back{display:inline-block;font-size:12.5px;color:var(--accent);text-decoration:none;margin-bottom:4px}
 </style>
 </head>
 <body>
 <div class="frame">
   <a class="back" href="./index.html">← 홈 위젯 미리보기</a>
-  <h1>갤럭시워치 “시간표” 미리보기</h1>
-  <p class="note">실제 워치 앱과 같은 화면입니다. 지금 시간에 걸린 일정이 뜨고, 원형 게이지가 <b>남은 시간</b>만큼 줄어듭니다.
-  화면 좌·우를 누르거나 아래 버튼으로 이전/다음 일정을 넘길 수 있어요. 아래 예시는 지금 시각 기준으로 만들어졌습니다.</p>
+  <h1>갤럭시워치에 설치하고 쓰기</h1>
+  <p class="note">워치 앱 하나에 <b>체력훈련</b>과 <b>시간표</b>가 함께 들어 있습니다. 갤럭시워치4부터 되고, 컴퓨터 없이 폰만으로 설치합니다.</p>
+
+  <h2>설치하기 (처음 한 번, 3분쯤)</h2>
+  <div class="step"><b>1. 폰</b>
+    AI 대시보드 앱을 4.0 이상으로 설치하고 로그인합니다. 메뉴의 <b style="display:inline">워치 연결</b>에서 “이 폰에서 워치에 설치하기”를 누릅니다.</div>
+  <div class="step"><b>2. 워치: 개발자 옵션 꺼내기</b>
+    <ol><li>폰과 같은 와이파이에 연결합니다. (설정 → 연결 → Wi-Fi)</li>
+    <li>설정 맨 아래 ‘워치 정보’ → ‘소프트웨어 정보’를 엽니다.</li>
+    <li>‘소프트웨어 버전’을 빠르게 7번 누릅니다.</li></ol></div>
+  <div class="step"><b>3. 워치: 스위치 켜기</b>
+    <ol><li>설정 맨 아래 ‘개발자 옵션’을 엽니다.</li>
+    <li>‘ADB 디버깅’을 켭니다.</li>
+    <li>‘무선 디버깅’을 켭니다. 영어로 물으면 ‘Always allow on this network’와 ‘Allow’를 누릅니다.</li>
+    <li>‘무선 디버깅’ 화면에서 ‘새 기기 등록’을 누르면 숫자 6자리가 나옵니다.</li></ol></div>
+  <div class="step"><b>4. 폰: 숫자 6자리 적기</b>
+    워치에 보이는 숫자를 폰에 적으면 저절로 설치하고 워치에서 앱을 엽니다. 폰에 로그인돼 있으면 워치도 저절로 로그인됩니다.</div>
+  <p class="small">설치가 끝나면 워치의 ‘무선 디버깅’은 꺼 두세요. 새 버전이 나오면 폰의 같은 화면에서 한 번만 누르면 됩니다.<br>
+  로그인이 저절로 안 되면 워치에 글자 6개가 뜹니다. 폰 대시보드의 ‘워치 연결’에 그대로 적으면 됩니다.</p>
+
+  <h2>체력훈련 쓰기</h2>
+  <div class="step">
+    <ul><li>워치 앱 목록에서 <b style="display:inline">체력훈련</b>을 엽니다. 오늘 할 세트가 한 줄씩 모두 보입니다.</li>
+    <li>한 세트를 하고 동그라미를 누르면 체크되고, 쉬는 시간이 저절로 흘러갑니다.</li>
+    <li>쉬는 시간은 −5초·+5초로 바꾸고, 5초 전부터 “삑” 소리와 진동이 나옵니다.</li>
+    <li>수영도 똑같이 “자유형 25m”가 횟수만큼 나뉘어 있어 하나씩 체크합니다.</li>
+    <li>인터넷이 끊겨도 쓸 수 있고, 연결되면 폰 대시보드의 체력훈련과 저절로 맞춰집니다.</li></ul></div>
+
+  <h2>시간표 쓰기</h2>
+  <p class="note">지금 시간에 걸린 일정이 뜨고, 원형 게이지가 <b>남은 시간</b>만큼 줄어듭니다. 화면 좌·우를 누르거나 아래 버튼으로 이전/다음 일정을 넘길 수 있습니다. 아래는 지금 시각 기준으로 만든 예시입니다.</p>
 
   <div class="watch">
     <div class="bezel">

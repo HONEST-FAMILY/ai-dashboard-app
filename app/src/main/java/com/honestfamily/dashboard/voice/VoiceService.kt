@@ -187,7 +187,7 @@ class VoiceService : Service(), TalkHost {
     private fun converse() {
         interrupted = false
         buzz()
-        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null) }
+        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null, clip = null) }
         if (VoiceCenter.screenOpen) main.post { VoiceTalkActivity.open(this) }
         hold()
         prepare()
@@ -240,6 +240,8 @@ class VoiceService : Service(), TalkHost {
             }
             Mic.EARPHONE -> {
                 hold()
+                if (!ear.open) ear.open(null)
+                ear.awaitWorking(EAR_START_MS)
                 val from = earphone.take()
                 if (from == null) {
                     around.earphoneFailedAt = SystemClock.elapsedRealtime()
@@ -287,6 +289,7 @@ class VoiceService : Service(), TalkHost {
 
     override fun play(clip: String) {
         if (stopped) return
+        VoiceCenter.change { it.copy(clip = clip) }
         speaking { speaker.play(clip) }
     }
 
@@ -363,7 +366,7 @@ class VoiceService : Service(), TalkHost {
     private fun shown() {
         val state = VoiceCenter.state
         if (closing || state.phase == Phase.OFF) return
-        val seen = state.copy(order = null, speaking = false, earphoneName = null)
+        val seen = state.copy(order = null, speaking = false, earphoneName = null, clip = null)
         if (seen == words) return
         words = seen
         notices.update(state)
@@ -410,6 +413,7 @@ class VoiceService : Service(), TalkHost {
         private const val ANSWER_MAX_MS = 75_000L
         private const val WORTH_KEEPING_MS = 1_000L
         private const val DEAF = 2.0
+        private const val EAR_START_MS = 1_000L
         private const val WAKE_LOCK_MS = 12 * 60 * 60 * 1000L
 
         @Volatile
