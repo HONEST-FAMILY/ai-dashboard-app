@@ -1,11 +1,11 @@
-name: 가상 폰 시험
+name: 가상 폰 소리 확인
 
 on:
   push:
-    branches: ['ci/device**']
+    branches: ['ci/audio**']
 
 concurrency:
-  group: device-${{ github.ref }}
+  group: audio-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [timer, voice, boot]
+        part: [pa, plain, alsa, none]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -66,12 +66,12 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          (sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 > /dev/null) &
+          (sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 libpulse-dev libasound2-plugins libasound2-dev > /dev/null) &
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" > /dev/null
           wait
-          pip install -q numpy
+          pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
           pulseaudio --version; "$ANDROID_HOME/emulator/emulator" -version | head -1
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: 가상 폰 켜기
@@ -85,14 +85,22 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n p37 -k "system-images;android-37.0;google_apis;x86_64" -d pixel_7 --force
           printf 'hw.audioInput=yes\nhw.audioOutput=yes\nhw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$HOME/.android/avd/p37.avd/config.ini"
           mkdir -p out
-          nohup "$ANDROID_HOME/emulator/emulator" -avd p37 -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 4 -audio pa -allow-host-audio > out/emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -help-audio
+          export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+          case ${{ matrix.part }} in
+            pa) FLAGS="-audio pa" ;;
+            plain) FLAGS="" ;;
+            alsa) FLAGS="-audio alsa"; printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > "$HOME/.asoundrc" ;;
+            none) FLAGS="-audio none" ;;
+          esac
+          nohup "$ANDROID_HOME/emulator/emulator" -avd p37 -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 4 $FLAGS -allow-host-audio -grpc 8580 > out/emulator.log 2>&1 &
           OUT="$PWD/out/" nohup node qa/device/mock.mjs > out/mock.out 2>&1 &
           for i in $(seq 1 60); do adb devices | grep -q emulator && break; sleep 1; done
           adb devices
       - name: 시험
         env:
           OUT: ${{ github.workspace }}/out/
-        run: python3 qa/device/${{ matrix.part }}.py
+        run: python3 qa/device/audio_probe.py
       - name: 소리 장치
         if: always()
         run: |

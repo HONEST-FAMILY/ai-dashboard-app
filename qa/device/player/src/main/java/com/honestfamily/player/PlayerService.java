@@ -39,6 +39,11 @@ public class PlayerService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && intent.getIntExtra("listen", 0) > 0) {
+            int hz = intent.getIntExtra("listen", 0);
+            new Thread(() -> listen(hz)).start();
+            return START_NOT_STICKY;
+        }
         if (track == null) play(intent == null ? 300 : intent.getIntExtra("hz", 300));
         return START_NOT_STICKY;
     }
@@ -67,6 +72,26 @@ public class PlayerService extends Service {
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "영상").build());
         session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1).build());
         session.setActive(true);
+    }
+
+    private void listen(int hz) {
+        int rate = 16000;
+        int size = android.media.AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) * 4;
+        android.media.AudioRecord record = new android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size);
+        record.startRecording();
+        short[] part = new short[1600];
+        for (int k = 0; k < 40; k++) {
+            int got = record.read(part, 0, part.length);
+            double re = 0, im = 0, sum = 0;
+            for (int i = 0; i < got; i++) {
+                re += part[i] * Math.cos(2 * Math.PI * hz * i / rate);
+                im += part[i] * Math.sin(2 * Math.PI * hz * i / rate);
+                sum += part[i] * (double) part[i];
+            }
+            if (k % 5 == 0) Log.i("QaPlayer", "mic level " + Math.round(Math.sqrt(sum / Math.max(1, got))) + " at " + hz + " Hz " + Math.round(2 * Math.hypot(re, im) / Math.max(1, got)));
+        }
+        record.release();
     }
 
     @Override
