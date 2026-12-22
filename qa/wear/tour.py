@@ -4,7 +4,13 @@ check("부팅", boot_wait(), shell("getprop ro.build.version.release") + " · " 
 info("설치", install())
 info("진동 장치", shell("cmd vibrator_manager list"))
 info("돌리는 테두리 종류", [f for f in shell("pm list features").split() if "rotary" in f or "watch" in f])
-P = ""
+P = sys.argv[1] if len(sys.argv) > 1 else "a"
+SCALE = {"a": 1.0, "b": 1.24}[P]
+
+
+def leave(name):
+    back_swipe()
+    check(P + f"{name}에서 오른쪽으로 밀면 목록", find("남은") or find("쉬는 중") or find("하는 중"), texts())
 
 
 def first():
@@ -33,7 +39,7 @@ def detail():
     time.sleep(0.8)
     check(P + "무게 5kg 씩 두 번", find("110kg"), texts())
     shot(P + "05_weight")
-    back_swipe()
+    leave("자세히")
     check(P + "바꾼 무게가 목록에", find("110kg × 10회"), texts())
 
 
@@ -59,25 +65,26 @@ def menu():
     swipe(96, 140, 96, 50, 400)
     time.sleep(0.8)
     shot(P + "09_options2")
-    back_swipe()
+    leave("설정")
     for _ in range(8):
         swipe(96, 60, 96, 150, 200)
     time.sleep(1)
 
 
 def rest():
-    press("레그프레스")
+    press_row("레그프레스")
     time.sleep(1.2)
     shot(P + "10_rest")
     t = timer()
     check(P + "체크하면 쉬는 시간이 저절로", t and t["rest"] and t["key"].startswith("leg_press") and t["span"] == 120000, t)
-    back_swipe()
+    leave("쉬는 화면")
     shot(P + "11_mini")
     scroll_to("완료한 것", 14, 80)
     press("완료한 것")
     time.sleep(1)
     shot(P + "12_checked")
-    back_swipe()
+    check(P + "완료한 것 목록", find("누르면 다시 할 일로 돌아가요"), texts())
+    leave("완료한 것")
 
 
 def end():
@@ -85,6 +92,10 @@ def end():
     press("여기까지 하고")
     time.sleep(1)
     shot(P + "13_stop")
+    leave("끝내기 물음")
+    scroll_to("여기까지 하고", 14, 80)
+    press("여기까지 하고")
+    time.sleep(1)
     press("끝내기", False)
     time.sleep(1.2)
     shot(P + "14_feel")
@@ -111,8 +122,7 @@ def quick():
     for _ in range(2):
         press("레그프레스")
         time.sleep(1.3)
-        tap(96, 157)
-        time.sleep(1)
+        skip_rest()
     press("플랭크")
     time.sleep(1.5)
     shot(P + "23_work")
@@ -124,7 +134,7 @@ def quick():
     shot(P + "25_hard")
     time.sleep(8)
     shot(P + "26_chain")
-    back_swipe()
+    leave("재는 화면")
     shot(P + "27_mini_work")
 
 
@@ -137,7 +147,7 @@ def swim():
     press("킥판")
     time.sleep(1.2)
     shot(P + "32_swim_rest")
-    back_swipe()
+    leave("수영 쉬는 화면")
     shot(P + "33_swim_mini")
     fresh("interval")
     shot(P + "34_interval")
@@ -176,8 +186,7 @@ def late():
     fresh("strength")
     press("레그프레스")
     time.sleep(1.5)
-    tap(96, 157)
-    time.sleep(1)
+    skip_rest()
     stop()
     s = saved()
     s["doc"]["date"] = "2020-01-01"
@@ -200,14 +209,14 @@ def dark():
     shot(P + "42_ambient_rest")
     wake_key()
     time.sleep(1.5)
-    tap(96, 157)
-    time.sleep(1.2)
+    skip_rest()
+    time.sleep(0.8)
     sleep_key()
     time.sleep(4)
     shot(P + "43_ambient_list")
     wake_key()
     time.sleep(1)
-    press("워밍업")
+    press_row("워밍업")
     time.sleep(1.5)
     sleep_key()
     time.sleep(4)
@@ -241,11 +250,33 @@ def launcher():
     shot(P + "51_schedule")
 
 
-for scale, P in ((1.0, "a"), (1.24, "b")):
-    shell(f"settings put system font_scale {scale}")
-    for part in (first, detail, menu, rest, end, quick, swim, days, late, dark, tile):
-        step(part)
-shell("settings put system font_scale 1.0")
-P = "a"
-step(launcher)
+def more():
+    for name, scenario in (("60_strengthB", "strengthB"), ("61_long", "long")):
+        fresh(scenario)
+        shot(P + name)
+        swipe(96, 140, 96, 60, 400)
+        time.sleep(0.9)
+        shot(P + name + "_2")
+    fresh("strengthB")
+    press("무릎 대고", ms=900) or (scroll_to("무릎 대고", 14, 60) and press("무릎 대고", ms=900))
+    time.sleep(1.2)
+    shot(P + "62_detail_plain")
+    fresh("strengthB")
+    press("고블릿", ms=900)
+    time.sleep(1.2)
+    shot(P + "63_detail_dumbbell")
+    fresh("swim")
+    scroll_to("접영", 14, 60)
+    press("접영", ms=900)
+    time.sleep(1.2)
+    shot(P + "64_detail_swim")
+    leave("수영 자세히")
+    press("접영")
+    time.sleep(1.2)
+    shot(P + "65_long_name_rest")
+
+
+shell(f"settings put system font_scale {SCALE}")
+for part in (first, detail, menu, rest, end, quick, swim, days, late, dark, tile, more, *([launcher] if P == "a" else [])):
+    step(part)
 finish()

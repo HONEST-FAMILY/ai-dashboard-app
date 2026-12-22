@@ -5,11 +5,6 @@ def posts(path):
     return [r for r in mlog() if r["m"] == "POST" and r["p"].startswith("/api" + path)]
 
 
-def skip_rest():
-    tap(96, 157)
-    time.sleep(0.8)
-
-
 def whole_swim():
     fresh("swim")
     check("시작할 때 25줄", find("남은 25개"), texts())
@@ -23,7 +18,7 @@ def whole_swim():
             skip_rest()
         if len(checked()) >= 25:
             break
-        shell(f"input tap {x} {y}")
+        poke(x, y)
         time.sleep(0.9)
         if i == 9:
             shot("o01_during")
@@ -109,7 +104,7 @@ def broken_server():
     time.sleep(1.5)
     check("서버가 고장나도 쉬는 시간은 돎", timer(), timer())
     skip_rest()
-    press("체스트프레스")
+    press_row("체스트프레스")
     time.sleep(1.5)
     skip_rest()
     check("서버가 고장나도 체크됨", len(checked()) == 2, checked())
@@ -141,15 +136,14 @@ def slow_server():
 
 def signed_out():
     fresh("mid")
-    ctl(fault="401", faultPath="fitness")
+    ctl(revoke=True)
     press("레그프레스")
     time.sleep(1.5)
     skip_rest()
-    press("체스트프레스")
+    press_row("체스트프레스")
     time.sleep(1.5)
     skip_rest()
     check("연결이 풀려도 체크는 계속됨", len(checked()) == 2, checked())
-    ctl(fault="none")
     n = scroll_to("다시 연결하기", 14, 80)
     shot("o06_signed_out")
     check("목록 아래에 다시 연결하기", n, texts())
@@ -220,7 +214,27 @@ def typed():
     press("직접 추가")
     time.sleep(3)
     shot("o10_input")
-    info("입력 화면", [shell("dumpsys activity activities | grep -m1 topResumedActivity"), texts()])
+    info("입력 화면", texts())
+    press("Keyboard input")
+    time.sleep(3)
+    shot("o11_keyboard")
+    info("자판", texts())
+    shell("input text 'swim%s25m%sx3'")
+    time.sleep(1.5)
+    shot("o12_typed")
+    info("친 뒤", texts())
+    shell("input keyevent 66")
+    time.sleep(3)
+    seen = texts()
+    info("넣은 뒤", seen)
+    if not any("남은" in t for t in seen):
+        for word in ("Send", "Done", "보내기", "완료"):
+            if press(word):
+                break
+        time.sleep(3)
+    shot("o13_added")
+    extra = ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
+    check("직접 추가로 세 줄이 생김", find("남은 9개") and [e["sets"] for e in extra.values()] == [3], [extra, texts()])
 
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))

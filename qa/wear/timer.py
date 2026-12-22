@@ -14,29 +14,21 @@ def listen(seconds_after, act, name):
     return rec, rec.stop(name), t
 
 
-def seen_marks(since):
-    return [(m[1], m[2]) for m in marks() if m[0] / 1.0 - gap >= since]
-
-
 def front_beeps():
     fresh("tiny")
     clear_logs()
-    began = time.time()
-    x0 = {}
-
-    def act():
-        x0["n"] = find("레그프레스")
-        press("레그프레스")
-
-    rec, x, t = listen(2.5, act, "t01_front")
+    rec, x, t = listen(2.5, lambda: press("레그프레스"), "t01_front")
     check("체크하면 쉬는 시간이 저절로 시작", t and t["rest"] and t["span"] == 20000, t)
     judge("화면을 보고 있을 때 5초 전부터 소리", rec, x, end_of(t))
-    info("앱이 스스로 잰 늦음(ms)", seen_marks(began))
-    info("소리 자리", sounds(rec, x))
+    info("앱이 스스로 잰 늦음(ms)", [(m[1], m[2]) for m in marks()])
+    info("소리 자리", [[(round(a - end_of(t), 2), d) for a, d in kind] for kind in sounds(rec, x)])
     shot("t02_after")
-    raw = buzzes()
+    raw, rows = buzzes()
     open(OUT + "vibrator.txt", "w").write(raw)
-    info("진동 기록", [l.strip()[:220] for l in raw.splitlines() if PKG in l][-9:])
+    for spots, line in rows[-9:]:
+        info("진동", [[round(s - end_of(t), 2) for s in spots], line[:330]])
+    hits = sorted({round(s[0] - end_of(t), 2) for s, _ in rows if s and -5.6 < s[0] - end_of(t) < 1})
+    check("진동도 5초 전부터 다섯 번, 끝에 한 번", len(hits) >= 6 and all(any(abs(h + n) < 0.3 for h in hits) for n in range(6)), hits)
     check("다시 목록", find("남은 1개"), texts())
 
 
@@ -71,7 +63,7 @@ def five_seconds():
     t5 = timer()
     check("빠르게 네 번 눌러도 +20", abs(t5["wallEnd"] - t4["wallEnd"] - 20000) < 60, t5["wallEnd"] - t4["wallEnd"])
     shot("t03_plus")
-    press_undo = tap(96, 22)
+    tap(96, 22)
     time.sleep(1)
     check("되돌리기", timer() is None and not checked() and find("남은 17개"), [timer(), checked(), texts()])
 
@@ -115,6 +107,29 @@ def screen_off():
     judge("화면이 꺼져 있어도 제때 소리", rec, x, end_of(t))
     check("끝나면 화면이 켜짐", woke == "Awake", woke)
     info("앱이 스스로 잰 늦음(ms)", [(m[1], m[2]) for m in marks()])
+
+
+def deep_sleep():
+    fresh("mid")
+    rec = Recorder()
+    time.sleep(0.8)
+    clear_logs()
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    time.sleep(0.8)
+    sleep_key()
+    time.sleep(1.5)
+    said = shell("dumpsys deviceidle force-idle deep")
+    deep = shell("dumpsys deviceidle get deep")
+    time.sleep(max(0, end_of(t) - 7 - time.time()))
+    still = shell("dumpsys deviceidle get deep")
+    time.sleep(max(0, end_of(t) + 2.4 - time.time()))
+    x = rec.stop("t16_deep_sleep")
+    info("깊은 절전", [said, deep, still])
+    judge("시계가 깊은 절전에 들어가도 제때 소리", rec, x, end_of(t))
+    info("앱이 스스로 잰 늦음(ms)", [(m[1], m[2]) for m in marks()])
+    shell("dumpsys deviceidle unforce; dumpsys battery unplug")
+    wake_key()
 
 
 def ambient():
@@ -175,9 +190,10 @@ def mini_bar():
     time.sleep(1.2)
     t = timer()
     back_swipe()
+    check("쉬는 화면을 오른쪽으로 밀면 목록", find("남은") or find("쉬는 중"), texts())
     shot("t10_mini")
     check("밀어서 돌아가도 시간은 계속", timer() == t, [t, timer()])
-    press("체스트프레스")
+    press_row("체스트프레스")
     time.sleep(1.2)
     t2 = timer()
     check("쉬는 중에 다른 줄을 체크하면 그 줄의 쉬는 시간", t2 and t2["key"].startswith("chest_press") and t2["span"] == 30000, t2)
@@ -237,13 +253,10 @@ def quick_touch():
     fresh("mid")
     n = find("레그프레스")
     x, y = middle(n)
-    dev = [l for l in shell("getevent -pl", 20).splitlines()]
     clear_logs()
     p = subprocess.Popen(["adb", "-s", SERIAL, "shell", "timeout 6 getevent -lt"], stdout=subprocess.PIPE, text=True)
     time.sleep(1.5)
-    adb("emu", "event", "mouse", str(x), str(y), "0", "1")
-    time.sleep(0.07)
-    adb("emu", "event", "mouse", str(x), str(y), "0", "0")
+    poke(x, y)
     out = p.communicate(timeout=20)[0]
     ups = [float(m[1]) for m in re.finditer(r"\[\s*([\d.]+)\].*(?:BTN_TOUCH\s+UP|ABS_MT_TRACKING_ID\s+ffffffff)", out)]
     log = shell("logcat -d -s WorkoutRepo:*")
@@ -259,6 +272,6 @@ def quick_touch():
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("시계 차이", round(gap, 3))
 info("설치", install())
-for part in (front_beeps, five_seconds, add_at_the_end, screen_off, ambient, other_app, mini_bar, chain, work_then_rest, quick_touch):
+for part in (front_beeps, five_seconds, add_at_the_end, screen_off, deep_sleep, ambient, other_app, mini_bar, chain, work_then_rest, quick_touch):
     step(part)
 finish()

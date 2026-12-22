@@ -3,7 +3,6 @@ import fs from 'node:fs'
 
 const PORT = Number(process.argv[2] || 18929)
 const LOG = process.argv[3] || new URL('./requests.log', import.meta.url).pathname
-const TOKEN = 'mock-token-1'
 
 const kst = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10)
 const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10)
@@ -76,7 +75,7 @@ const WORKOUTS = {
 const NEXT = { strength: 'interval', strengthB: 'interval', interval: 'strengthB', swim: 'strength', quick: 'swim', tiny: 'swim', mid: 'swim', long: 'swim', chain: 'swim', rest: 'swim', done: 'swim', notstarted: 'strength' }
 
 let S
-const fresh = (scenario = 'strength') => ({ scenario, base: scenario, fault: 'none', faultPath: '', faultCount: 0, delay: 0, lives: {}, sessions: [], pulled: null, linked: false, code: null, today: null, clients: {} })
+const fresh = (scenario = 'strength') => ({ scenario, base: scenario, fault: 'none', faultPath: '', faultCount: 0, delay: 0, lives: {}, sessions: [], pulled: null, linked: false, code: null, today: null, tokens: ['mock-token-1'], made: 1 })
 S = fresh(process.argv[4] || 'strength')
 let log = []
 const today = () => S.today || kst()
@@ -159,8 +158,12 @@ const livePayload = (d, slot) => { const l = live(d, slot); const w = workoutByS
 function api(method, url, body, auth) {
   const p = url.pathname.replace(/^\/api/, '')
   if (p === '/auth/watch/code') { S.code = 'K7M3QX'; S.linked = false; return [200, { code: S.code, expires_in: 600 }] }
-  if (p === '/auth/watch/claim') return [200, S.linked ? { status: 'linked', token: TOKEN } : { status: S.code ? 'pending' : 'expired' }]
-  if (auth !== `Bearer ${TOKEN}`) return [401, null, 'unauthenticated']
+  if (p === '/auth/watch/claim') {
+    if (!S.linked) return [200, { status: S.code ? 'pending' : 'expired' }]
+    S.tokens.push(`mock-token-${++S.made}`); S.linked = false; S.code = null
+    return [200, { status: 'linked', token: S.tokens.at(-1) }]
+  }
+  if (!S.tokens.some((t) => auth === `Bearer ${t}`)) return [401, null, 'unauthenticated']
   if (p === '/schedules') return [200, [{ title: '팀 회의', color: 2, start_minute: 600, end_minute: 660, is_done: false, project_name: '홈페이지' }, { title: '원고 확인', color: 4, start_minute: null, end_minute: null, is_done: false }]]
   if (p === '/fitness' && method === 'GET') return [200, payload()]
   if (S.scenario === 'notstarted') return [409, null, '체력훈련을 먼저 시작해 주세요.']
@@ -202,6 +205,7 @@ http.createServer((req, res) => {
       for (const k of ['scenario', 'fault', 'faultPath', 'faultCount', 'delay', 'linked', 'today', 'pulled']) if (k in body) S[k] = body[k]
       if (body.live) merge(live(today(), body.live.slot, true), body.live.state)
       if (body.expire) S.code = null
+      if (body.revoke) S.tokens = []
       return send(200, { scenario: S.scenario, fault: S.fault, delay: S.delay })
     }
     if (url.pathname === '/ctl/state') return send(200, { ...S, today: today() })
