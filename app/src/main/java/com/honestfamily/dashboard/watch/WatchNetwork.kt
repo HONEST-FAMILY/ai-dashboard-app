@@ -57,7 +57,8 @@ class WatchNetwork(context: Context) {
 
     @Suppress("DEPRECATION")
     private fun wifi(): Network? = connectivity.allNetworks.firstOrNull {
-        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val able = connectivity.getNetworkCapabilities(it)
+        able?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true && !able.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
 
     private fun own(): List<Own> {
