@@ -161,26 +161,17 @@ fun PairPage(code: String?, failed: Boolean, retry: () -> Unit) {
                 }
             }
         }
-        body("폰 대시보드에서 메뉴의 ‘워치 연결’을 누르고 이 코드를 넣어 주세요", spec)
+        body("폰 대시보드 메뉴의 ‘워치 연결’에 이 코드를 넣어 주세요", spec)
     }
 }
 
 @Composable
 fun AskPage(allow: () -> Unit, later: () -> Unit) {
-    Page(action = "켜기", onAction = allow) { spec ->
+    Page { spec ->
         head("알림을 켤까요?", spec)
-        body("다른 화면을 볼 때도 남은 쉬는 시간이 보여요", spec)
-        item(key = "later") {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .transformedHeight(this, spec)
-                    .slab(Ink.Card, RoundedCornerShape(50), SurfaceTransformation(spec))
-                    .clickable(role = Role.Button, onClick = later)
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 26.dp),
-            ) { Say("나중에", words(14.sp, FontWeight.Medium)) }
-        }
+        body("시계 화면에서도 쉬는 시간이 보여요", spec)
+        choice("켜기", Ink.BlueCard, Ink.White, spec, allow)
+        choice("나중에", Ink.Card, Ink.Main, spec, later)
     }
 }
 
@@ -204,9 +195,9 @@ fun FeelPage(board: Board, choose: (String) -> Unit, checked: () -> Unit) {
     val calm = rememberCalm()
     Page { spec ->
         head("오늘 어땠어요?", spec)
-        feel("쉬웠다", Ink.GreenDeep, Ink.GreenText, spec) { if (calm()) choose("easy") }
-        feel("딱 좋았다", Ink.BlueCard, Ink.White, spec) { if (calm()) choose("ok") }
-        feel("힘들었다", Ink.CoralDeep, Ink.CoralText, spec) { if (calm()) choose("hard") }
+        choice("쉬웠다", Ink.GreenDeep, Ink.GreenText, spec) { if (calm()) choose("easy") }
+        choice("딱 좋았다", Ink.BlueCard, Ink.White, spec) { if (calm()) choose("ok") }
+        choice("힘들었다", Ink.CoralDeep, Ink.CoralText, spec) { if (calm()) choose("hard") }
         if (board.finished) {
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
             item(key = "checked") { MenuCard(R.drawable.ic_undo, "잘못 체크했어요", null, spec, checked) }
@@ -214,7 +205,7 @@ fun FeelPage(board: Board, choose: (String) -> Unit, checked: () -> Unit) {
     }
 }
 
-private fun TransformingLazyColumnScope.feel(label: String, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
+private fun TransformingLazyColumnScope.choice(label: String, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -301,20 +292,12 @@ private fun TransformingLazyColumnScope.upcoming(next: NextDay?, today: String, 
 @Composable
 fun LatePage(doc: Doc, today: String, save: () -> Unit, drop: () -> Unit) {
     val board = doc.board
-    Page(action = "한 만큼 기록", onAction = save) { spec ->
+    val calm = rememberCalm(500)
+    Page { spec ->
         head("못 끝낸 운동", spec)
         body("${Day.near(doc.date, today)} ${doc.title}\n${board.total}개 중 ${board.done.size}개 했어요", spec)
-        item(key = "drop") {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .transformedHeight(this, spec)
-                    .slab(Ink.Card, RoundedCornerShape(50), SurfaceTransformation(spec))
-                    .clickable(role = Role.Button, onClick = drop)
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 22.dp),
-            ) { Say("기록 안 하기", words(14.sp, FontWeight.Medium)) }
-        }
+        choice("한 만큼 기록", Ink.BlueCard, Ink.White, spec) { if (calm()) save() }
+        choice("기록 안 하기", Ink.Card, Ink.Main, spec) { if (calm()) drop() }
     }
 }
 

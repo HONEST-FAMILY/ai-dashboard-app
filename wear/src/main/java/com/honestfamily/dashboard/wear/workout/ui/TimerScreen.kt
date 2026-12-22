@@ -155,7 +155,7 @@ fun TimerScreen(
                 }
             }
 
-            Digits(text, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(31)))
+            Digits(text, ink, ending, Modifier.align(Alignment.TopCenter).offset(y = u(30.5f)))
 
             val shown = if (timer.rest) next else row
             if (shown != null) {
@@ -235,7 +235,7 @@ private fun Digits(text: String, color: Color, ending: Boolean, modifier: Modifi
             pulse.snapTo(1f)
         }
     }
-    val size = if (text.length >= 5) u(46) else u(56)
+    val size = if (text.length >= 5) u(45) else u(54)
     Box(modifier.height(u(45)).fillMaxWidth(), contentAlignment = Alignment.Center) {
         Say(
             text,
