@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,9 +41,10 @@ fun AmbientScreen(doc: Doc?, timer: WorkoutTimer?, minute: Int, time: String) {
                 Spacer(Modifier.height(u(4)))
                 if (timer != null) {
                     val row = board?.row(timer.key)
-                    val left by rememberLeft(timer)
-                    val far = left > FAR_MS
-                    val text = if (far) "${(left + 59_999) / 60_000}분" else clock(left)
+                    val left = rememberLeft(timer)
+                    val text by remember(left) {
+                        derivedStateOf { if (left.value > FAR_MS) "${(left.value + 59_999) / 60_000}분" else clock(left.value) }
+                    }
                     Say(text, digits(fixed(u(56)), Dim, FontWeight.Light), lines = 1)
                     Spacer(Modifier.height(u(2)))
                     val shown = if (timer.rest) board?.next else row

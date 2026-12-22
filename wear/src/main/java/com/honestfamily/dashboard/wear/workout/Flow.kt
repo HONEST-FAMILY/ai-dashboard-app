@@ -19,12 +19,16 @@ object Flow {
         return WorkoutTimer.start(false, row, doc.date, doc.slot, now, row.workSec)
     }
 
+    fun stands(saved: Saved, timer: WorkoutTimer): Boolean {
+        val doc = saved.doc ?: return false
+        if (doc.closed || doc.date != timer.date || doc.slot != timer.slot) return false
+        return doc.board.row(timer.key) != null && (!timer.rest || doc.live.isOn(timer.key))
+    }
+
     fun over(saved: Saved, timer: WorkoutTimer, now: Moment): Step {
         val doc = saved.doc
         val row = doc?.board?.row(timer.key)
-        if (doc == null || row == null || doc.closed || doc.date != timer.date || doc.slot != timer.slot) {
-            return Step(saved, null)
-        }
+        if (doc == null || row == null || !stands(saved, timer)) return Step(saved, null)
         if (timer.rest) return Step(saved, null, stopped = true)
         val end = timer.endedAt(now)
         val next = if (doc.live.isOn(row.key)) saved else saved.checked(row.key, true, end.wall)

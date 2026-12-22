@@ -113,6 +113,9 @@ data class Payload(
     val completed: Session?,
     val at: Long,
 ) {
+    fun after(day: String): NextDay? =
+        if (workout != null && date > day) NextDay(date, workout.slot, workout.title) else next?.takeIf { it.date > day }
+
     companion object {
         const val WORKOUT = "workout"
         const val DONE = "done"
@@ -188,6 +191,7 @@ data class Outcome(
     val lines: List<String> = emptyList(),
     val next: NextDay? = null,
     val sent: Boolean = false,
+    val refusal: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("date", date)
@@ -196,6 +200,7 @@ data class Outcome(
         .put("lines", JSONArray(lines))
         .put("next", next?.toJson() ?: JSONObject.NULL)
         .put("sent", sent)
+        .put("refusal", refusal ?: JSONObject.NULL)
 
     companion object {
         fun of(json: JSONObject?): Outcome? {
@@ -207,6 +212,7 @@ data class Outcome(
                 lines = json.optJSONArray("lines").texts(),
                 next = NextDay.of(json.optJSONObject("next")),
                 sent = json.flag("sent"),
+                refusal = json.text("refusal"),
             )
         }
     }

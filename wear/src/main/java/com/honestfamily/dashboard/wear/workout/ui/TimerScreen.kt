@@ -33,7 +33,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +53,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.workout.Countdown
@@ -71,7 +74,7 @@ fun clock(left: Long): String = Countdown.clock(left)
 fun rememberLeft(timer: WorkoutTimer, step: Long = 1000): State<Long> {
     val app = LocalContext.current.applicationContext
     val left = remember(timer) { mutableLongStateOf(timer.left(Now.moment(app)).coerceAtLeast(0)) }
-    LaunchedEffect(timer, step) {
+    WhileSeen(timer, step) {
         while (true) {
             val now = timer.left(Now.moment(app)).coerceAtLeast(0)
             left.longValue = now
@@ -79,6 +82,14 @@ fun rememberLeft(timer: WorkoutTimer, step: Long = 1000): State<Long> {
         }
     }
     return left
+}
+
+@Composable
+private fun WhileSeen(vararg keys: Any?, work: suspend () -> Unit) {
+    val life = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(life, *keys) {
+        life.repeatOnLifecycle(Lifecycle.State.STARTED) { work() }
+    }
 }
 
 private fun pace(timer: WorkoutTimer): Long = (timer.span / 1400).coerceIn(33, 250)
@@ -107,9 +118,10 @@ fun TimerScreen(
     val tone = toneOf(timer, row)
     val ring by animateColorAsState(if (ending) Ink.Amber else tone.ring, tween(160), label = "ring")
     val ink by animateColorAsState(if (ending) Ink.Amber else Ink.White, tween(160), label = "ink")
-    val silent by produceState(false, timer.id) {
+    var silent by remember(timer.id) { mutableStateOf(false) }
+    WhileSeen(timer.id) {
         while (true) {
-            value = muted()
+            silent = muted()
             delay(2000)
         }
     }

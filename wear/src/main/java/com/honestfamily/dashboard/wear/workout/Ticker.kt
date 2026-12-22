@@ -24,7 +24,7 @@ class Ticker(private val app: Context, private val signals: Signals, private val
     private val fire = Runnable { mark() }
 
     fun set(next: WorkoutTimer?) {
-        if (next != null) awake.acquire(next.left(Now.moment(app)).coerceAtLeast(0) + 15_000)
+        if (next != null) stayAwake(next)
         handler.post {
             val before = timer
             timer = next
@@ -34,10 +34,14 @@ class Ticker(private val app: Context, private val signals: Signals, private val
             if (next == null) {
                 if (before != null) rest()
             } else {
+                stayAwake(next)
                 schedule()
             }
         }
     }
+
+    private fun stayAwake(next: WorkoutTimer) =
+        awake.acquire(next.left(Now.moment(app)).coerceAtLeast(0) + 15_000)
 
     fun touch() {
         handler.post { signals.touch() }

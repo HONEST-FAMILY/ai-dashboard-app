@@ -135,6 +135,29 @@ class FlowTest {
     }
 
     @Test
+    fun timerStopsWhenItsWorkoutIsGone() {
+        val rested = Flow.check(open(Sample.strength), null, "leg_press#1", now())!!
+        val timer = rested.timer!!
+        assertTrue(Flow.stands(rested.saved, timer))
+        assertTrue(Flow.stands(rested.saved.checked("chest_press#1", true, wall + 5), timer))
+        assertFalse(Flow.stands(rested.saved.finished("ok", "id", wall + 10), timer))
+        assertFalse(Flow.stands(rested.saved.copy(doc = null), timer))
+        assertFalse(Flow.stands(rested.saved.checked("leg_press#1", false, wall + 10), timer))
+        assertFalse(Flow.stands(rested.saved.copy(doc = rested.saved.doc!!.copy(slot = Sample.SWIM)), timer))
+        assertNull(Flow.over(rested.saved.checked("leg_press#1", false, wall + 10), timer, now(120_000)).timer)
+        assertFalse(Flow.over(rested.saved.checked("leg_press#1", false, wall + 10), timer, now(120_000)).stopped)
+    }
+
+    @Test
+    fun workTimerStandsUntilItsRowIsRemoved() {
+        val saved = open(Sample.strength).added("x_abcd", Extra("버티기", 1, 0, 30, false, wall), wall)
+        val timer = Flow.work(saved, "x_abcd#1", now())!!
+        assertTrue(Flow.stands(saved, timer))
+        assertTrue(Flow.stands(saved.checked("x_abcd#1", true, wall + 5), timer))
+        assertFalse(Flow.stands(saved.removed("x_abcd", wall + 5), timer))
+    }
+
+    @Test
     fun timerOfAFinishedWorkoutIsDropped() {
         val rested = Flow.check(open(Sample.strength), null, "leg_press#1", now())!!
         val closed = rested.saved.finished("ok", "id", wall + 10)

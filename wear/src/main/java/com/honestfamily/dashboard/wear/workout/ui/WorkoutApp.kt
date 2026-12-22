@@ -194,6 +194,10 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
     val timer by repo.timer.collectAsState()
     val nav = face.nav
     val today = Day.of(System.currentTimeMillis())
+    val connect = {
+        if (repo.pairCode.value.first == null) repo.retry()
+        nav.open(Place.Connect)
+    }
     when (home) {
         Home.Loading -> {
             var late by remember { mutableStateOf(false) }
@@ -217,7 +221,15 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         ) { repo.retry() }
         is Home.Late -> LatePage(home.doc, today, repo::finishLate, repo::dropLate)
         is Home.Rest -> RestPage(home.next, today, home.canPull) { repo.pull() }
-        is Home.Done -> DonePage(home.outcome, home.more, today, home.canPull) { repo.pull() }
+        is Home.Done -> DonePage(
+            outcome = home.outcome,
+            next = home.more,
+            today = today,
+            canPull = home.canPull,
+            unlinked = link.signedOut && !home.outcome.sent,
+            connect = connect,
+            pull = repo::pull,
+        )
         is Home.Work -> if (home.doc.board.finished) {
             FeelPage(home.doc.board, { repo.finish(it) }, { nav.open(Place.Checked) })
         } else {
@@ -237,10 +249,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
                         checked = { nav.open(Place.Checked) },
                         finish = { nav.open(Place.Finish) },
                         options = { nav.open(Place.Options) },
-                        connect = {
-                            if (repo.pairCode.value.first == null) repo.retry()
-                            nav.open(Place.Connect)
-                        },
+                        connect = connect,
                         send = { repo.retry() },
                     )
                 },
