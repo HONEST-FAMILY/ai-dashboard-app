@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from lib import *
 
 
@@ -208,6 +210,44 @@ def stop_early():
     check("중간에 끝내면 한 만큼만", len(s) == 1 and s[0]["done"] == 1 and s[0]["total"] == 6, s and [s[0]["done"], s[0]["total"]])
 
 
+def behind():
+    fresh("mid")
+    flight(True)
+    press("레그프레스")
+    time.sleep(1.3)
+    skip_rest()
+    stop()
+    s = saved()
+    day = (datetime.strptime(s["doc"]["date"], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+    s["doc"]["date"] = day
+    s["doc"]["touchedAt"] -= 20 * 3600 * 1000
+    for op in s["outbox"]["ops"]:
+        op["date"] = day
+    put_file("files/workout/saved.json", json.dumps(s, ensure_ascii=False))
+    flight(False)
+    front()
+    time.sleep(3)
+    return day
+
+
+def yesterday():
+    day = behind()
+    shot("o14_late")
+    seen = texts()
+    check("어제 못 끝낸 운동을 물어봄", "못 끝낸 운동" in seen and "한 만큼 기록" in seen, seen)
+    press("한 만큼 기록")
+    sent = [(x["date"], x["done"], x["total"]) for x in until(lambda: mstate()["sessions"], 20, 1) or []]
+    time.sleep(1.5)
+    check("한 만큼 기록을 누르면 어제 날짜로 한 것만", sent == [(day, 1, 6)], sent)
+    shot("o15_after_late")
+    check("그다음에는 오늘 할 일", find("남은 6개"), texts())
+    behind()
+    press("기록 안 하기")
+    time.sleep(2.5)
+    left = mstate()["sessions"]
+    check("기록 안 하기를 누르면 기록 없이 오늘 할 일", not left and find("남은 6개"), [len(left), texts()])
+
+
 def typed():
     fresh("mid")
     bottom("직접 추가")
@@ -215,28 +255,28 @@ def typed():
     time.sleep(3)
     shot("o10_input")
     info("입력 화면", texts())
-    press("Keyboard input")
-    shown = lambda: "mInputShown=true" in shell("dumpsys input_method | grep mInputShown")
-    if not until(shown, 10, 1):
+    added = lambda: ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
+    for i in range(4):
         press("Keyboard input")
-        info("자판이 뜸", until(shown, 10, 1))
-    time.sleep(2)
-    shot("o11_keyboard")
-    shell("input text 'swim%s25m%sx3'")
-    time.sleep(2)
-    shot("o12_typed")
-    tap(159, 56)
-    time.sleep(3)
-    if shown():
-        shell("input keyevent 66")
-        time.sleep(3)
+        time.sleep(7)
+        shot("o11_keyboard")
+        shell("input text 'swim%s25m%sx3'")
+        time.sleep(2.5)
+        shot("o12_typed")
+        tap(159, 56)
+        if until(added, 6, 1):
+            break
+    info("몇 번째에 들어감", i + 1)
+    time.sleep(1.5)
     shot("o13_added")
-    extra = ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
-    check("직접 추가로 세 줄이 생김", find("남은 9개") and [e["sets"] for e in extra.values()] == [3], [extra, texts()])
+    extra = added()
+    check("직접 추가로 세 줄이 생김", [(e["title"], e["sets"]) for e in extra.values()] == [("swim 25m", 3)] and any("swim 25m, 1/3" in t for t in texts()), [extra, texts()])
+    sent = until(lambda: any(l["state"]["extra"] for l in mstate()["lives"].values()), 20, 1)
+    check("직접 추가한 것이 서버에도 있음", sent, [r["p"] for r in mlog() if r["m"] == "POST"])
 
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", install())
-for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, next_day_offline, pull_next, two_devices, stop_early, typed):
+for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, next_day_offline, pull_next, two_devices, stop_early, yesterday, typed):
     step(part)
 finish()

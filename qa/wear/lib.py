@@ -108,12 +108,14 @@ def boot_wait(seconds=300, greet=True):
     shell("dumpsys battery unplug; dumpsys battery set level 80; dumpsys battery set status 3")
     shell("settings put system screen_off_timeout 1800000; settings put secure doze_always_on 0; settings put global ambient_enabled 0")
     shell("settings put global auto_time_zone 0; settings put system time_12_24 24")
-    shell("cmd audio set-volume 3 15; settings put system notification_cooldown_enabled 0")
+    volume(15)
+    shell("settings put system notification_cooldown_enabled 0")
     shell("input keyevent 224")
     if greet:
         greeting()
     gap = clock_gap()
     info("지금 시계", shell("date '+%F %T %Z'"))
+    info("인터넷", until(online, 90, 2))
     if hand is None:
         probe()
     return bool(ok)
@@ -427,7 +429,7 @@ def service():
     if "ServiceRecord{" not in raw:
         raw = shell(f"dumpsys activity services {PKG}", 40)
     part = raw[raw.find("WorkoutService"):] if "WorkoutService" in raw else ""
-    return {"up": bool(part), "front": "isForeground=true" in part, "type": (re.search(r"types=0x(\w+)", part) or [0, ""])[1]}
+    return {"up": bool(part), "front": "isForeground=true" in part, "type": (re.search(r"types=(?:0x)?(\w+)", part) or [0, ""])[1]}
 
 
 def locks():
@@ -556,6 +558,10 @@ def step(fn):
         check(fn.__name__ + " 끝까지 돎", False, f"{type(e).__name__}: {e} (line {spot.lineno} {spot.name})"[:300])
         shot("x_" + fn.__name__)
     return fn
+
+
+def volume(n):
+    shell(f"cmd audio set-volume 3 {n}; cmd media_session volume --stream 3 --set {n}")
 
 
 def dream(on):

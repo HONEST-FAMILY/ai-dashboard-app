@@ -55,6 +55,9 @@ def menu():
         swipe(96, 140, 96, 60, 400)
         time.sleep(0.9)
         shot(P + f"06_scroll{i}")
+    bottom("줄을 길게")
+    time.sleep(0.5)
+    shot(P + "07_hint")
     bottom("설정")
     time.sleep(0.5)
     shot(P + "07_menu")
@@ -211,7 +214,7 @@ def late():
     front()
     time.sleep(3)
     shot(P + "41_late")
-    check(P + "지난 날 못 끝낸 운동", find("못 끝낸 운동이 있어요"), texts())
+    check(P + "지난 날 못 끝낸 운동", find("못 끝낸 운동"), texts())
 
 
 def dark():
@@ -313,7 +316,7 @@ def more():
 
 def silent():
     fresh("strength")
-    shell("cmd audio set-volume 3 0")
+    volume(0)
     press("레그프레스")
     time.sleep(3.2)
     shot(P + "66_muted_rest")
@@ -324,7 +327,7 @@ def silent():
     time.sleep(1.2)
     shot(P + "67_muted_options")
     check(P + "설정에도 소리 크기가 0이라고 적힘", find("시계 소리 크기가 0이에요"), texts())
-    shell("cmd audio set-volume 3 15")
+    volume(15)
 
 
 shell(f"settings put system font_scale {SCALE}")
