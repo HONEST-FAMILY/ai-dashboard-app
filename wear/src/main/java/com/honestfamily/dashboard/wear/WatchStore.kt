@@ -16,7 +16,9 @@ object WatchStore {
     }
 
     fun saveToken(context: Context, token: String) {
-        prefs(context).edit().putString(KEY_TOKEN, token).apply()
+        val edit = prefs(context).edit().putString(KEY_TOKEN, token)
+        if (refused(context, token)) edit.remove(KEY_REFUSED)
+        edit.apply()
     }
 
     fun saveSynced(context: Context, token: String) {

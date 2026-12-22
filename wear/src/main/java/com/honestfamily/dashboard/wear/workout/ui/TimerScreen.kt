@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +51,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.workout.Countdown
@@ -103,7 +103,7 @@ fun TimerScreen(
     val opened = remember { SystemClock.elapsedRealtime() }
     val calm = { SystemClock.elapsedRealtime() - opened > SETTLE_MS }
 
-    LimitedFont(1.12f) {
+    LimitedFont(1.08f) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -126,7 +126,7 @@ fun TimerScreen(
                 ) {
                     Mark(if (timer.rest) R.drawable.ic_undo else R.drawable.ic_close, Ink.Faint, u(13))
                     Spacer(Modifier.width(3.dp))
-                    Say(if (timer.rest) "되돌리기" else "멈추기", words(11.5.sp, FontWeight.Medium, Ink.Sub), lines = 1)
+                    Say(if (timer.rest) "되돌리기" else "멈추기", words(wide(11.5f), FontWeight.Medium, Ink.Sub), lines = 1)
                 }
             }
 
@@ -139,15 +139,15 @@ fun TimerScreen(
             ) {
                 if (timer.rest) {
                     if (next != null) {
-                        Title(next.title, words(13.5.sp, FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                        Title(next.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
                         val detail = RowText.amount(next)
-                        if (detail.isNotEmpty()) Say(detail, words(12.sp, FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                        if (detail.isNotEmpty()) Say(detail, words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
                     }
                 } else if (row != null) {
-                    Title(row.title, words(13.5.sp, FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
+                    Title(row.title, words(wide(13.6f), FontWeight.Bold, Ink.White, line = 1.18f), lines = 1)
                     val detail = listOfNotNull(row.level?.let { "레벨 $it" }, row.heart?.let { "심박 $it" }, RowText.count(row))
                     if (detail.isNotEmpty()) {
-                        Say(detail.joinToString(" · "), words(12.sp, FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
+                        Say(detail.joinToString(" · "), words(wide(12f), FontWeight.Medium, tone.text, line = 1.2f), lines = 1)
                     }
                 }
             }
@@ -207,10 +207,12 @@ private fun Digits(left: Long, color: Color, ending: Boolean, modifier: Modifier
         Say(
             text,
             digits(fixed(size), color),
-            Modifier.graphicsLayer {
-                scaleX = pulse.value
-                scaleY = pulse.value
-            },
+            Modifier
+                .wrapContentHeight(unbounded = true)
+                .graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                },
             lines = 1,
         )
     }
@@ -278,7 +280,7 @@ fun Modifier.turning(step: (Int) -> Unit): Modifier {
 fun CueScreen(row: WorkoutRow?, done: () -> Unit) {
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
-    LimitedFont(1.15f) {
+    LimitedFont(1.12f) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -301,11 +303,11 @@ fun CueScreen(row: WorkoutRow?, done: () -> Unit) {
             )
             if (row != null) {
                 Spacer(Modifier.height(u(5)))
-                Title(row.title, words(18.sp, FontWeight.Bold, Color(0xFF032314), line = 1.2f), lines = 2)
+                Title(row.title, words(wide(17.5f), FontWeight.Bold, Color(0xFF032314), line = 1.2f), lines = 2)
                 val detail = RowText.amount(row)
                 if (detail.isNotEmpty()) {
                     Spacer(Modifier.height(1.dp))
-                    Say(detail, words(15.sp, FontWeight.Bold, Color(0xFF0A4A2C), line = 1.2f), lines = 2)
+                    Say(detail, words(wide(14.5f), FontWeight.Bold, Color(0xFF0A4A2C), line = 1.2f), lines = 2)
                 }
             }
         }
