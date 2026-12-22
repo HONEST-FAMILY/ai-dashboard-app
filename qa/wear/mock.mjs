@@ -4,7 +4,9 @@ import fs from 'node:fs'
 const PORT = Number(process.argv[2] || 18929)
 const LOG = process.argv[3] || new URL('./requests.log', import.meta.url).pathname
 
-const kst = (ms = Date.now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10)
+let shift = 0
+const now = () => Date.now() + shift
+const kst = (ms = now()) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10)
 const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10)
 const WD = ['일', '월', '화', '수', '목', '금', '토']
 const label = (d) => { const t = new Date(d + 'T00:00:00Z'); return `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 (${WD[t.getUTCDay()]})` }
@@ -122,9 +124,10 @@ function parseLine(line) {
 }
 
 const blank = () => ({ checks: {}, weights: {}, extra: {} })
-const live = (date, slot, make) => { const k = `${date}/${slot}`; if (!S.lives[k] && make) S.lives[k] = { date, slot, rev: 0, finished: false, state: blank() }; return S.lives[k] }
+const live = (date, slot, make) => { const k = `${date}/${slot}`; if (!S.lives[k] && make) S.lives[k] = { date, slot, rev: 0, finished: false, state: blank(), plan: current() }; return S.lives[k] }
+const planOf = (l, slot) => (WORKOUTS[l?.plan]?.slot === slot ? WORKOUTS[l.plan] : workoutBySlot(slot))
 function merge(l, inc) {
-  const limit = Date.now() + 60000
+  const limit = now()
   let changed = false
   for (const g of ['checks', 'weights', 'extra']) for (const [k, v] of Object.entries(inc?.[g] || {})) {
     const at = Math.max(0, Math.min(limit, Math.trunc(v.at || 0)))
@@ -134,8 +137,9 @@ function merge(l, inc) {
   if (changed) l.rev++
 }
 const workoutBySlot = (slot) => { const cur = WORKOUTS[current()]; if (cur && cur.slot === slot) return cur; return Object.values(WORKOUTS).find((w) => w.slot === slot) }
-const current = () => S.pulled || (S.sessions.some((s) => s.date === today()) ? null : (['rest', 'done', 'notstarted'].includes(S.scenario) ? null : S.scenario))
-const nextKey = () => NEXT[S.pulled || S.scenario] || 'swim'
+const pulled = () => (S.pulledOn === today() ? S.pulled : null)
+const current = () => pulled() || (S.sessions.some((s) => s.date === today()) ? null : (['rest', 'done', 'notstarted'].includes(S.scenario) ? null : S.scenario))
+const nextKey = () => NEXT[pulled() || S.scenario] || 'swim'
 
 function payload() {
   if (S.scenario === 'notstarted') return { setup_needed: true, defaults: {}, today: { setup_needed: true } }
@@ -153,7 +157,7 @@ function payload() {
     done, missed: [],
   } }
 }
-const livePayload = (d, slot) => { const l = live(d, slot); const w = workoutBySlot(slot); return { date: d, slot, rev: l?.rev || 0, finished: !!l?.finished, state: l?.state || blank(), rows: w ? rowsOf(w, l?.state) : [] } }
+const livePayload = (d, slot) => { const l = live(d, slot); const w = planOf(l, slot); return { date: d, slot, rev: l?.rev || 0, finished: !!l?.finished, state: l?.state || blank(), rows: w ? rowsOf(w, l?.state) : [] } }
 
 function api(method, url, body, auth) {
   const p = url.pathname.replace(/^\/api/, '')
@@ -175,15 +179,17 @@ function api(method, url, body, auth) {
   if (p === '/fitness/live/extra' && method === 'POST') {
     const items = String(body.text || '').split(/[\r\n]+/).map(parseLine).filter(Boolean)
     if (!items.length) return [422, null, '무엇을 할지 적어 주세요. 예) 자유형 25m 빠르게 3세트 30초 휴식']
-    const extra = {}, at = Date.now()
+    const extra = {}, at = now()
     items.forEach((it, i) => { extra['x_' + Math.random().toString(36).slice(2, 10).padEnd(8, '0')] = { ...it, off: false, at: at + i } })
     merge(live(body.date, body.slot, true), { extra }); return [200, { ...livePayload(body.date, body.slot), added: Object.keys(extra) }]
   }
-  if (p === '/fitness/next' && method === 'POST') { S.pulled = nextKey(); const w = WORKOUTS[S.pulled]; const k = `${today()}/${w.slot}`; if (S.lives[k]?.finished) delete S.lives[k]; return [200, payload()] }
+  if (p === '/fitness/next' && method === 'POST') { S.pulled = nextKey(); S.pulledOn = today(); const w = WORKOUTS[S.pulled]; const k = `${today()}/${w.slot}`; if (S.lives[k]?.finished) delete S.lives[k]; return [200, payload()] }
   if (p === '/fitness/complete' && method === 'POST') {
-    let s = body.client_id && S.sessions.find((x) => x.client_id === body.client_id)
+    const d = body.date || today()
+    let s = (body.client_id && S.sessions.find((x) => x.client_id === body.client_id)) || (live(d, body.slot)?.finished && S.sessions.findLast((x) => x.date === d && x.slot === body.slot))
+    if (!s && d !== today() && S.sessions.some((x) => x.date === d)) return [422, null, '그날은 이미 완료 기록이 있어요.']
     if (!s) {
-      const d = body.date || today(), w = workoutBySlot(body.slot), l = live(d, body.slot, true)
+      const l = live(d, body.slot, true), w = planOf(l, body.slot)
       const rows = rowsOf(w, l.state), on = rows.filter((r) => l.state.checks[r.key]?.on)
       s = { id: S.sessions.length + 1, client_id: body.client_id, date: d, slot: body.slot, title: w.title, rating: body.rating ?? null, rating_label: { easy: '쉬웠다', ok: '딱 좋았다', hard: '힘들었다' }[body.rating] ?? null, done: on.length, total: rows.length, keys: on.map((r) => r.key), adjustments: ['레그프레스: 100kg → 105kg', '근력: 다 해냈어요 → 다음엔 횟수 2개씩 더', '유산소: 마지막 계단 20분 → 25분'] }
       S.sessions.push(s); l.finished = true; l.rev++; if (d === today()) S.pulled = null
@@ -203,7 +209,10 @@ http.createServer((req, res) => {
     if (url.pathname === '/ctl') {
       if (body.reset !== undefined) { S = fresh(body.reset || 'strength'); log = [] }
       for (const k of ['scenario', 'fault', 'faultPath', 'faultCount', 'delay', 'linked', 'today', 'pulled']) if (k in body) S[k] = body[k]
+      if (body.shift !== undefined) shift = Math.round(body.shift)
+      if (body.pulled) S.pulledOn = today()
       if (body.live) merge(live(today(), body.live.slot, true), body.live.state)
+      if (body.finish) api('POST', new URL('http://x/api/fitness/complete'), { from_live: true, client_id: 'phone', ...body.finish }, `Bearer ${S.tokens[0]}`)
       if (body.expire) S.code = null
       if (body.revoke) S.tokens = []
       return send(200, { scenario: S.scenario, fault: S.fault, delay: S.delay })
@@ -215,6 +224,7 @@ http.createServer((req, res) => {
     let out
     if (faulty && S.fault === '500') out = [500, null, 'internal error']
     else if (faulty && S.fault === '401') out = [401, null, 'unauthenticated']
+    else if (faulty && S.fault === '422') out = [422, null, '그날은 이미 완료 기록이 있어요.']
     else if (faulty && S.fault === 'refuse') { log.push({ t: Date.now(), m: req.method, p: url.pathname, fault: 'refuse' }); return req.socket.destroy() }
     else out = api(req.method, url, body, req.headers.authorization)
     const line = { t: Date.now(), m: req.method, p: url.pathname + url.search, code: out[0], body: text ? body : undefined, fault: faulty ? S.fault : undefined }

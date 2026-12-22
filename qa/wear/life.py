@@ -115,17 +115,19 @@ def pool_key():
     time.sleep(1)
     back_swipe()
     time.sleep(1.2)
-    top = shell("dumpsys activity activities | grep -m1 topResumedActivity")
-    check("목록에서 밀면 체크하지 않고 앱에서 나감", len(checked()) == n and "WorkoutActivity" not in top, [n, len(checked()), top])
+    where = top()
+    check("목록에서 밀면 체크하지 않고 앱에서 나감", len(checked()) == n and where not in ("", "WorkoutActivity"), [n, len(checked()), where])
     front()
     time.sleep(1.5)
+    check("다시 열면 앱이 맨 앞", top() == "WorkoutActivity", top())
     home()
     time.sleep(1.5)
-    check("홈 버튼은 앱에서 나감", "WorkoutActivity" not in shell("dumpsys activity activities | grep -m1 topResumedActivity"), shell("dumpsys activity activities | grep -m1 topResumedActivity"))
+    where = top()
+    check("홈 버튼은 앱에서 나감", where not in ("", "WorkoutActivity"), where)
     fresh("mid")
     key_back()
     time.sleep(1.5)
-    check("근력 날에는 아래 버튼이 체크하지 않음", not checked(), [checked(), shell("dumpsys activity activities | grep -m1 topResumedActivity")])
+    check("근력 날에는 아래 버튼이 체크하지 않음", not checked(), [checked(), top()])
 
 
 def all_done():
@@ -149,14 +151,16 @@ def all_done():
 
 
 def reboot():
+    set_clock()
     fresh("long")
     press("레그프레스")
     t = until(timer, 5, 0.1)
     time.sleep(2)
+    note_crashes()
     adb("reboot")
     time.sleep(8)
     adb("wait-for-device", timeout=180)
-    ok = boot_wait()
+    ok = boot_wait(clock=None)
     left = round(end_of(t) - time.time(), 1)
     check("시계를 껐다 켬", ok, f"쉬는 시간 {left}초 남음")
     until(lambda: service()["front"], 60, 2)

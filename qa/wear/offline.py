@@ -1,5 +1,3 @@
-from datetime import datetime, timedelta
-
 from lib import *
 
 
@@ -185,13 +183,75 @@ def pull_next():
 
 def two_devices():
     fresh("mid")
-    now = int((time.time() + gap) * 1000)
-    ctl(live={"slot": "weekday_strength", "state": {"checks": {"leg_press#1": {"on": True, "at": now}, "leg_press#2": {"on": True, "at": now}}}})
+    at = int(now() * 1000)
+    ctl(live={"slot": "weekday_strength", "state": {"checks": {"leg_press#1": {"on": True, "at": at}, "leg_press#2": {"on": True, "at": at}}}})
     home()
     time.sleep(48)
     front()
     time.sleep(3)
     check("폰에서 체크한 것이 워치에서도 사라짐", find("남은 4개"), texts())
+
+
+def phone_puts_back():
+    fresh("mid")
+    time.sleep(46)
+    rec = Recorder()
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    until(lambda: any(l["state"]["checks"] for l in mstate()["lives"].values()), 15, 0.5)
+    ctl(live={"slot": "weekday_strength", "state": {"checks": {"leg_press#1": {"on": False, "at": int(now() * 1000)}}}})
+    home()
+    time.sleep(1.5)
+    front()
+    time.sleep(3)
+    check("폰에서 체크를 되돌리면 워치의 쉬는 시간도 멈춤", timer() is None and not checked() and find("남은 6개"), [timer(), checked(), texts()])
+    time.sleep(max(0, end_of(t) + 1.5 - time.time()))
+    short, long = sounds(rec, rec.stop("o18_put_back"))
+    check("되돌린 뒤에는 소리가 안 남", not short and not long, [short, long])
+
+
+def phone_finishes():
+    fresh("mid")
+    time.sleep(46)
+    rec = Recorder()
+    press("레그프레스")
+    t = until(timer, 5, 0.1)
+    until(lambda: any(l["state"]["checks"] for l in mstate()["lives"].values()), 15, 0.5)
+    ctl(finish={"slot": "weekday_strength", "rating": "ok"})
+    home()
+    time.sleep(1.5)
+    front()
+    time.sleep(3)
+    seen = texts()
+    shot("o16_phone_finished")
+    check("폰에서 먼저 끝내면 워치도 끝난 화면이고 쉬는 시간이 멈춤", "수고하셨어요" in seen and timer() is None, [timer(), seen])
+    time.sleep(max(0, end_of(t) + 1.5 - time.time()))
+    short, long = sounds(rec, rec.stop("o16_phone_finished"))
+    check("폰에서 끝낸 뒤에는 소리가 안 남", not short and not long, [short, long])
+    check("폰에서 끝낸 뒤에는 일꾼도 물러남", not service()["front"] and not locks(), [service(), locks()])
+    check("기록은 폰에서 보낸 하나뿐", len(mstate()["sessions"]) == 1, len(mstate()["sessions"]))
+
+
+def unlinked_finish():
+    fresh("tiny")
+    press("레그프레스")
+    time.sleep(1.2)
+    skip_rest()
+    ctl(revoke=True)
+    press("레그프레스")
+    time.sleep(1.8)
+    press("딱 좋았다")
+    time.sleep(3)
+    shot("o17_unlinked")
+    seen = texts()
+    check("연결이 풀린 채 끝내면 아직 못 보냈다고 알려 줌", any("아직 못 보냈어요" in s for s in seen) and "다시 연결하기" in seen, seen)
+    press_row("다시 연결하기")
+    check("끝낸 화면에서도 코드가 뜸", wait_text("K7M3QX"), texts())
+    ctl(linked=True)
+    until(lambda: mstate()["sessions"], 40, 1)
+    time.sleep(2)
+    s = mstate()["sessions"]
+    check("다시 연결하면 끝낸 기록이 올라가고 결과가 보임", len(s) == 1 and s[0]["done"] == 2 and find("100kg → 105kg"), [s and s[0]["done"], texts()])
 
 
 def stop_early():
@@ -218,27 +278,27 @@ def behind():
     skip_rest()
     stop()
     s = saved()
-    day = (datetime.strptime(s["doc"]["date"], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-    s["doc"]["date"] = day
+    before = day(-1)
+    s["doc"]["date"] = before
     s["doc"]["touchedAt"] -= 20 * 3600 * 1000
     for op in s["outbox"]["ops"]:
-        op["date"] = day
+        op["date"] = before
     put_file("files/workout/saved.json", json.dumps(s, ensure_ascii=False))
     flight(False)
     front()
     time.sleep(3)
-    return day
+    return before
 
 
 def yesterday():
-    day = behind()
+    before = behind()
     shot("o14_late")
     seen = texts()
     check("어제 못 끝낸 운동을 물어봄", "못 끝낸 운동" in seen and "한 만큼 기록" in seen, seen)
     press("한 만큼 기록")
     sent = [(x["date"], x["done"], x["total"]) for x in until(lambda: mstate()["sessions"], 20, 1) or []]
     time.sleep(1.5)
-    check("한 만큼 기록을 누르면 어제 날짜로 한 것만", sent == [(day, 1, 6)], sent)
+    check("한 만큼 기록을 누르면 어제 날짜로 한 것만", sent == [(before, 1, 6)], sent)
     shot("o15_after_late")
     check("그다음에는 오늘 할 일", find("남은 6개"), texts())
     behind()
@@ -256,27 +316,24 @@ def typed():
     shot("o10_input")
     info("입력 화면", texts())
     added = lambda: ((saved() or {}).get("doc") or {}).get("live", {}).get("extra", {})
-    for i in range(4):
-        press("Keyboard input")
-        time.sleep(7)
-        shot("o11_keyboard")
-        shell("input text 'swim%s25m%sx3'")
-        time.sleep(2.5)
-        shot("o12_typed")
-        tap(159, 56)
-        if until(added, 6, 1):
-            break
-    info("몇 번째에 들어감", i + 1)
+    info("자판을 연 횟수", keyboard())
+    shot("o11_keyboard")
+    shell("input text 'swim%s25m%sx3'")
+    time.sleep(2.5)
+    shot("o12_typed")
+    tap(159, 56)
+    until(added, 8, 1)
     time.sleep(1.5)
     shot("o13_added")
     extra = added()
-    check("직접 추가로 세 줄이 생김", [(e["title"], e["sets"]) for e in extra.values()] == [("swim 25m", 3)] and any("swim 25m, 1/3" in t for t in texts()), [extra, texts()])
+    rows = [n for n in (1, 2, 3) if scroll_to(f"swim 25m, {n}/3")]
+    check("직접 추가로 세 줄이 생김", [(e["title"], e["sets"]) for e in extra.values()] == [("swim 25m", 3)] and rows == [1, 2, 3], [extra, rows, texts()])
     sent = until(lambda: any(l["state"]["extra"] for l in mstate()["lives"].values()), 20, 1)
     check("직접 추가한 것이 서버에도 있음", sent, [r["p"] for r in mlog() if r["m"] == "POST"])
 
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", install())
-for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, next_day_offline, pull_next, two_devices, stop_early, yesterday, typed):
+for part in (whole_swim, background_send, lost_answer, lost_live, broken_server, slow_server, signed_out, unlinked_finish, next_day_offline, pull_next, two_devices, phone_puts_back, phone_finishes, stop_early, yesterday, typed):
     step(part)
 finish()

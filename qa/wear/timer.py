@@ -50,13 +50,16 @@ def five_seconds():
     said = rotary(1)
     time.sleep(0.8)
     t3 = timer()
-    check("테두리를 한 칸 돌리면 +5", abs(t3["wallEnd"] - t2["wallEnd"] - 5000) < 60, [t3["wallEnd"] - t2["wallEnd"], said])
     rotary(-1)
     time.sleep(0.8)
     rotary(-1)
     time.sleep(0.8)
     t4 = timer()
-    check("반대로 두 칸 돌리면 −10", abs(t4["wallEnd"] - t3["wallEnd"] + 10000) < 60, t4["wallEnd"] - t3["wallEnd"])
+    if said == NO_BEZEL:
+        info("테두리", said)
+    else:
+        check("테두리를 한 칸 돌리면 +5", abs(t3["wallEnd"] - t2["wallEnd"] - 5000) < 60, [t3["wallEnd"] - t2["wallEnd"], said])
+        check("반대로 두 칸 돌리면 −10", abs(t4["wallEnd"] - t3["wallEnd"] + 10000) < 60, t4["wallEnd"] - t3["wallEnd"])
     for _ in range(4):
         tap(145, 133)
     time.sleep(0.8)
@@ -168,7 +171,7 @@ def other_app():
     rows = notices()
     check("시계 화면으로 나가도 진행 알림이 있음", any(r["id"] == "2919" and "쉬는 중" in r["title"] for r in rows), rows)
     s = service()
-    check("앞에서 도는 일꾼(건강 종류)", s["front"] and s["type"].endswith("100"), s)
+    check("앞에서 도는 일꾼(건강 종류)", s["front"] and (s["type"].endswith("100") or api() < 34 and not s["type"]), s)
     time.sleep(max(0, end_of(t) - 3.4 - time.time()))
     focus = shell("dumpsys audio | grep -A6 'Audio Focus stack'")
     info("소리 잠깐 빌리기", " ".join(l.strip() for l in focus.splitlines() if PKG in l)[:300])

@@ -45,10 +45,13 @@ def detail():
 
 def menu():
     a = texts()
-    rotary(3)
+    said = rotary(3)
     time.sleep(0.8)
     b = texts()
-    check(P + "테두리를 돌리면 목록이 움직임", a != b, b[:3])
+    if said == NO_BEZEL:
+        info("테두리", said)
+    else:
+        check(P + "테두리를 돌리면 목록이 움직임", a != b, [b[:3], said])
     rotary(-9)
     time.sleep(0.8)
     for i in range(1, 5):
@@ -127,6 +130,39 @@ def end():
     swipe(96, 140, 96, 60, 400)
     time.sleep(1)
     shot(P + "16_done2")
+
+
+def two_rows(rating):
+    press("레그프레스")
+    time.sleep(1.2)
+    skip_rest()
+    press("레그프레스")
+    time.sleep(1.8)
+    press(rating)
+    time.sleep(3)
+
+
+def endings():
+    fresh("tiny")
+    flight(True)
+    two_rows("쉬웠다")
+    shot(P + "17_done_offline")
+    check(P + "인터넷 없이 끝낸 화면", any("시계에 저장" in t for t in texts()), texts())
+    flight(False)
+    fresh("tiny")
+    ctl(revoke=True)
+    two_rows("딱 좋았다")
+    shot(P + "18_done_unlinked")
+    check(P + "연결이 풀린 채 끝낸 화면", find("아직 못 보냈어요") and find("다시 연결하기"), texts())
+    swipe(96, 140, 96, 60, 400)
+    time.sleep(1)
+    shot(P + "18_done_unlinked2")
+    fresh("tiny")
+    ctl(fault="422", faultPath="complete")
+    two_rows("힘들었다")
+    shot(P + "19_done_refused")
+    check(P + "서버가 안 받은 기록 화면", find("기록되지 않았어요") and find("이미 완료 기록"), texts())
+    ctl(fault="none")
 
 
 def quick():
@@ -228,8 +264,11 @@ def dark():
     shot(P + "42_ambient_rest")
     wake_key()
     time.sleep(1.5)
+    shot(P + "42_awake_again")
+    check(P + "밝아지면 다시 쉬는 화면", awake() == "Awake" and find("건너뛰기"), [awake(), texts()])
     skip_rest()
     time.sleep(0.8)
+    check(P + "밝아진 뒤 건너뛰기", timer() is None and find("남은 16개"), [timer(), texts()])
     sleep_key()
     time.sleep(4)
     shot(P + "43_ambient_list")
@@ -241,6 +280,8 @@ def dark():
     time.sleep(4)
     shot(P + "44_ambient_work")
     wake_key()
+    time.sleep(1.5)
+    check(P + "밝아지면 다시 재는 화면", awake() == "Awake" and find("다 했어요"), [awake(), texts()])
     dream(False)
 
 
@@ -315,8 +356,8 @@ def more():
 
 
 def silent():
-    fresh("strength")
     volume(0)
+    fresh("strength")
     press("레그프레스")
     time.sleep(3.2)
     shot(P + "66_muted_rest")
@@ -331,6 +372,6 @@ def silent():
 
 
 shell(f"settings put system font_scale {SCALE}")
-for part in (first, detail, menu, rest, end, quick, swim, days, late, dark, tile, more, silent, *([launcher] if P == "a" else [])):
+for part in (first, detail, menu, rest, end, endings, quick, swim, days, late, dark, tile, more, silent, *([launcher] if P == "a" else [])):
     step(part)
 finish()

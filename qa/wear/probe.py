@@ -1,10 +1,6 @@
 from lib import *
 
 
-def top():
-    return shell("dumpsys activity activities | grep -m1 topResumedActivity")[-160:]
-
-
 def raw(name, text):
     open(OUT + name, "w").write(text)
 
@@ -174,22 +170,11 @@ def kill():
             one(kind, i)
 
 
-def keyboard():
-    for i in range(4):
-        press("Keyboard input")
-        time.sleep(4)
-        if "WearRemoteInputActivity" in top():
-            time.sleep(2)
-            if "WearRemoteInputActivity" in top():
-                return i + 1
-    return 0
-
-
 def ways():
     stop()
     for way in ("a", "b", "c", "d", "e"):
         for act in ("send", "enter"):
-            shell("logcat -c")
+            shell("logcat -b main -b system -c")
             shell(f"am start -n {PKG}/com.honestfamily.dashboard.wear.TypeActivity --es way {way}")
             time.sleep(3)
             tried = keyboard()
@@ -214,11 +199,35 @@ def ways():
     raw("sysui.txt", shell("pm path com.google.android.wearable.sysui; dumpsys package com.google.android.wearable.sysui | grep -E 'version(Name|Code)'; dumpsys package com.google.android.inputmethod.latin | grep -E 'version(Name|Code)'; cmd package resolve-activity --brief -a android.support.wearable.input.action.REMOTE_INPUT"))
 
 
+def taps():
+    stop()
+    for i in range(4):
+        shell("logcat -b main -b system -c")
+        shell(f"am start -n {PKG}/com.honestfamily.dashboard.wear.TypeActivity --es way a")
+        time.sleep(3)
+        tried = keyboard()
+        tap_keys("swim")
+        time.sleep(1.2)
+        shot(f"p_{i}_1")
+        tap(159, 56)
+        time.sleep(3)
+        shot(f"p_{i}_2")
+        log = shell("logcat -d -v time", 60)
+        raw(f"p_{i}_log.txt", log)
+        got = [l.split("TypeProbe")[1][:300] for l in log.splitlines() if "TypeProbe" in l]
+        info(f"화면 자판을 눌러서 {i}", {"자판 연 횟수": tried, "받은 것": got, "맨 위": top()})
+        if not got:
+            key_back()
+            time.sleep(1)
+            key_back()
+            time.sleep(1)
+
+
 def idle():
     for i in range(10):
         busy = i % 2
         fresh("mid")
-        shell("logcat -c")
+        shell("logcat -b main -b system -c")
         rec = Recorder()
         time.sleep(0.5)
         press("레그프레스")
@@ -244,5 +253,5 @@ def idle():
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", install())
-step({"clock": clock, "net": net, "sound": sound_level, "typing": typing, "kill": kill, "ways": ways, "idle": idle}[sys.argv[1]])
+step({"clock": clock, "net": net, "sound": sound_level, "typing": typing, "kill": kill, "ways": ways, "taps": taps, "idle": idle}[sys.argv[1]])
 finish()

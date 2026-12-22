@@ -17,7 +17,14 @@ MOCK = "http://127.0.0.1:18929"
 RATE = 24000
 stub = rpc.EmulatorControllerStub(grpc.insecure_channel(os.environ.get("GRPC", "127.0.0.1:8580")))
 os.makedirs(OUT, exist_ok=True)
+SEOUL = datetime.timezone(datetime.timedelta(hours=9))
+DAYTIME = "10:07"
+NO_BEZEL = "이 가상 워치에는 테두리를 돌리는 도구가 없음"
+KEYS = {}
+for y, first, gap_x, row in ((83.5, 16, 17.6, "qwertyuiop"), (112, 18, 19.3, "asdfghjkl"), (141, 34, 20.5, "zxcvbnm")):
+    KEYS.update({c: (first + gap_x * i, y) for i, c in enumerate(row)})
 results = []
+broken = []
 gap = 0.0
 flying = False
 hand = None
@@ -63,8 +70,8 @@ def info(name, value):
 
 
 def finish():
-    crash = crashes()
-    check("앱이 한 번도 꺼지지 않음", not crash, crash[:900])
+    note_crashes()
+    check("앱이 한 번도 꺼지거나 멈추지 않음", not broken, " ## ".join(broken)[:900])
     bad = [r for r in results if not r[1]]
     print(f"== {len(results) - len(bad)} pass, {len(bad)} fail", flush=True)
     json.dump(results, open(OUT + "results.json", "w"), ensure_ascii=False, indent=1)
@@ -72,13 +79,15 @@ def finish():
     sys.exit(1 if bad else 0)
 
 
-def crashes():
+def note_crashes():
     text = shell("logcat -d -b crash")
-    out = []
     for block in re.split(r"(?=FATAL EXCEPTION)", text):
         if "Process: " + PKG in block:
-            out.append(" / ".join(l.split("AndroidRuntime: ")[-1].strip() for l in block.splitlines()[:9]))
-    return " ## ".join(out)
+            broken.append(" / ".join(l.split("AndroidRuntime: ")[-1].strip() for l in block.splitlines()[:9]))
+    for line in shell("logcat -d -b events").splitlines():
+        if "am_anr" in line and PKG in line:
+            broken.append(line.strip()[:300])
+    shell("logcat -b crash -b events -c")
 
 
 def until(test, seconds, step=0.3):
@@ -95,8 +104,7 @@ def link():
     return until(lambda: SERIAL + "\tdevice" in run(["adb", "devices"]), 90, 2)
 
 
-def boot_wait(seconds=300, greet=True):
-    global gap
+def boot_wait(seconds=300, greet=True, clock=DAYTIME):
     if not link():
         run(["adb", "kill-server"])
         run(["adb", "start-server"])
@@ -113,9 +121,9 @@ def boot_wait(seconds=300, greet=True):
     shell("input keyevent 224")
     if greet:
         greeting()
-    gap = clock_gap()
-    info("지금 시계", shell("date '+%F %T %Z'"))
-    info("인터넷", until(online, 90, 2))
+    net_up()
+    clock_to(clock) if clock else read_clock()
+    info("지금 시계", [shell("date '+%F %T %Z'"), round(gap / 3600, 2)])
     if hand is None:
         probe()
     return bool(ok)
@@ -146,11 +154,62 @@ def greeting(seconds=70):
     info("켤 때 나오는 인사 화면", [seen, shell("dumpsys window | grep -m1 mCurrentFocus")])
 
 
+def net_up():
+    for i in range(6):
+        if until(online, 30 if i == 0 else 20, 2):
+            info("인터넷", "저절로 됨" if i == 0 else f"비행기 모드를 {i}번 껐다 켠 뒤 됨")
+            return True
+        shell("cmd connectivity airplane-mode enable")
+        time.sleep(2)
+        shell("cmd connectivity airplane-mode disable")
+    return check("가상 워치에 인터넷이 들어옴", False, shell("ip addr show | grep inet"))
+
+
+def read_clock():
+    global gap
+    gap = clock_gap()
+    ctl(shift=round(gap * 1000))
+
+
+def set_clock(when=None):
+    shell("settings put global auto_time 0; cmd time_detector set_auto_detection_enabled false")
+    shell(f"cmd alarm set-time {int((when or time.time()) * 1000)}")
+    read_clock()
+    if abs(time.time() + gap - (when or time.time())) > 5:
+        check("시험용 시각 맞추기", False, [when, gap])
+
+
+def now():
+    return time.time() + gap
+
+
+def kst(seconds=None):
+    return datetime.datetime.fromtimestamp(now() if seconds is None else seconds, SEOUL)
+
+
+def day(add=0):
+    return (kst() + datetime.timedelta(days=add)).strftime("%Y-%m-%d")
+
+
+def clock_to(text):
+    parts = [int(p) for p in text.split(":")] + [0]
+    at = kst().replace(hour=parts[0], minute=parts[1], second=parts[2], microsecond=0)
+    set_clock((at if at > kst() else at + datetime.timedelta(days=1)).timestamp())
+
+
+def sleep_until(text):
+    parts = [int(p) for p in text.split(":")] + [0]
+    at = kst().replace(hour=parts[0], minute=parts[1], second=parts[2], microsecond=0)
+    if at < kst() - datetime.timedelta(hours=12):
+        at += datetime.timedelta(days=1)
+    time.sleep(max(0, at.timestamp() - now()))
+
+
 def clock_gap():
     best = None
     for _ in range(9):
         a = time.time()
-        t = shell("echo $EPOCHREALTIME")
+        t = shell("echo ${EPOCHREALTIME:-$(date +%s.%N)}")
         b = time.time()
         try:
             g = float(t) - (a + b) / 2
@@ -158,6 +217,8 @@ def clock_gap():
             continue
         if best is None or b - a < best[1]:
             best = (g, b - a)
+    if not best:
+        check("가상 워치의 시각을 읽음", False, shell("date +%s.%N"))
     return best[0] if best else 0.0
 
 
@@ -216,6 +277,14 @@ def home():
 
 
 _size = None
+_api = None
+
+
+def api():
+    global _api
+    if not _api:
+        _api = int(shell("getprop ro.build.version.sdk"))
+    return _api
 
 
 def size():
@@ -273,7 +342,22 @@ def back_swipe():
 
 
 def rotary(amount):
-    return shell(f"input rotaryencoder scroll --axis SCROLL,{-amount}")
+    said = shell(f"input rotaryencoder scroll --axis SCROLL,{-amount}")
+    return wheel(-amount) if "nknown command" in said or "Usage" in said else said
+
+
+def wheel(amount):
+    if api() < 33:
+        return NO_BEZEL
+    steps = [
+        {"id": 1, "command": "register", "name": "virtio_input_rotary", "vid": 6353, "pid": 2920, "bus": "usb", "configuration": [
+            {"type": 100, "data": [2]}, {"type": 102, "data": [8]}]},
+        {"id": 1, "command": "delay", "duration": 1500},
+    ]
+    for _ in range(abs(amount)):
+        steps += [{"id": 1, "command": "inject", "events": [2, 8, 1 if amount > 0 else -1, 0, 0, 0]}, {"id": 1, "command": "delay", "duration": 60}]
+    steps.append({"id": 1, "command": "delay", "duration": 500})
+    return shell("uinput -", 30, "\n".join(json.dumps(c) for c in steps) + "\n")
 
 
 def key_back():
@@ -417,7 +501,7 @@ def marks():
 
 
 def clear_logs():
-    shell("logcat -c")
+    shell("logcat -b main -b system -c")
 
 
 def awake():
@@ -453,6 +537,8 @@ def notices():
 
 def buzzes():
     raw = shell("dumpsys vibrator_manager", 60)
+    if "find service" in raw:
+        raw = shell("dumpsys vibrator", 60)
     zone = shell("date +%z")
     rows = []
     for line in raw.splitlines():
@@ -460,7 +546,7 @@ def buzzes():
             continue
         spots = []
         for m in re.finditer(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})", line):
-            when = datetime.datetime.strptime(f"{time.strftime('%Y')}-{m[1]}{zone}", "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
+            when = datetime.datetime.strptime(f"{kst().year}-{m[1]}{zone}", "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
             spots.append(round(when - gap, 3))
         rows.append((spots, line.strip()))
     return raw, rows
@@ -541,7 +627,8 @@ def judge(name, rec, x, end, ticks=5, limit=0.3, strict=True):
     steps = [round(b[0] - a[0], 2) for a, b in zip(near, near[1:])]
     first = [round(p[0] - end, 2) for p in near]
     ontime = all(abs(p + ticks - i) <= limit for i, p in enumerate(first))
-    ok = len(near) == ticks and len(big) == 1 and abs(late) <= limit and ontime and all(0.8 <= s <= 1.2 for s in steps)
+    whole = len(big) == 1 and 0.45 <= big[0][1] <= 0.75
+    ok = len(near) == ticks and whole and abs(late) <= limit and ontime and all(0.8 <= s <= 1.2 for s in steps)
     detail = f"삑 {len(near)}번 {first} · 끝소리 {len(big)}번 {big[0][1] if big else ''}초, 끝나는 때와 {late}초 차이"
     if strict:
         return check(name, ok, detail)
@@ -549,19 +636,38 @@ def judge(name, rec, x, end, ticks=5, limit=0.3, strict=True):
     return ok
 
 
+def failures():
+    return sum(1 for r in results if not r[1])
+
+
 def step(fn):
+    before = failures()
     try:
         fn()
     except Exception as e:
         import traceback
         spot = traceback.extract_tb(e.__traceback__)[-1]
         check(fn.__name__ + " 끝까지 돎", False, f"{type(e).__name__}: {e} (line {spot.lineno} {spot.name})"[:300])
+    if failures() > before:
         shot("x_" + fn.__name__)
+        open(OUT + "x_" + fn.__name__ + ".txt", "w").write(shell("logcat -d -v epoch", 120))
+    note_crashes()
+    clear_logs()
     return fn
+
+
+def loud():
+    m = re.search(r"volume is (\d+)", shell("cmd media_session volume --stream 3 --get"))
+    return int(m[1]) if m else None
 
 
 def volume(n):
     shell(f"cmd audio set-volume 3 {n}; cmd media_session volume --stream 3 --set {n}")
+    was = loud()
+    if was is not None and was != n:
+        shell(f"for i in $(seq {abs(was - n)}); do input keyevent {25 if was > n else 24}; done")
+        time.sleep(4)
+    info("소리 크기", [n, was, loud()])
 
 
 def dream(on):
@@ -589,6 +695,27 @@ def flight(on):
 
 def online():
     return "0% packet loss" in shell("ping -c 1 -W 2 10.0.2.2", 15)
+
+
+def top():
+    return (re.search(r"([\w.]+)/[\w.]*?(\w+) t\d", shell("dumpsys activity activities | grep -m1 topResumedActivity")) or ["", "", ""])[2]
+
+
+def keyboard(tries=5):
+    for i in range(tries):
+        press("Keyboard input")
+        time.sleep(4)
+        if top() == "WearRemoteInputActivity":
+            time.sleep(2)
+            if top() == "WearRemoteInputActivity":
+                return i + 1
+    return 0
+
+
+def tap_keys(word):
+    for c in word:
+        tap(*KEYS[c])
+        time.sleep(0.45)
 
 
 def wait_text(text, seconds=15):

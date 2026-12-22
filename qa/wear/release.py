@@ -31,7 +31,7 @@ def whole():
     x = rec.stop("r02_rest")
     short, long = sounds(rec, x)
     steps = [round(b[0] - a_[0], 2) for a_, b in zip(short, short[1:])]
-    check("R8 로 줄인 앱에서도 5초 세기와 끝소리", len(short) == 5 and len(long) == 1 and 0.85 < long[0][0] - short[-1][0] < 1.15, [steps, long])
+    check("R8 로 줄인 앱에서도 5초 세기와 끝소리", len(short) == 5 and len(long) == 1 and 0.45 <= long[0][1] <= 0.75 and 0.85 < long[0][0] - short[-1][0] < 1.15, [steps, long])
     frames = shell(f"dumpsys gfxinfo {PKG} | grep -E 'Total frames|Janky frames|50th|90th|95th|99th'")
     info("그림 그리는 시간", " · ".join(l.strip() for l in frames.splitlines()))
     check("다시 목록", wait_text("남은 1개"), texts())
