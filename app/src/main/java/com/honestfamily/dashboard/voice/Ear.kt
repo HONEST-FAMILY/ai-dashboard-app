@@ -54,7 +54,9 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
         val me = Thread.currentThread()
         while (thread === me) {
             val mine = turn
+            val began = SystemClock.uptimeMillis()
             val record = start()
+            android.util.Log.d("HonestTrace", "mic open ${record != null} in ${SystemClock.uptimeMillis() - began} ms")
             if (record == null) {
                 working = false
                 pause(me)
@@ -90,6 +92,7 @@ class Ear(private val hear: (ShortArray, Int) -> Unit) {
                 filled += count
                 last = now
             } else if (now - last > STALL_MS) {
+                android.util.Log.d("HonestTrace", "mic stalled")
                 return 0
             }
             if (filled < BLOCK) SystemClock.sleep(maxOf(LEAST_NAP_MS, (BLOCK - filled) / 2L * 1_000 / RATE))

@@ -12,14 +12,6 @@ def saved():
     return {k: json.loads(v) for k, v in found.items() if v[:1] in "{["}
 
 
-def actions(notice):
-    raw = shell("dumpsys notification --noredact", 60)
-    for block in raw.split("NotificationRecord(")[1:]:
-        if f"pkg={APP} " in block[:400] and re.search(rf" id={notice}\b", block):
-            return re.findall(r'\[\d+\] "(.*?)" ->', block)
-    return []
-
-
 def rest(sec):
     return js("(()=>{const n=Date.now();const t={id:'leg_press#1-'+n,kind:'rest',startedAt:n,endsAt:n+%d,title:'쉬는 시간',next:'레그프레스 2/3 · 105kg × 10회',key:'leg_press#1',date:'2026-12-22',slot:'weekday_strength',queue:%s};AndroidApp.timerStart(JSON.stringify(t));return t.endsAt})()" % (sec * 1000, QUEUE))
 
@@ -99,12 +91,12 @@ check("끝나면 다음에 할 것이 알림으로 뜸", any(r["id"] == "2920" a
 shell("cmd statusbar expand-notifications")
 time.sleep(1.5)
 shot("t03_shade_turn")
-done = find("했어요")
-if check("알림에 '했어요' 단추가 있음", done, texts()[:12]):
+done = find("세트 끝, 휴식 시작")
+if check("알림에 '세트 끝, 휴식 시작' 단추가 있음", done, texts()[:12]):
     begin = int(time.time() * 1000)
     tap(done)
     timer = until(lambda: any(r["id"] == "2919" for r in notices()), 6)
-    check("'했어요'를 누르면 다음 휴식이 바로 시작됨", timer, notices())
+    check("'세트 끝, 휴식 시작'을 누르면 다음 휴식이 바로 시작됨", timer, notices())
     sent = until(lambda: log("live", begin), 10)
     check("체크가 서버로 감", sent and "leg_press#2" in sent[0]["body"]["state"]["checks"], sent and sent[0]["body"])
     time.sleep(2.5)

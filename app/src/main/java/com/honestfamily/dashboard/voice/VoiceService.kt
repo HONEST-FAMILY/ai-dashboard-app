@@ -147,8 +147,11 @@ class VoiceService : Service(), TalkHost {
 
     private fun prepare() {
         try {
+            val began = SystemClock.uptimeMillis()
+            val fresh = watcher == null
             if (detector == null) detector = SpeechDetector(asset("voice/speech.onnx"))
             if (watcher == null) watcher = WakeModel.load(this)
+            if (fresh) Log.d("HonestTrace", "models in ${SystemClock.uptimeMillis() - began} ms")
         } catch (e: Exception) {
             Log.w(TAG, "voice models", e)
         }

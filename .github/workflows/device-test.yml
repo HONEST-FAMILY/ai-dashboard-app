@@ -53,6 +53,7 @@ jobs:
       matrix:
         include:
           - { part: timer, nth: 1 }
+          - { part: voice, nth: 1 }
           - { part: looks, nth: 1 }
           - { part: boot, nth: 1 }
           - { part: boot, nth: 2 }
