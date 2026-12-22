@@ -66,6 +66,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private val turn = AtomicInteger()
     private val notes = ArrayDeque<String>()
     private var paired = false
+    private var blind = false
     private var percent = 0
     private var loading: Future<WatchApk>? = null
     private var loadedAt = 0L
@@ -78,6 +79,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
 
     private val giveUpLooking = Runnable {
         if (page == Page.CODE && !seesPairing) {
+            blind = true
             byHand = true
             waiting = false
             tell()
@@ -227,7 +229,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun go(to: Page) {
-        val again = page == Page.WORKING && to == Page.CODE
+        val again = page == Page.WORKING || page == Page.TROUBLE
         page = to
         waiting = false
         codeWrong = false
@@ -236,7 +238,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
         if (to == Page.CODE) {
             code = ""
             if (!again) byHand = false
-            if (!byHand) handler.postDelayed(giveUpLooking, LOOK_FOR)
+            if (!byHand) handler.postDelayed(giveUpLooking, if (blind) LOOK_AGAIN_FOR else LOOK_FOR)
         }
         tell()
     }
@@ -246,6 +248,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onSeen() {
+        if (seesPairing) blind = false
         when {
             page == Page.NEW_DEVICE && seesPairing -> go(Page.CODE)
             page == Page.CODE && seesPairing && code.length == CODE_SIZE -> pair("", "")
@@ -404,9 +407,16 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     private fun send(talk: WatchTalk, apk: WatchApk) {
         show(Stage.SEND)
         val size = apk.file.length()
+        val start = SystemClock.elapsedRealtime()
+        note("send $size")
         val trouble = apk.file.inputStream().use { content ->
             talk.install(size, content) { sent ->
-                if (sent < size) show(Stage.SEND, (sent * 100 / size).toInt()) else show(Stage.FINISH)
+                if (sent < size) {
+                    show(Stage.SEND, (sent * 100 / size).toInt())
+                } else {
+                    show(Stage.FINISH)
+                    note("sent in ${SystemClock.elapsedRealtime() - start} ms")
+                }
             }
         }
         if (trouble != null) throw TroubleException(trouble, "install")
@@ -487,6 +497,7 @@ class WatchInstallModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val CODE_SIZE = 6
         private const val LOOK_FOR = 15_000L
+        private const val LOOK_AGAIN_FOR = 4_000L
         private const val FRESH_FOR = 600_000L
         private val LOOKING = setOf(Page.WIRELESS, Page.NEW_DEVICE, Page.CODE, Page.WORKING)
         private val attempt = ThreadLocal<Int>()
