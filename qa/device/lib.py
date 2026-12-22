@@ -86,7 +86,7 @@ def boot_wait(seconds=240):
     for port in (3919, 18939):
         adb("reverse", f"tcp:{port}", f"tcp:{port}")
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
-    shell("settings put system screen_off_timeout 1800000; cmd media_session volume --stream 3 --set 15; cmd media_session volume --stream 3 --set 12")
+    shell("settings put system notification_cooldown_enabled 0; settings put system screen_off_timeout 1800000; cmd media_session volume --stream 3 --set 15; cmd media_session volume --stream 3 --set 12")
     return bool(ok)
 
 

@@ -48,6 +48,7 @@ jobs:
     timeout-minutes: 30
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
+      XDG_RUNTIME_DIR: /tmp/runtime
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +76,8 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: 가상 폰 켜기
         run: |
-          pulseaudio --start --exit-idle-time=-1
+          mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --start --exit-idle-time=-1; sleep 1; ls "$XDG_RUNTIME_DIR/pulse"
           pactl load-module module-null-sink sink_name=out rate=48000
           pactl load-module module-null-sink sink_name=mic rate=48000
           pactl set-default-sink out; pactl set-default-source mic.monitor
