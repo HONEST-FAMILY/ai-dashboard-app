@@ -187,7 +187,7 @@ class VoiceService : Service(), TalkHost {
     private fun converse() {
         interrupted = false
         buzz()
-        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null) }
+        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, order = null, clip = null) }
         if (VoiceCenter.screenOpen) main.post { VoiceTalkActivity.open(this) }
         hold()
         prepare()
@@ -287,6 +287,7 @@ class VoiceService : Service(), TalkHost {
 
     override fun play(clip: String) {
         if (stopped) return
+        VoiceCenter.change { it.copy(clip = clip) }
         speaking { speaker.play(clip) }
     }
 
@@ -363,7 +364,7 @@ class VoiceService : Service(), TalkHost {
     private fun shown() {
         val state = VoiceCenter.state
         if (closing || state.phase == Phase.OFF) return
-        val seen = state.copy(order = null, speaking = false, earphoneName = null)
+        val seen = state.copy(order = null, speaking = false, earphoneName = null, clip = null)
         if (seen == words) return
         words = seen
         notices.update(state)
