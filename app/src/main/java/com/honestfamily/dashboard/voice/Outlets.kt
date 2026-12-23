@@ -32,7 +32,7 @@ class Outlets(private val context: Context) {
         AudioDeviceInfo.TYPE_HEARING_AID -> true
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-        AudioDeviceInfo.TYPE_BLE_HEADSET -> VoicePrefs.isEarphone(context, EarphoneMic.nameOf(device))
+        AudioDeviceInfo.TYPE_BLE_HEADSET -> VoicePrefs.onlyMine(context, EarphoneMic.nameOf(device))
         else -> false
     }
 

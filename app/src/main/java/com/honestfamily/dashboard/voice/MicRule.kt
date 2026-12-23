@@ -63,14 +63,16 @@ object MicRule {
             ?.let { it - now }
     }
 
-    fun isEarphone(name: String): Boolean {
-        val lower = name.lowercase()
-        return EARPHONES.any { it in lower }
-    }
+    fun isEarphone(name: String): Boolean = has(name, EARPHONES) || has(name, SPEAKERS_TOO)
+
+    fun onlyMine(name: String): Boolean = has(name, EARPHONES) && !has(name, SPEAKERS)
+
+    private fun has(name: String, words: List<String>): Boolean = name.lowercase().let { lower -> words.any { it in lower } }
 
     private val EARPHONES = listOf(
         "buds", "버즈", "airpods", "에어팟", "이어폰", "헤드폰", "헤드셋", "earphone", "earbud", "headphone", "headset",
-        "wf-", "wh-", "linkbuds", "beats", "bose", "jabra", "shokz", "openrun", "openfit", "qcy", "soundcore",
-        "liberty", "sennheiser", "momentum", "freebuds", "earfun", "nothing ear", "plantronics", "voyager",
+        "wf-", "wh-", "linkbuds", "shokz", "openrun", "openfit", "qcy", "liberty", "freebuds", "nothing ear", "voyager",
     )
+    private val SPEAKERS_TOO = listOf("beats", "bose", "jabra", "soundcore", "sennheiser", "momentum", "earfun", "plantronics")
+    private val SPEAKERS = listOf("speaker", "스피커", "soundbar", "사운드바", "boom")
 }

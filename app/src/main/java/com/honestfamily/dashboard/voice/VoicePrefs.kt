@@ -32,13 +32,14 @@ object VoicePrefs {
 
     fun setEarphone(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_EARPHONE, on).apply()
 
-    fun isEarphone(context: Context, name: String): Boolean =
-        MicRule.isEarphone(name) || name in (prefs(context).getStringSet(KEY_NAMES, null) ?: emptySet())
+    fun isEarphone(context: Context, name: String): Boolean = MicRule.isEarphone(name) || name in added(context)
 
-    fun addEarphone(context: Context, name: String) {
-        val names = (prefs(context).getStringSet(KEY_NAMES, null) ?: emptySet()) + name
-        prefs(context).edit().putStringSet(KEY_NAMES, names).apply()
-    }
+    fun onlyMine(context: Context, name: String): Boolean = MicRule.onlyMine(name) || name in added(context)
+
+    fun addEarphone(context: Context, name: String) =
+        prefs(context).edit().putStringSet(KEY_NAMES, added(context) + name).apply()
+
+    private fun added(context: Context): Set<String> = prefs(context).getStringSet(KEY_NAMES, null) ?: emptySet()
 
     fun offered(context: Context): Boolean = prefs(context).getBoolean(KEY_OFFERED, false)
 

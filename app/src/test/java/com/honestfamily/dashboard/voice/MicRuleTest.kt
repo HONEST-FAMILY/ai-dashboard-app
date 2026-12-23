@@ -57,8 +57,20 @@ class MicRuleTest {
     @Test
     fun `cars are not earphones`() {
         assertTrue(MicRule.isEarphone("Galaxy Buds3 Pro (A1B2)"))
-        assertTrue(MicRule.isEarphone("형준의 버즈"))
+        assertTrue(MicRule.isEarphone("민수의 버즈"))
         assertFalse(MicRule.isEarphone("GENESIS GV80"))
         assertFalse(MicRule.isEarphone("Hyundai"))
+    }
+
+    @Test
+    fun `only what sits in the ear counts for secrets`() {
+        listOf("Galaxy Buds3 Pro (A1B2)", "민수의 버즈", "AirPods Pro", "WH-1000XM5", "soundcore Liberty 4", "Beats Studio Buds").forEach {
+            assertTrue(it, MicRule.onlyMine(it))
+        }
+        listOf("GENESIS GV80", "Hyundai", "Bose SoundLink Mini", "soundcore 3", "Beats Pill", "Jabra Speak 510", "EarFun UBOOM", "QCY Speaker", "거실 스피커").forEach {
+            assertFalse(it, MicRule.onlyMine(it))
+        }
+        assertTrue(MicRule.isEarphone("Bose QC Headset"))
+        assertTrue(MicRule.isEarphone("Jabra Elite 8"))
     }
 }
