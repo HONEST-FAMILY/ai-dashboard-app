@@ -1,11 +1,15 @@
 package com.honestfamily.dashboard.voice
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -138,7 +142,7 @@ class VoiceNotices(private val context: Context) {
 
     fun leave(order: VoiceOrder, cut: Boolean) = order(order, false, cut)
 
-    fun afterCancel(order: VoiceOrder) = order(order, true, told = order.say)
+    fun placed(order: VoiceOrder) = order(order, true, told = order.say)
 
     fun late(turn: VoiceTurn, cut: Boolean = false) = turn(turn, false, cut)
 
@@ -172,27 +176,53 @@ class VoiceNotices(private val context: Context) {
     fun clearOff() = manager.cancel(OFF_ID)
 
     private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false, told: String? = null) {
-        val builder = base(RESULT).setAutoCancel(true).setSilent(spoken)
-        when {
-            order.cancelled -> {
-                manager.cancel(RESULT_ID)
-                return
-            }
-            order.made -> {
-                val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
-                val where = told ?: listOfNotNull(made, order.project).joinToString(" · ")
-                builder.setContentTitle(order.title ?: made)
-                    .setContentText(where)
-                    .setContentIntent(page(order.issueUrl))
-                if (order.status == "created" || order.status == "need_project") {
-                    if (!spoken) builder.addAction(0, "바로 시작", order(OrderReceiver.ACTION_START, order.id, 21))
-                    builder.addAction(0, context.getString(R.string.voice_cancel), order(OrderReceiver.ACTION_CANCEL, order.id, 22))
-                }
-                order.transcript?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText("$where\n“$it”")) }
-            }
-            else -> return
+        if (order.cancelled) manager.cancel(RESULT_ID)
+        if (order.cancelled || !order.made) return
+        val now = System.currentTimeMillis()
+        val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
+        val where = told ?: listOfNotNull(made, order.project, order.begins(now)).joinToString(" · ")
+        val builder = base(RESULT)
+            .setContentTitle(order.title ?: made)
+            .setContentText(where)
+            .setAutoCancel(true)
+            .setSilent(spoken)
+            .setContentIntent(page(order.issueUrl))
+        if (!spoken && (order.status == "created" || order.status == "need_project")) {
+            builder.addAction(0, "바로 시작", order(OrderReceiver.ACTION_START, order.id, 21))
         }
+        val left = order.cancelMs(now)
+        if (left > 0) {
+            builder.addAction(
+                NotificationCompat.Action.Builder(0, context.getString(R.string.voice_cancel), order(OrderReceiver.ACTION_CANCEL, order.id, 22))
+                    .setAuthenticationRequired(true)
+                    .build()
+            )
+            closeCancelIn(left, order.id)
+        }
+        order.transcript?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText("$where\n“$it”")) }
         notify(RESULT_ID, builder.build())
+    }
+
+    private fun closeCancelIn(ms: Long, id: Long) {
+        val app = context.applicationContext
+        later.removeCallbacksAndMessages(null)
+        later.postDelayed({ VoiceNotices(app).closeCancel() }, ms)
+        val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val at = SystemClock.elapsedRealtime() + ms
+        val wake = order(OrderReceiver.ACTION_LATE, id, 26)
+        if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) {
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wake)
+        } else {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wake)
+        }
+    }
+
+    fun closeCancel() {
+        val shown = manager.activeNotifications.firstOrNull { it.id == RESULT_ID }?.notification ?: return
+        val cancel = context.getString(R.string.voice_cancel)
+        val left = shown.actions.orEmpty().filter { it.title.toString() != cancel }
+        if (left.size == shown.actions.orEmpty().size) return
+        notify(RESULT_ID, Notification.Builder.recoverBuilder(context, shown).setActions(*left.toTypedArray()).setOnlyAlertOnce(true).build())
     }
 
     private fun base(channel: String): NotificationCompat.Builder = NotificationCompat.Builder(context, channel)
@@ -238,6 +268,7 @@ class VoiceNotices(private val context: Context) {
         PendingIntent.getBroadcast(context, code, ChangeReceiver.intent(context, action, change), FLAGS)
 
     companion object {
+        private val later = Handler(Looper.getMainLooper())
         const val LISTENING_ID = 2930
         private const val RESULT_ID = 2931
         private const val OFF_ID = 2932

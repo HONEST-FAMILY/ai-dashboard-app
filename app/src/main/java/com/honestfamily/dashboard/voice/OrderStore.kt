@@ -15,6 +15,7 @@ class StoredOrder(
     val spokenAt: String,
     val trigger: String,
     val cut: Boolean,
+    @Volatile var voice: OwnVoice? = null,
 )
 
 object OrderStore {
@@ -32,7 +33,13 @@ object OrderStore {
             .put("spoken_at", stored.spokenAt)
             .put("trigger", stored.trigger)
             .put("cut", stored.cut)
+        stored.voice?.let { note.put("own_match", it.match.toDouble()).put("match_ms", it.ms).put("mic", it.mic.key) }
         noteFile(context, stored.clientId).writeText(note.toString())
+    }
+
+    fun measured(context: Context, stored: StoredOrder, voice: OwnVoice?) {
+        stored.voice = voice ?: return
+        if (noteFile(context, stored.clientId).exists()) keep(context, stored)
     }
 
     fun begin(clientId: String): Boolean = sending.add(clientId)
@@ -55,6 +62,7 @@ object OrderStore {
                         note.getString("spoken_at"),
                         note.getString("trigger"),
                         note.optBoolean("cut"),
+                        voiceOf(note),
                     )
                 } else {
                     null
@@ -74,6 +82,11 @@ object OrderStore {
         folder(context).listFiles().orEmpty()
             .filter { it.name.endsWith(".aac") && !noteFile(context, it.name.removeSuffix(".aac")).exists() }
             .forEach { it.delete() }
+    }
+
+    private fun voiceOf(note: JSONObject): OwnVoice? {
+        val mic = Mic.entries.firstOrNull { it.key == note.optString("mic") } ?: return null
+        return OwnVoice(note.getDouble("own_match").toFloat(), note.getLong("match_ms"), mic)
     }
 
     private fun noteFile(context: Context, clientId: String): File = File(folder(context), "$clientId.json")

@@ -16,11 +16,11 @@ class VoiceTurnTest {
         val turn = turn(
             """{"id":31,"client_id":"c","talk_id":"t","status":"done","kind":"answer","heard":"오늘 일정 뭐야","clip":null,
             "say":"오늘은 2개예요.","private":false,"items":[
-            {"ref":"s1","type":"schedule","title":"콜밴 줌 미팅","sub":"오후 3시","state":"남음","tone":"open","url":"https://d/schedule"},
+            {"ref":"s1","type":"schedule","title":"치과 예약","sub":"오후 3시","state":"남음","tone":"open","url":"https://d/schedule"},
             {"ref":"s2","type":"schedule","title":"장보기","sub":null,"state":null,"tone":null},{"title":" "}],
             "more":3,"change":null,"order":null,"listen_ms":6000,"reply_to":"turn","created_at":"2026-12-24 09:12:03"}"""
         )!!
-        assertEquals(listOf("콜밴 줌 미팅", "장보기"), turn.items.map { it.title })
+        assertEquals(listOf("치과 예약", "장보기"), turn.items.map { it.title })
         assertNull(turn.items[1].url)
         assertEquals("muted", turn.items[1].tone)
         assertEquals(3, turn.more)
@@ -35,12 +35,12 @@ class VoiceTurnTest {
         val turn = turn(
             """{"id":32,"client_id":"c","status":"done","kind":"change","say":"옮길까요?","listen_ms":8000,"reply_to":"change",
             "change":{"id":9,"status":"asked","kind":"move","ask":"옮길까요?","yes":"옮기기","no":"그대로 두기","code":"f3",
-            "rows":[{"title":"콜밴 줌 미팅","before":"24일","after":"26일"}],"undoable":false}}"""
+            "rows":[{"title":"치과 예약","before":"24일","after":"26일"}],"undoable":false}}"""
         )!!
         val question = turn.question!!
         assertEquals("옮기기", question.yes)
         assertEquals("f3", question.code)
-        assertEquals(ChangeRow("콜밴 줌 미팅", "24일", "26일"), question.rows.single())
+        assertEquals(ChangeRow("치과 예약", "24일", "26일"), question.rows.single())
         val done = turn("""{"id":33,"status":"done","kind":"changed","change":{"id":9,"status":"done","undoable":true}}""")!!
         assertNull(done.question)
         assertTrue(done.change!!.undoable)
@@ -94,6 +94,48 @@ class VoiceTurnTest {
         assertNull(turn.after(gone).told)
         val other = VoiceOrder.parse(JSONObject("""{"id":8,"status":"cancelled"}"""))!!
         assertEquals(turn, turn.after(other))
+    }
+
+    @Test
+    fun `a question asked together with an issue is not told as the issue`() {
+        val both = turn(
+            """{"id":40,"status":"done","kind":"change","clip":null,"say":"옮길까요?","change":{"id":9,"status":"asked"},
+            "order":{"id":7,"status":"created","title":"로그인 고치기","issue":{"id":4}}}"""
+        )!!
+        assertNull(both.told)
+    }
+
+    private fun order(text: String) = VoiceOrder.parse(JSONObject(text))!!
+
+    private val noon = 1_798_081_200_000L
+
+    @Test
+    fun `an issue can be cancelled for ten minutes`() {
+        val fresh = order("""{"id":7,"status":"created","created_at":"2026-12-24 12:00:00","issue":{"id":4}}""")
+        assertEquals(10 * 60_000L, fresh.cancelMs(noon))
+        assertEquals(10 * 60_000L, fresh.cancelMs(noon - 5_000))
+        assertEquals(60_000L, fresh.cancelMs(noon + 9 * 60_000L))
+        assertEquals(0L, fresh.cancelMs(noon + 10 * 60_000L))
+        assertEquals(60_000L, fresh.copy(status = "ended").cancelMs(noon + 9 * 60_000L))
+        assertEquals(0L, fresh.copy(refused = true).cancelMs(noon))
+        assertEquals(0L, fresh.copy(status = "cancelled").cancelMs(noon))
+        assertEquals(0L, fresh.copy(issueId = null).cancelMs(noon))
+        assertEquals(10 * 60_000L, fresh.copy(createdAt = null).cancelMs(noon))
+    }
+
+    @Test
+    fun `when an issue begins is shown only if it is not now`() {
+        val later = order("""{"id":7,"status":"created","starts_at":"2026-12-28 09:00:00","issue":{"id":4}}""")
+        assertEquals("12월 28일 월요일 오전 9:00에 시작", later.begins(noon))
+        assertNull(order("""{"id":7,"status":"created","starts_at":"2026-12-24 12:01:15"}""").begins(noon))
+        assertNull(order("""{"id":7,"status":"created","starts_at":null}""").begins(noon))
+    }
+
+    @Test
+    fun `an issue only written down says why`() {
+        val parked = order("""{"id":7,"status":"ended","parked":true,"clip":null,"say":"이슈만 적어 두고 시작은 안 했어요.","issue":{"id":4}}""")
+        assertTrue(parked.parked)
+        assertFalse(order("""{"id":7,"status":"created"}""").parked)
     }
 
     @Test

@@ -113,6 +113,11 @@ object VoiceCenter {
 
     fun turn(id: Long): VoiceTurn? = synchronized(turns) { turns[id] }
 
+    fun settled(turn: VoiceTurn) {
+        remember(turn)
+        change { now -> if (now.turn?.change != null && now.turn.change.id == turn.change?.id) now.copy(turn = turn) else now }
+    }
+
     fun micAllowed(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
