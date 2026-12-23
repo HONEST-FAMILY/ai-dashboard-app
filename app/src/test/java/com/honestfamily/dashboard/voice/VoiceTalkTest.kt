@@ -137,6 +137,26 @@ class VoiceTalkTest {
     }
 
     @Test
+    fun `a question waved away in other words is kept and ends the talk`() {
+        val host = FakeHost(listOf(true, true), listOf(question, turn("declined", clip = "kept")))
+        assertEquals(
+            listOf("ready", "listen first 8000", "send c1", "drop c1", "show change", "speak 옮길까요?", "listen reply 8000", "reply 9 c2", "drop c2", "show declined", "speak kept"),
+            run(host)
+        )
+    }
+
+    @Test
+    fun `an issue made together with a question starts when the talk ends`() {
+        val both = turn("change", "옮길까요?", listen = 8_000, change = "asked", order = order("created"))
+        val done = FakeHost(listOf(true, true, false), listOf(both, turn("changed", "옮겼어요.", listen = 5_000, change = "done")), order("ended"))
+        assertEquals("start 3", run(done).last())
+        val silent = FakeHost(listOf(true, false), listOf(both), order("ended"))
+        assertEquals(listOf("kept", "start 3"), run(silent).takeLast(2))
+        val cancelled = FakeHost(listOf(true, true), listOf(both, turn("cancelled", clip = "cancelled", order = order("cancelled"))))
+        assertTrue(run(cancelled).none { it.startsWith("start") || it.startsWith("leave") })
+    }
+
+    @Test
     fun `a question is answered and silence ends the talk`() {
         assertEquals(
             listOf("ready", "listen first 8000", "send c1", "drop c1", "show answer", "speak 2개예요.", "listen more 6000"),

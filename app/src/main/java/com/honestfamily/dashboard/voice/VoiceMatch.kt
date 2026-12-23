@@ -24,34 +24,49 @@ class VoiceMatch(
     private val owner: () -> FloatArray?,
     private val load: () -> VoiceMeter?,
 ) {
-    private var question: VoicedSound? = null
-    private var mic = Mic.OFF
+    private class Voice(val ms: Long, val loudness: Double, val print: FloatArray?)
+
+    private inner class Piece(val by: Mic, private val sound: () -> VoicedSound) {
+        private var job: Future<Voice>? = null
+
+        fun start(leastMs: Long = LEAST_MS): Future<Voice> = job ?: worker.submit(Callable { measured(sound(), leastMs) }).also { job = it }
+    }
+
+    private val pieces = mutableListOf<Piece>()
+    private var question: Piece? = null
     private var change = 0L
-    private var known: Future<FloatArray?>? = null
     private val measuring = Any()
     private var meter: VoiceMeter? = null
 
     @Synchronized
-    fun asked(change: Long, sound: VoicedSound, by: Mic) {
+    fun heard(by: Mic, sound: () -> VoicedSound) {
+        pieces.add(Piece(by, sound))
+    }
+
+    @Synchronized
+    fun asked(change: Long) {
         if (change == this.change) return
         this.change = change
-        question = sound
-        mic = by
-        known = if (sound.ms < LEAST_MS) null else later(sound)
+        question = pieces.lastOrNull()
+        if (owner() == null) question?.start() else pieces.forEach { it.start() }
     }
 
     @Synchronized
     fun measure(reply: VoicedSound, by: Mic): Likeness {
         val mine = owner()
-        val here = by == mic
-        val asker = known?.let { ready(it) }
-        val voice = if (here && asker != null) ready(later(reply)) else null
+        val side = mine?.let { longestOf(it, by) } ?: question
+        val asked = side?.let { ready(it.start()) }
+        val print = asked?.print
+        val order = question?.takeIf { it.by == by }?.let { ready(it.start()) }
+        val said = Piece(by) { reply }
+        val voice = if (side?.by == by && print != null) ready(said.start(0))?.print else null
+        pieces.add(said)
         return Likeness(
-            match = if (voice == null || asker == null) null else alike(voice, if (mine == null) asker else VoicePrint.sum(mine, asker)),
+            match = if (voice == null || print == null) null else alike(voice, if (mine == null) print else VoicePrint.sum(mine, print)),
             ms = reply.ms,
-            asker = if (mine == null || asker == null) null else alike(asker, mine),
-            askerMs = question?.ms,
-            loud = question?.takeIf { here }?.let { VoicedSound.louder(reply.loudness(), it.loudness()) },
+            asker = if (mine == null || print == null) null else alike(print, mine),
+            askerMs = asked?.ms,
+            loud = order?.let { VoicedSound.louder(reply.loudness(), it.loudness) },
             learned = mine != null,
         )
     }
@@ -65,10 +80,9 @@ class VoiceMatch(
 
     @Synchronized
     fun forget() {
+        pieces.clear()
         question = null
-        mic = Mic.OFF
         change = 0
-        known = null
         try {
             worker.execute { close() }
         } catch (e: RejectedExecutionException) {
@@ -81,8 +95,20 @@ class VoiceMatch(
         meter = null
     }
 
-    private fun ready(print: Future<FloatArray?>): FloatArray? = try {
-        print.get()
+    private fun measured(sound: VoicedSound, leastMs: Long) =
+        Voice(sound.ms, sound.loudness(), if (sound.ms < leastMs) null else print(sound.pcm))
+
+    private fun longestOf(mine: FloatArray, by: Mic): Piece? = pieces.filter { it.by == by }
+        .mapNotNull { piece -> ready(piece.start())?.takeIf { mineAlone(it, mine) }?.let { piece to it.ms } }
+        .maxByOrNull { it.second }?.first
+
+    private fun mineAlone(voice: Voice, mine: FloatArray): Boolean {
+        val limit = MINE_FROM.lastOrNull { voice.ms >= it.first }?.second ?: return false
+        return (alike(voice.print ?: return false, mine) ?: return false) >= limit
+    }
+
+    private fun <T> ready(job: Future<T>): T? = try {
+        job.get()
     } catch (e: Exception) {
         null
     }
@@ -91,5 +117,6 @@ class VoiceMatch(
 
     companion object {
         private const val LEAST_MS = 1_000L
+        private val MINE_FROM = listOf(LEAST_MS to 0.67f, 1_500L to 0.69f, 2_500L to 0.70f)
     }
 }

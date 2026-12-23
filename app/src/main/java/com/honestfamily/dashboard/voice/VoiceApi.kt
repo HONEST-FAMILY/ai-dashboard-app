@@ -33,25 +33,29 @@ object VoiceApi {
 
     private val attempts = Executors.newCachedThreadPool()
 
+    class Attention(screen: Boolean, ears: Boolean) {
+        val fields = mapOf("screen" to if (screen) "on" else "off", "ears" to if (ears) "1" else "0")
+    }
+
     class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null) {
         val offline: Boolean get() = code == OFFLINE
         val unreadable: Boolean get() = code == UNREADABLE
     }
 
-    fun send(context: Context, stored: StoredOrder, late: Boolean = false): Reply {
+    fun send(context: Context, stored: StoredOrder, now: Attention?): Reply {
         val fields = mapOf(
             "client_id" to stored.clientId,
             "talk_id" to stored.talkId,
             "spoken_at" to stored.spokenAt,
             "trigger" to stored.trigger,
             "cut" to if (stored.cut) "1" else "0",
-            "late" to if (late) "1" else "0",
+            "late" to if (now == null) "1" else "0",
             "learned" to if (VoiceProfile.learned(context)) "1" else "0",
-        )
+        ) + now?.fields.orEmpty()
         return twice { upload(context, TURNS, stored.sound, fields) }
     }
 
-    fun reply(context: Context, change: Long, stored: StoredOrder, voice: Likeness, mic: Mic): Reply {
+    fun reply(context: Context, change: Long, stored: StoredOrder, voice: Likeness, mic: Mic, now: Attention): Reply {
         val fields = mapOf(
             "client_id" to stored.clientId,
             "talk_id" to stored.talkId,
@@ -63,7 +67,7 @@ object VoiceApi {
             "asker_ms" to voice.askerMs?.toString(),
             "loud" to voice.loud?.toString(),
             "mic" to mic.key,
-        )
+        ) + now.fields
         return twice { upload(context, "$CHANGES/$change/reply", stored.sound, fields) }
     }
 
