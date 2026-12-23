@@ -109,6 +109,7 @@ class VoiceService : Service(), TalkHost {
     private var feedAt = 0L
     private var trigger = WAKE
     private var talkId = ""
+    @Volatile private var leftOut = 0L
     private var lastStart = 0
     private var logged = ""
     private var wakeHeldAt = 0L
@@ -262,6 +263,15 @@ class VoiceService : Service(), TalkHost {
     fun giveUp() {
         quit.set(true)
         hush()
+    }
+
+    fun leaveOut(order: Long) {
+        leftOut = order
+    }
+
+    fun answer(order: VoiceOrder) {
+        hush()
+        later { tell(order) }
     }
 
     fun settleSoon() {
@@ -922,6 +932,7 @@ class VoiceService : Service(), TalkHost {
                 "voice" to percent(trace.voice),
                 "match" to percent(trace.match?.match),
                 "match_ms" to trace.match?.ms,
+                "own" to percent(trace.match?.own),
                 "asker" to percent(trace.match?.asker),
                 "asker_ms" to trace.match?.askerMs,
                 "seconds" to (SystemClock.elapsedRealtime() - began) / 1_000,
@@ -1151,6 +1162,7 @@ class VoiceService : Service(), TalkHost {
     }
 
     override fun start(order: VoiceOrder): VoiceOrder? {
+        if (order.id == leftOut) return null
         val app = applicationContext
         val answer = network.submit(Callable { VoiceApi.start(app, order.id) })
         if (order.status != "need_project" || stopped) return null
@@ -1162,7 +1174,7 @@ class VoiceService : Service(), TalkHost {
     }
 
     override fun tell(order: VoiceOrder) {
-        VoiceCenter.change { it.copy(turn = it.turn?.copy(order = order), clip = null, phase = Phase.ANSWERING) }
+        VoiceCenter.change { it.copy(turn = it.turn?.after(order), clip = null, phase = Phase.ANSWERING) }
         VoiceCenter.state.turn?.let { notices.turn(it, true) }
         val say = order.say ?: return
         if (stopped) return
@@ -1170,7 +1182,9 @@ class VoiceService : Service(), TalkHost {
         speaking { if (sound != null) speaker.play(sound) else speaker.readAloud(say) }
     }
 
-    override fun leave(order: VoiceOrder, cut: Boolean) = notices.leave(order, cut)
+    override fun leave(order: VoiceOrder, cut: Boolean) {
+        if (order.id != leftOut) notices.leave(order, cut)
+    }
 
     override fun unsent(change: VoiceChange) {
         val app = applicationContext
@@ -1253,22 +1267,28 @@ class VoiceService : Service(), TalkHost {
     private fun announce(turn: VoiceTurn) {
         VoiceCenter.remember(turn)
         VoiceNotices(applicationContext).turn(turn, true)
+        later {
+            prefetch(turn)
+            speak(turn)
+        }
+    }
+
+    private fun later(words: () -> Unit) {
         try {
-            talker.execute { tell(turn) }
+            talker.execute { tell(words) }
         } catch (e: RejectedExecutionException) {
             return
         }
     }
 
-    private fun tell(turn: VoiceTurn) {
+    private fun tell(words: () -> Unit) {
         if (!busy.compareAndSet(false, true)) return
         try {
             interrupted = false
             quit = AtomicBoolean(false)
             around.speaking = true
             speaker.take()
-            prefetch(turn)
-            speak(turn)
+            words()
         } catch (e: Exception) {
             Log.w(TAG, "voice tell", e)
         } finally {

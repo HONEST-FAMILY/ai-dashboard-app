@@ -15,6 +15,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,6 +119,10 @@ class VoiceSettingsActivity : AppCompatActivity() {
         levels[Sensitivity.LOW] = findViewById(R.id.button_level_low)
         levels[Sensitivity.NORMAL] = findViewById(R.id.button_level_normal)
         levels[Sensitivity.HIGH] = findViewById(R.id.button_level_high)
+        if (resources.configuration.fontScale >= BIG_TEXT) {
+            stack(findViewById(R.id.button_talk), practiceButton)
+            stack(*levels.values.toTypedArray())
+        }
 
         findViewById<View>(R.id.button_back).setOnClickListener { finish() }
         onSwitch.setOnCheckedChangeListener { _, checked -> if (!rendering) toggle(checked) }
@@ -464,8 +469,18 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     private enum class Wish { LISTEN, TALK, PRACTISE }
 
+    private fun stack(vararg buttons: Button) {
+        (buttons.first().parent as LinearLayout).orientation = LinearLayout.VERTICAL
+        buttons.forEachIndexed { at, button ->
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (at > 0) topMargin = (8 * resources.displayMetrics.density).toInt()
+            }
+        }
+    }
+
     companion object {
         const val EXTRA_BATTERY = "battery"
+        private const val BIG_TEXT = 1.5f
         private const val KEY_WISH = "wish"
         private const val PRACTICE_TIMES = 3
         private val NOTES = listOf(

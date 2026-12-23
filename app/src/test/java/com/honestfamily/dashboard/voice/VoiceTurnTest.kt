@@ -78,6 +78,25 @@ class VoiceTurnTest {
     }
 
     @Test
+    fun `a cancel that came too late keeps the issue and says why`() {
+        val turn = turn(
+            """{"id":39,"status":"done","kind":"order","clip":"created","say":"제목은 로그인 고치기.",
+            "order":{"id":7,"status":"created","clip":"created","say":"제목은 로그인 고치기.","title":"로그인 고치기","issue":{"id":4,"url":"https://d/issues/4"}}}"""
+        )!!
+        assertNull(turn.told)
+        val late = VoiceOrder.parse(JSONObject("""{"id":7,"status":"ended","clip":null,"say":"벌써 시작한 이슈라 그대로 뒀어요.","title":"로그인 고치기","issue":{"id":4}}"""))!!
+        assertFalse(late.cancelled)
+        val kept = turn.after(late)
+        assertEquals("벌써 시작한 이슈라 그대로 뒀어요.", kept.told)
+        assertEquals("ended", kept.order!!.status)
+        val gone = VoiceOrder.parse(JSONObject("""{"id":7,"status":"cancelled","clip":"cancelled","say":null,"title":"로그인 고치기"}"""))!!
+        assertTrue(gone.cancelled)
+        assertNull(turn.after(gone).told)
+        val other = VoiceOrder.parse(JSONObject("""{"id":8,"status":"cancelled"}"""))!!
+        assertEquals(turn, turn.after(other))
+    }
+
+    @Test
     fun `thinking, failed and unheard`() {
         assertTrue(turn("""{"id":1,"status":"thinking"}""")!!.thinking)
         assertTrue(turn("""{"id":1,"status":"failed","kind":"unknown"}""")!!.failed)

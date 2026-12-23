@@ -83,7 +83,7 @@ class VoiceNotices(private val context: Context) {
         val order = turn.order
         val change = turn.change
         if (turn.kind == "declined" || (change != null && !change.asked)) manager.cancel(QUESTION_ID)
-        if (order != null) order(order, spoken, cut)
+        if (order != null) order(order, spoken, cut, turn.told)
         when {
             turn.question != null -> question(turn, turn.question!!, spoken)
             order != null || turn.kind == "cancelled" -> Unit
@@ -138,6 +138,8 @@ class VoiceNotices(private val context: Context) {
 
     fun leave(order: VoiceOrder, cut: Boolean) = order(order, false, cut)
 
+    fun afterCancel(order: VoiceOrder) = order(order, true, told = order.say)
+
     fun late(turn: VoiceTurn, cut: Boolean = false) = turn(turn, false, cut)
 
     fun unreadable() = again("말씀을 알아듣지 못했어요", "저장해 둔 말을 글로 옮기지 못했어요. 누르면 다시 말할 수 있어요")
@@ -169,16 +171,16 @@ class VoiceNotices(private val context: Context) {
 
     fun clearOff() = manager.cancel(OFF_ID)
 
-    private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false) {
+    private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false, told: String? = null) {
         val builder = base(RESULT).setAutoCancel(true).setSilent(spoken)
         when {
-            order.status == "cancelled" -> {
+            order.cancelled -> {
                 manager.cancel(RESULT_ID)
                 return
             }
             order.made -> {
                 val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
-                val where = listOfNotNull(made, order.project).joinToString(" · ")
+                val where = told ?: listOfNotNull(made, order.project).joinToString(" · ")
                 builder.setContentTitle(order.title ?: made)
                     .setContentText(where)
                     .setContentIntent(page(order.issueUrl))

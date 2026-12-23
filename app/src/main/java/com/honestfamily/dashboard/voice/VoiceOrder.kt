@@ -18,6 +18,8 @@ data class VoiceOrder(
 ) {
     val made: Boolean get() = issueId != null
 
+    val cancelled: Boolean get() = status == "cancelled"
+
     companion object {
         fun parse(json: JSONObject?): VoiceOrder? {
             if (json == null) return null
