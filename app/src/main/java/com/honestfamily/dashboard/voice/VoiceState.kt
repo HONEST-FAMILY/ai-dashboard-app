@@ -18,6 +18,7 @@ data class VoiceState(
     val silenced: Boolean = false,
     val speaking: Boolean = false,
     val asking: Boolean = false,
+    val pressing: Boolean = false,
     val turn: VoiceTurn? = null,
     val clip: String? = null,
     val note: String? = null,

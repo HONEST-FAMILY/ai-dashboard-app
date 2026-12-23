@@ -97,6 +97,48 @@ class VoiceTurnTest {
     }
 
     @Test
+    fun `a question asked together with an issue is not told as the issue`() {
+        val both = turn(
+            """{"id":40,"status":"done","kind":"change","clip":null,"say":"옮길까요?","change":{"id":9,"status":"asked"},
+            "order":{"id":7,"status":"created","title":"로그인 고치기","issue":{"id":4}}}"""
+        )!!
+        assertNull(both.told)
+    }
+
+    private fun order(text: String) = VoiceOrder.parse(JSONObject(text))!!
+
+    private val noon = 1_798_081_200_000L
+
+    @Test
+    fun `an issue can be cancelled for ten minutes`() {
+        val fresh = order("""{"id":7,"status":"created","created_at":"2026-12-24 12:00:00","issue":{"id":4}}""")
+        assertEquals(10 * 60_000L, fresh.cancelMs(noon))
+        assertEquals(10 * 60_000L, fresh.cancelMs(noon - 5_000))
+        assertEquals(60_000L, fresh.cancelMs(noon + 9 * 60_000L))
+        assertEquals(0L, fresh.cancelMs(noon + 10 * 60_000L))
+        assertEquals(60_000L, fresh.copy(status = "ended").cancelMs(noon + 9 * 60_000L))
+        assertEquals(0L, fresh.copy(refused = true).cancelMs(noon))
+        assertEquals(0L, fresh.copy(status = "cancelled").cancelMs(noon))
+        assertEquals(0L, fresh.copy(issueId = null).cancelMs(noon))
+        assertEquals(10 * 60_000L, fresh.copy(createdAt = null).cancelMs(noon))
+    }
+
+    @Test
+    fun `when an issue begins is shown only if it is not now`() {
+        val later = order("""{"id":7,"status":"created","starts_at":"2026-12-28 09:00:00","issue":{"id":4}}""")
+        assertEquals("12월 28일 월요일 오전 9:00에 시작", later.begins(noon))
+        assertNull(order("""{"id":7,"status":"created","starts_at":"2026-12-24 12:01:15"}""").begins(noon))
+        assertNull(order("""{"id":7,"status":"created","starts_at":null}""").begins(noon))
+    }
+
+    @Test
+    fun `an issue only written down says why`() {
+        val parked = order("""{"id":7,"status":"ended","parked":true,"clip":null,"say":"이슈만 적어 두고 시작은 안 했어요.","issue":{"id":4}}""")
+        assertTrue(parked.parked)
+        assertFalse(order("""{"id":7,"status":"created"}""").parked)
+    }
+
+    @Test
     fun `thinking, failed and unheard`() {
         assertTrue(turn("""{"id":1,"status":"thinking"}""")!!.thinking)
         assertTrue(turn("""{"id":1,"status":"failed","kind":"unknown"}""")!!.failed)

@@ -20,6 +20,10 @@ class Likeness(
     val learned: Boolean = false,
 )
 
+class OwnVoice(val match: Float, val ms: Long, val mic: Mic) {
+    val fields: Map<String, String> get() = mapOf("own_match" to match.toString(), "match_ms" to ms.toString(), "mic" to mic.key)
+}
+
 class VoiceMatch(
     private val worker: ExecutorService,
     private val owner: () -> FloatArray?,
@@ -40,8 +44,11 @@ class VoiceMatch(
     private var meter: VoiceMeter? = null
 
     @Synchronized
-    fun heard(by: Mic, sound: () -> VoicedSound) {
-        pieces.add(Piece(by, sound))
+    fun heard(by: Mic, sound: () -> VoicedSound): Future<OwnVoice?>? {
+        val piece = Piece(by, sound).also { pieces.add(it) }
+        val mine = owner() ?: return null
+        val voice = piece.start()
+        return worker.submit(Callable { voice.get().let { said -> alike(said.print, mine)?.let { OwnVoice(it, said.ms, by) } } })
     }
 
     @Synchronized

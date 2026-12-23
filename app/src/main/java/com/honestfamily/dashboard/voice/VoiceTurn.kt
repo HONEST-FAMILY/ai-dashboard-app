@@ -67,7 +67,7 @@ data class VoiceTurn(
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
 
-    val told: String? get() = say?.takeIf { clip == null }
+    val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
     fun after(order: VoiceOrder): VoiceTurn =
         if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say) else this
@@ -121,7 +121,7 @@ data class VoiceTurn(
                 kind = json.optString("kind"),
                 ask = json.text("ask"),
                 yes = json.text("yes") ?: "네",
-                no = json.text("no") ?: "그대로 두기",
+                no = json.text("no") ?: "안 하기",
                 code = json.text("code"),
                 rows = json.optJSONArray("rows").each { row ->
                     row.text("title")?.let { ChangeRow(it, row.text("before"), row.text("after")) }

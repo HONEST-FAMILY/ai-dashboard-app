@@ -81,7 +81,7 @@
     <string name="voice_on">켜기</string>
     <string name="voice_know_change">일정이나 할 일을 바꾸거나 지울 때는 무엇을 바꾸는지 먼저 말하고 물어봐요. 화면 단추를 눌러야 바뀌고, 목소리를 익혀 두면 “응, 그렇게 해 줘”라고 말해도 돼요.</string>
     <string name="voice_know_money">돈 이야기는 이어폰을 꼈을 때만 소리로 말하고, 아니면 화면에만 보여 드려요.</string>
-    <string name="voice_know_after">이슈를 등록한 뒤 조금 더 들어요. “취소해”라고 하면 취소되고, 조용하면 바로 일을 시작해요. 시작한 뒤에는 알림에서 취소하세요.</string>
+    <string name="voice_know_after">이슈를 등록한 뒤 조금 더 들어요. “취소해”라고 하면 취소되고, 조용하면 바로 일을 시작해요. 시작한 뒤에도 10분 안에는 알림에서 취소할 수 있어요.</string>
     <string name="voice_know_anyone">누가 불러도 대답해요. 하지만 바꾸거나 지우는 일을 말로 허락하는 건 익혀 둔 내 목소리만 돼요.</string>
     <string name="voice_know_private">부르기 전에 들리는 소리는 폰 밖으로 보내거나 저장하지 않아요.</string>
     <string name="voice_know_battery">늘 듣고 있어서 폰과 이어폰 배터리를 더 써요. 안 쓸 때는 위에서 꺼 두세요.</string>
@@ -97,6 +97,8 @@
     <string name="voice_unlock">잠금 풀고 보기</string>
     <string name="voice_private">돈 이야기라서 화면에 적어 뒀어요</string>
     <string name="voice_locked">잠금을 풀면 보여요</string>
+    <string name="voice_with_earphones">돈 이야기예요. 이어폰을 끼면 말로 알려 드려요.</string>
+    <string name="voice_not_done">연결이 안 돼서 못 했어요. 다시 눌러 주세요</string>
     <string name="voice_more_reply">“응, 그렇게 해 줘” 또는 “아니”라고\n말하거나 아래 단추를 눌러 주세요</string>
     <string name="voice_more_press">아래 단추를 눌러 주세요</string>
     <string name="voice_more_turn">이어서 말씀하셔도 돼요</string>

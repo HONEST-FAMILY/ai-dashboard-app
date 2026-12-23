@@ -37,7 +37,7 @@ object VoiceApi {
         val fields = mapOf("screen" to if (screen) "on" else "off", "ears" to if (ears) "1" else "0")
     }
 
-    class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null) {
+    class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null, val why: String? = null) {
         val offline: Boolean get() = code == OFFLINE
         val unreadable: Boolean get() = code == UNREADABLE
     }
@@ -51,7 +51,7 @@ object VoiceApi {
             "cut" to if (stored.cut) "1" else "0",
             "late" to if (now == null) "1" else "0",
             "learned" to if (VoiceProfile.learned(context)) "1" else "0",
-        ) + now?.fields.orEmpty()
+        ) + now?.fields.orEmpty() + stored.voice?.fields.orEmpty()
         return twice { upload(context, TURNS, stored.sound, fields) }
     }
 
@@ -100,20 +100,17 @@ object VoiceApi {
     fun forget(context: Context, clientId: String): Reply =
         turnOf(post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS))
 
-    fun approve(context: Context, change: Long, code: String?): Reply =
-        turnOf(post(context, "$CHANGES/$change/approve", JSONObject().put("code", code), BUTTON_READ_MS))
-
-    fun decline(context: Context, change: Long): Reply =
-        turnOf(post(context, "$CHANGES/$change/decline", JSONObject(), BUTTON_READ_MS))
-
-    fun undo(context: Context, change: Long): Reply =
-        turnOf(post(context, "$CHANGES/$change/undo", JSONObject(), BUTTON_READ_MS))
+    fun press(context: Context, press: Press, listen: Boolean): Reply {
+        val body = JSONObject().put("code", press.code)
+        if (listen) body.put("listen", 1)
+        return turnOf(post(context, "$CHANGES/${press.change}/${press.act.path}", body, BUTTON_READ_MS))
+    }
 
     fun start(context: Context, order: Long): VoiceOrder? =
         VoiceOrder.parse(post(context, "$ORDERS/$order/start", JSONObject(), READ_MS).data)
 
     fun cancel(context: Context, order: Long): VoiceOrder? =
-        VoiceOrder.parse(post(context, "$ORDERS/$order/cancel", JSONObject(), READ_MS).data)
+        VoiceOrder.parse(post(context, "$ORDERS/$order/cancel", JSONObject(), READ_MS).data)?.let { it.copy(refused = !it.cancelled) }
 
     fun listening(context: Context, body: JSONObject): Boolean {
         val code = post(context, LISTENING, body, READ_MS).code
@@ -160,9 +157,9 @@ object VoiceApi {
         }
     }
 
-    private class Answer(val code: Int, val data: JSONObject?, val limit: String? = null)
+    private class Answer(val code: Int, val data: JSONObject?, val limit: String? = null, val why: String? = null)
 
-    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data), answer.limit)
+    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data), answer.limit, answer.why)
 
     private fun twice(work: () -> Reply): Reply {
         val replies = LinkedBlockingQueue<Reply>()
@@ -207,16 +204,17 @@ object VoiceApi {
 
     private fun answer(conn: HttpURLConnection): Answer {
         val code = conn.responseCode
-        if (code !in 200..299) return Answer(code, null, limitOf(conn))
+        if (code !in 200..299) return refusal(code, conn)
         val text = conn.inputStream.bufferedReader().use { it.readText() }
         return Answer(code, JSONObject(text).optJSONObject("data"))
     }
 
-    private fun limitOf(conn: HttpURLConnection): String? = try {
+    private fun refusal(code: Int, conn: HttpURLConnection): Answer = try {
         val body = JSONObject(conn.errorStream.bufferedReader().use { it.readText() })
-        if (body.text("reason") == "limit") body.text("message") ?: LIMITED else null
+        val why = body.text("message")
+        Answer(code, null, if (body.text("reason") == "limit") why ?: LIMITED else null, why.takeIf { code == UNREADABLE })
     } catch (e: Exception) {
-        null
+        Answer(code, null)
     }
 
     private fun upload(context: Context, path: String, sound: File, fields: Map<String, String?>): Reply {

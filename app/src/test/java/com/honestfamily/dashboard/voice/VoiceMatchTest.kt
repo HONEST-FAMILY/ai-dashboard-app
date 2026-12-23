@@ -54,6 +54,23 @@ class VoiceMatchTest {
     }
 
     @Test
+    fun `every sentence is measured against the learned voice at once`() {
+        owner = voice(1f, 0f)
+        val own = match.heard(Mic.EARPHONE) { said(CLOSE, 2_400) }!!.get()!!
+        assertEquals(0.8f, own.match, 0.0001f)
+        assertEquals(2_400L, own.ms)
+        assertEquals(mapOf("own_match" to own.match.toString(), "match_ms" to "2400", "mic" to "earphone"), own.fields)
+        assertNull(match.heard(Mic.PHONE) { said(ME, 900) }!!.get())
+        assertEquals(listOf(CLOSE), meter.measured)
+    }
+
+    @Test
+    fun `without a learned voice a sentence is not measured`() {
+        assertNull(match.heard(Mic.PHONE) { said(ME) })
+        assertEquals(0, loads)
+    }
+
+    @Test
     fun `without a learned voice the reply is measured against the question only`() {
         ask(9, said(ME))
         val got = match.measure(said(MIXED), Mic.PHONE)

@@ -177,8 +177,8 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         keptId = 0
+        if (VoiceCenter.talking || state.note != null) trouble = state.note
         if (VoiceCenter.talking) {
-            trouble = state.note
             talked = true
             handler.removeCallbacksAndMessages(null)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -258,7 +258,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         val hidden = turn.private && locked()
-        val now = listOf(turn, hidden, trouble, working, VoiceProfile.learned(this))
+        val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this))
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
         drawn = now
@@ -282,7 +282,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             trouble != null -> trouble.orEmpty()
             hidden -> getString(R.string.voice_locked)
             order != null && order.cancelled -> order.title.orEmpty()
-            made -> (turn.told ?: order.project).orEmpty()
+            made -> turn.told ?: listOfNotNull(order.project, order.begins(System.currentTimeMillis())).joinToString(" · ")
             order != null -> (turn.told ?: order.title).orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
             turn.kind == "unsure" -> turn.question?.ask.orEmpty()
@@ -356,15 +356,15 @@ class VoiceTalkActivity : AppCompatActivity() {
         when {
             hidden -> pair(null, getString(R.string.voice_unlock) to { unlocked { } })
             question != null -> pair(
-                question.no to { decide(false, question) },
-                question.yes to { unlocked { decide(true, question) } },
+                question.no to { press(Press.Act.NO, question) },
+                question.yes to { press(Press.Act.YES, question) },
             )
             change != null && change.status == "done" && change.undoable -> pair(
-                getString(R.string.voice_undo) to { unlocked { undo(change) } },
-                getString(R.string.voice_ok) to { finish() },
+                getString(R.string.voice_undo) to { press(Press.Act.UNDO, change) },
+                getString(R.string.voice_ok) to { close() },
             )
-            order != null && order.made && order.status in UNDOABLE -> pair(
-                getString(R.string.voice_cancel) to { cancelOrder(order) },
+            order != null && order.cancelMs(System.currentTimeMillis()) > 0 -> pair(
+                getString(R.string.voice_cancel) to { unlocked { cancelOrder(order) } },
                 getString(R.string.voice_open_issue) to { unlocked { open(order.issueUrl) } },
             )
             order != null && order.made && !order.cancelled ->
@@ -384,8 +384,8 @@ class VoiceTalkActivity : AppCompatActivity() {
     private fun set(button: Button, act: Pair<String, () -> Unit>?) {
         button.visibility = if (act == null) View.GONE else View.VISIBLE
         button.text = act?.first
-        button.isEnabled = !working
-        button.alpha = if (working) 0.5f else 1f
+        button.isEnabled = !waiting()
+        button.alpha = if (waiting()) 0.5f else 1f
         button.setOnClickListener { act?.second?.invoke() }
     }
 
@@ -398,6 +398,8 @@ class VoiceTalkActivity : AppCompatActivity() {
         buttons.addView(firstButton, 0)
         (secondButton.layoutParams as LinearLayout.LayoutParams).topMargin = (8 * resources.displayMetrics.density).toInt()
     }
+
+    private fun waiting(): Boolean = working || (keptId == 0L && VoiceCenter.state.pressing)
 
     private fun waitingForAnswer(): Boolean = VoiceCenter.talking && VoiceCenter.state.turn == null
 
@@ -444,13 +446,17 @@ class VoiceTalkActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun decide(yes: Boolean, change: VoiceChange) = ask {
-        if (yes) VoiceApi.approve(it, change.id, change.code) else VoiceApi.decline(it, change.id)
+    private fun press(act: Press.Act, change: VoiceChange) {
+        val press = Press(act, change.id, change.code)
+        val live = !locked()
+        if (act == Press.Act.NO) carry(press, live) else unlocked { carry(press, live) }
     }
 
-    private fun undo(change: VoiceChange) = ask { VoiceApi.undo(it, change.id) }
-
-    private fun ask(work: (Context) -> VoiceApi.Reply) {
+    private fun carry(press: Press, live: Boolean) {
+        if (live && keptId == 0L && VoiceCenter.talking && VoiceService.running?.press(press) == true) {
+            touched = false
+            return
+        }
         if (VoiceCenter.talking) VoiceService.running?.hush()
         touched = true
         working = true
@@ -458,11 +464,12 @@ class VoiceTalkActivity : AppCompatActivity() {
         render()
         val app = applicationContext
         Thread {
-            val turn = work(app).turn
+            val reply = VoiceApi.press(app, press, false)
+            val turn = reply.turn
             runOnUiThread {
                 working = false
                 if (turn == null) {
-                    trouble = "연결이 안 돼서 못 했어요. 다시 눌러 주세요"
+                    trouble = reply.why ?: getString(R.string.voice_not_done)
                 } else {
                     VoiceCenter.remember(turn)
                     VoiceNotices(app).turn(turn, true)
@@ -506,7 +513,6 @@ class VoiceTalkActivity : AppCompatActivity() {
         private const val CLOSE_NOTE_MS = 10_000L
         private const val READ_LETTER_MS = 60L
         private const val READ_ROW_MS = 1_500L
-        private val UNDOABLE = setOf("created", "need_project")
         private val SHORT = mapOf("changed" to "바꿨어요", "added" to "적어 뒀어요", "cancelled" to "취소했어요")
         private val SHORT_CLIPS = mapOf("added" to "이어서 적어 뒀어요")
 
