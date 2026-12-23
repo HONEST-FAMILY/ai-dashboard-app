@@ -103,15 +103,19 @@ class VoiceMatchTest {
     }
 
     @Test
-    fun `less than a second of question is not measured`() {
+    fun `less than a second of question is not measured and the reply stands against the learned voice alone`() {
         owner = voice(1f, 0f)
         ask(9, said(ME, 960))
-        val short = match.measure(said(ME, 900), Mic.PHONE)
-        assertNull(short.match)
+        val short = match.measure(said(MIXED, 900), Mic.PHONE)
+        assertEquals(0.6f, short.match!!, 0.0001f)
         assertNull(short.asker)
         assertEquals(960L, short.askerMs)
         ask(10, said(ME, 1_000))
-        assertNotNull(match.measure(said(ME), Mic.PHONE).match)
+        assertNotNull(match.measure(said(ME), Mic.PHONE).asker)
+        match.forget()
+        owner = null
+        ask(9, said(ME, 960))
+        assertNull(match.measure(said(ME, 900), Mic.PHONE).match)
     }
 
     @Test
@@ -207,7 +211,8 @@ class VoiceMatchTest {
         owner = voice(1f, 0f)
         ask(9, said(ME, 700))
         val first = match.measure(said(ME, 1_300), Mic.PHONE)
-        assertNull(first.match)
+        assertEquals(1f, first.match!!, 0.0001f)
+        assertNull(first.asker)
         assertEquals(700L, first.askerMs)
         val second = match.measure(said(ME, 1_100), Mic.PHONE)
         assertEquals(1f, second.match!!, 0.0001f)

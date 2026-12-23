@@ -58,11 +58,17 @@ class VoiceMatch(
         val asked = side?.let { ready(it.start()) }
         val print = asked?.print
         val order = question?.takeIf { it.by == by }?.let { ready(it.start()) }
+        val against = when {
+            side?.by != by -> null
+            mine == null -> print
+            print == null -> mine
+            else -> VoicePrint.sum(mine, print)
+        }
         val said = Piece(by) { reply }
-        val voice = if (side?.by == by && print != null) ready(said.start(0))?.print else null
+        val voice = against?.let { ready(said.start(0))?.print }
         pieces.add(said)
         return Likeness(
-            match = if (voice == null || print == null) null else alike(voice, if (mine == null) print else VoicePrint.sum(mine, print)),
+            match = if (voice == null || against == null) null else alike(voice, against),
             ms = reply.ms,
             asker = if (mine == null || print == null) null else alike(print, mine),
             askerMs = asked?.ms,
