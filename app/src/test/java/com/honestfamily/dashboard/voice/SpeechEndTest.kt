@@ -67,7 +67,11 @@ class SpeechEndTest {
 
     @Test
     fun `it stops at the longest length`() {
-        val end = SpeechEnd(Listening.FIRST, 8_000, maxMs = 10_000)
-        assertEquals(SpeechEnd.Step.DONE, end.feed(11_000, 0.95f))
+        listOf(Listening.REPLY to 10_000L, Listening.MORE to 60_000L, Listening.FIRST to 180_000L).forEach { (how, most) ->
+            val end = SpeechEnd(how, 8_000)
+            end.feed(5_000, 0.02f)
+            assertEquals(SpeechEnd.Step.SPEAKING, end.feed(most, 0.95f))
+            assertEquals(SpeechEnd.Step.DONE, end.feed(300, 0.95f))
+        }
     }
 }
