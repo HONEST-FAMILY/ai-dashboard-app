@@ -66,13 +66,12 @@ since = int(time.time() * 1000)
 tries, said = 0, {}
 rec = Recorder()
 time.sleep(1)
-while tries < 3 and "ready" not in said:
+while tries < 3 and phase() != "hearing":
     tries += 1
-    at = rec.now()
     mic("wake1")
-    time.sleep(2)
-    said = heard(rec.peek(at))
-    info(f"{tries}번째 부름", [said, shell("cat /proc/loadavg")])
+    until(lambda: phase() == "hearing", 5, 0.05)
+info(f"{tries}번째 부름", phase())
+time.sleep(0.35)
 mic("order")
 time.sleep(13)
 said = names(rec.stop("b03_after_boot"))

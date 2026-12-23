@@ -123,6 +123,32 @@ def my_voice():
 
 
 @scene
+def short_order():
+    t = Chat("n2b_short", "change", "permit", "permit")
+    t.call()
+    t.say("short_mine")
+    t.say("yes_mine")
+    t.say("yes_mine")
+    t.end()
+    sent = t.replies()
+    check("짧게 시킨 뒤 분명히 허락하면 한 번만 더 물어보고 바뀜", len(sent) == 2 and "say_once_more" in t.said and "say_changed" in t.said and change()["status"] == "done", [t.said, sent])
+    check("첫 대답에는 익힌 목소리하고만 견준 값이, 다음 대답에는 앞선 대답과도 견준 값이 감", len(sent) == 2 and "match" not in sent[0] and "asker_match" not in sent[0] and float(sent[0].get("own_match") or 0) > 0.7 and float(sent[1].get("asker_match") or 0) > 0.7 and float(sent[1].get("match") or 0) > 0.7, sent)
+    row = [r for r in talks(t.since) if "own" in r]
+    check("듣기 기록에도 그 값이 남음", row and row[-1]["own"] > 70 and len(row[-1]) <= 24, row)
+
+
+@scene
+def short_order_other_yes():
+    t = Chat("n3b_short_other", "change", "permit")
+    t.call()
+    t.say("short_mine")
+    t.say("yes_other")
+    t.end()
+    sent = t.replies()
+    check("짧게 시킨 뒤 옆 사람이 허락하면 다시 묻지 않고 화면 단추로 넘김", len(sent) == 1 and change()["status"] == "asked" and "say_not_owner" in t.said and "say_once_more" not in t.said and float(sent[0].get("own_match") or 1) < 0.6, [t.said, sent])
+
+
+@scene
 def someone_says_yes():
     t = Chat("n3_other_yes", "change", "permit", "permit")
     t.call()

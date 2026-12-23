@@ -43,6 +43,7 @@ shot("v02_settings_on")
 s = service("voice.VoiceService")
 check("계속 듣는 일꾼이 앞쪽에서 돎", s["up"] and s["front"], s)
 
+info("한가해질 때까지", calm(60))
 tap(find(rid="button_practice"))
 time.sleep(1.5)
 calls, t = 0, ""
@@ -156,17 +157,26 @@ def while_playing():
     shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
 
 
-@scene
-def by_button():
+cancel_at = {}
+
+
+def by_talk_button():
     shell(f"am start -n {APP}/.MainActivity")
     time.sleep(1)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
+    return find(rid="button_talk")
+
+
+@scene
+def by_button():
+    button = by_talk_button()
     t = Chat("v20_button", "created")
-    tap(find(rid="button_talk"))
+    tap(button)
     t.say("order")
     t.wait("hearing")
     shown = card()
+    cancel_at.update(spots.get("button_voice_second") or {})
     shot("v22_talk_result")
     t.end()
     check("단추로 말해도 등록됨", orders(t) and orders(t)[0]["trigger"] == "button" and "created" in t.said, [t.said, t.posts()])
@@ -201,6 +211,53 @@ def by_button():
     check("보내는 중에 닫으면 등록이 취소됨", closed and gone and any(p.endswith("/turns/cancel") for p in after) and not started(t), after)
     check("닫으면 결과 알림이 안 뜸", not [r for r in results() if "닫은 일" in r["title"] + r["text"]], results())
     ctl(title="홈페이지 문의하기 버튼 고치기")
+
+
+@scene
+def cancel_on_card():
+    button = by_talk_button()
+    t = Chat("v21_card_cancel", "created")
+    tap(button)
+    t.say("order")
+    t.wait("hearing")
+    time.sleep(0.4)
+    tap(cancel_at)
+    sent = until(lambda: t.posts("/cancel"), 5, 0.2)
+    shown = card()
+    shot("v21_card_cancel")
+    t.end()
+    check("이어 듣는 중에 '등록 취소'를 누르면 취소됨", sent and shown.get("title") == "취소했어요", [t.posts(), shown])
+    check("취소한 이슈는 대화가 끝나도 시작시키지 않음", t.over and not started(t), t.posts())
+    check("취소한 이슈의 알림은 없어짐", not results(), results())
+
+
+@scene
+def cancel_too_late():
+    button = by_talk_button()
+    t = Chat("v21b_card_begun", "created", begun=True)
+    tap(button)
+    t.say("order")
+    t.wait("hearing")
+    time.sleep(0.4)
+    tap(cancel_at)
+    until(lambda: t.posts("/speech"), 8, 0.2)
+    shown = card()
+    shot("v21b_card_begun")
+    t.end()
+    check("벌써 시작한 이슈면 취소했다고 하지 않고 까닭을 보여 줌", "벌써 시작한" in shown.get("detail", "") and "문의하기 버튼" in shown.get("title", ""), shown)
+    check("그 까닭을 소리로도 말해 줌", "say_begun" in t.said and not started(t), [t.said, t.posts()])
+    t = Chat("v21c_notice_begun", "created")
+    t.call()
+    t.say("order")
+    t.end()
+    ctl(begun=True)
+    shell("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    pressed = tap(reveal("등록 취소", "문의하기 버튼"))
+    row = until(lambda: [r for r in results() if "벌써 시작한" in r["text"]], 10, 0.5)
+    shot("v21c_notice_begun")
+    shell("cmd statusbar collapse")
+    check("알림에서 눌러도 취소됐다고 하지 않고 까닭을 알림에 적음", pressed and row, [bool(pressed), results()])
 
 
 @scene

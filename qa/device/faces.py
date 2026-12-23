@@ -79,7 +79,12 @@ for name, width, height, density, night, font in VIEWS:
         if n == 2:
             shot(f"f_{name}_3_reading")
             seen["reading"] = got
-        mic(f"read{n}")
+        for again in range(2):
+            mic(f"read{n}")
+            until(lambda: look(width, height)[0].get("title") != f"{n}/6" or spots.get("text_learn_note"), 9, 0.2)
+            if look(width, height)[0].get("title") != f"{n}/6" or not spots.get("text_learn_note"):
+                break
+            info(f"{name} {n}번째 문장을 폰이 못 들어서 한 번 더 읽음", look(width, height)[0].get("note"))
     got, bad = on("목소리를 익혔어요", width, height, 25)
     shot(f"f_{name}_4_done")
     seen["done"], wrong = got, wrong + bad
