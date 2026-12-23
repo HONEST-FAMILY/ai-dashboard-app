@@ -363,7 +363,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
         row(
             extra,
             if (chosen) "기본 어시스턴트로 정해 두었어요" else "기본 어시스턴트로 정하기",
-            "· 폰이 듣기를 꺼도 스스로 다시 켜져요\n· 옆 버튼을 길게 누르면 빅스비·제미나이 대신 이 앱이 나와요\n· 안 정해도 부르면 대답해요",
+            "· 폰이 듣기를 꺼도 스스로 다시 켜져요\n· 옆 버튼을 길게 누르면 빅스비·제미나이 대신 이\u00A0앱이 나와요\n· 안 정해도 부르면 대답해요",
             if (chosen) null else "바꾸기"
         ) { openAssistant() }
     }

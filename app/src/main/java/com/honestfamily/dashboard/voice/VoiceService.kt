@@ -39,6 +39,7 @@ class VoiceService : Service(), TalkHost {
         val at: Long,
         val strict: Boolean,
         val calm: Boolean,
+        val againMs: Long?,
         val playing: Playing,
         val during: Capture?,
         val practice: Boolean,
@@ -453,9 +454,10 @@ class VoiceService : Service(), TalkHost {
         if (mics.silenced != VoiceCenter.state.silenced) settleSoon()
         if (watcher == null) return
         val calming = calm.on(now)
-        watcher.strict = !VoiceCenter.practising && guard.strict(playing, calming)
+        watcher.strict = !VoiceCenter.practising && guard.strict(playing, calming) && !calm.calledAgain(now)
         val heard = watcher.accept(pcm, length)
         if (watcher.missed > 0 && !VoiceCenter.practising) {
+            calm.refused(now)
             skipped(from, watcher.missed, true, around.playing(), WakeVerdict(if (calming) SkipWhy.CALM_DOWN else SkipWhy.STRICT))
         }
         if (from == Mic.PHONE || mics.switch.step == MicSwitch.Step.ALONE) {
@@ -485,6 +487,7 @@ class VoiceService : Service(), TalkHost {
             now,
             watcher.strict,
             calm.on(now),
+            calm.sinceRefused(now),
             around.playing(VoiceCenter.state.speaking),
             taking,
             practice,
@@ -499,7 +502,7 @@ class VoiceService : Service(), TalkHost {
         call.sound = sound
         return try {
             guard.judge(
-                WakeCall(call.by, sound, call.score, call.strict, call.calm, call.playing, VoiceProfile.of(this), turn) { match.print(it) }
+                WakeCall(call.by, sound, call.score, call.strict, call.calm, call.againMs, call.playing, VoiceProfile.of(this), turn) { match.print(it) }
             )
         } catch (e: Exception) {
             Log.w(TAG, "voice guard", e)
@@ -535,7 +538,9 @@ class VoiceService : Service(), TalkHost {
     }
 
     private fun dropped(call: Heard, verdict: WakeVerdict) {
-        if (!call.practice) skipped(call.by, call.score, call.strict, call.playing, verdict)
+        if (call.practice) return
+        calm.refused(SystemClock.elapsedRealtime())
+        skipped(call.by, call.score, call.strict, call.playing, verdict)
     }
 
     private fun note(call: Heard, both: Boolean, lit: Boolean, locked: Boolean, again: Boolean) = ListenLog.put(
@@ -551,6 +556,7 @@ class VoiceService : Service(), TalkHost {
             "lit" to lit,
             "locked" to locked,
             "again" to again.takeIf { it },
+            "twice" to (call.againMs in CalmDown.AGAIN_FROM_MS..CalmDown.AGAIN_TO_MS).takeIf { it },
             "voice" to percent(call.verdict.voice),
             "check" to percent(call.verdict.check),
         ) + about(call.playing),

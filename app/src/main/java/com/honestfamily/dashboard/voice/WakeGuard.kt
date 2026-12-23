@@ -14,6 +14,7 @@ class WakeCall(
     val score: Float,
     val strict: Boolean,
     val calm: Boolean,
+    val againMs: Long?,
     val playing: Playing,
     val owner: Profile?,
     val turn: Int,
