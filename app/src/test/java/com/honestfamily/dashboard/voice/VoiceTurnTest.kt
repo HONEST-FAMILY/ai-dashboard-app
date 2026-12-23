@@ -16,11 +16,11 @@ class VoiceTurnTest {
         val turn = turn(
             """{"id":31,"client_id":"c","talk_id":"t","status":"done","kind":"answer","heard":"오늘 일정 뭐야","clip":null,
             "say":"오늘은 2개예요.","private":false,"items":[
-            {"ref":"s1","type":"schedule","title":"콜밴 줌 미팅","sub":"오후 3시","state":"남음","tone":"open","url":"https://d/schedule"},
+            {"ref":"s1","type":"schedule","title":"치과 예약","sub":"오후 3시","state":"남음","tone":"open","url":"https://d/schedule"},
             {"ref":"s2","type":"schedule","title":"장보기","sub":null,"state":null,"tone":null},{"title":" "}],
             "more":3,"change":null,"order":null,"listen_ms":6000,"reply_to":"turn","created_at":"2026-12-24 09:12:03"}"""
         )!!
-        assertEquals(listOf("콜밴 줌 미팅", "장보기"), turn.items.map { it.title })
+        assertEquals(listOf("치과 예약", "장보기"), turn.items.map { it.title })
         assertNull(turn.items[1].url)
         assertEquals("muted", turn.items[1].tone)
         assertEquals(3, turn.more)
@@ -35,12 +35,12 @@ class VoiceTurnTest {
         val turn = turn(
             """{"id":32,"client_id":"c","status":"done","kind":"change","say":"옮길까요?","listen_ms":8000,"reply_to":"change",
             "change":{"id":9,"status":"asked","kind":"move","ask":"옮길까요?","yes":"옮기기","no":"그대로 두기","code":"f3",
-            "rows":[{"title":"콜밴 줌 미팅","before":"24일","after":"26일"}],"undoable":false}}"""
+            "rows":[{"title":"치과 예약","before":"24일","after":"26일"}],"undoable":false}}"""
         )!!
         val question = turn.question!!
         assertEquals("옮기기", question.yes)
         assertEquals("f3", question.code)
-        assertEquals(ChangeRow("콜밴 줌 미팅", "24일", "26일"), question.rows.single())
+        assertEquals(ChangeRow("치과 예약", "24일", "26일"), question.rows.single())
         val done = turn("""{"id":33,"status":"done","kind":"changed","change":{"id":9,"status":"done","undoable":true}}""")!!
         assertNull(done.question)
         assertTrue(done.change!!.undoable)
