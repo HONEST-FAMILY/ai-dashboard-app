@@ -112,6 +112,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         overLock(intent)
         touched = false
         trouble = null
+        handler.removeCallbacksAndMessages(null)
         val id = intent.getLongExtra(EXTRA_TURN, 0)
         openKept(id)
         if (id == 0L && !intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)) asked = false
@@ -202,7 +203,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             moreText.setText(
                 when {
                     state.asking -> if (VoiceProfile.learned(this)) R.string.voice_more_reply else R.string.voice_more_press
-                    turn.order?.made == true -> R.string.voice_more
+                    turn.order?.made == true && !turn.order.cancelled -> R.string.voice_more
                     else -> R.string.voice_more_turn
                 }
             )
@@ -282,7 +283,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             trouble != null -> trouble.orEmpty()
             hidden -> getString(R.string.voice_locked)
             order != null && order.cancelled -> order.title.orEmpty()
-            made -> turn.told ?: listOfNotNull(order.project, order.begins(System.currentTimeMillis())).joinToString(" · ")
+            made -> turn.told ?: listOfNotNull(order.project, order.begins(System.currentTimeMillis())).joinToString("\n")
             order != null -> (turn.told ?: order.title).orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
             turn.kind == "unsure" -> turn.question?.ask.orEmpty()
