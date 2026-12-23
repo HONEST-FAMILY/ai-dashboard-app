@@ -28,7 +28,7 @@ def box(node):
 
 def judge(name, width, height):
     seen = {n.get("resource-id", "").split("/")[-1]: box(n) for n in nodes() if n.get("resource-id")}
-    parts = [k for k in ("text_voice_title", "voice_scroll", "button_voice_first", "button_voice_second", "button_voice_close") if k in seen]
+    parts = [k for k in ("text_voice_title", "voice_scroll", "button_voice_first", "button_voice_second", "button_voice_learn", "button_voice_close") if k in seen]
     out = [k for k in parts if seen[k][0] < 0 or seen[k][1] < 0 or seen[k][2] > width or seen[k][3] > height or seen[k][3] - seen[k][1] < 24]
     pair = [seen[k] for k in ("button_voice_first", "button_voice_second") if k in seen]
     over = len(pair) == 2 and min(pair[0][2], pair[1][2]) > max(pair[0][0], pair[1][0]) and min(pair[0][3], pair[1][3]) > max(pair[0][1], pair[1][1])

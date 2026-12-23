@@ -44,22 +44,22 @@ public class PlayerService extends Service {
             new Thread(() -> listen(hz)).start();
             return START_NOT_STICKY;
         }
-        if (track == null) play(intent == null ? 300 : intent.getIntExtra("hz", 300));
+        if (track == null) play(intent == null ? 300 : intent.getIntExtra("hz", 300), intent != null && intent.getBooleanExtra("stubborn", false));
         return START_NOT_STICKY;
     }
 
-    private void play(int hz) {
+    private void play(int hz, boolean stubborn) {
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build();
         AudioManager audio = getSystemService(AudioManager.class);
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes)
+        if (!stubborn) focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes)
                 .setOnAudioFocusChangeListener(change -> {
                     Log.i("QaPlayer", "focus " + change);
                     if (track == null) return;
                     if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) track.pause();
                     if (change == AudioManager.AUDIOFOCUS_GAIN) track.play();
                 }).build();
-        Log.i("QaPlayer", "asked " + audio.requestAudioFocus(focus));
+        Log.i("QaPlayer", stubborn ? "stubborn" : "asked " + audio.requestAudioFocus(focus));
         short[] wave = new short[RATE];
         for (int i = 0; i < RATE; i++) wave[i] = (short) (Math.sin(2 * Math.PI * hz * i / RATE) * 6000);
         track = new AudioTrack.Builder().setAudioAttributes(attributes)

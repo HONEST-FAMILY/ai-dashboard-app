@@ -6,7 +6,7 @@ fs.mkdirSync(out + "up", { recursive: true });
 const sound = (name) => fs.readFileSync(here + `sounds/${name}.wav`);
 const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf("data") + 8); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, late = "2919";
+let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, late = "2919", busyCancel = false;
 let turnNo = 0, changeNo = 0;
 const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
 const LIMIT = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요.";
@@ -40,6 +40,8 @@ const makeOrder = (talk, kind, client) => {
   return one;
 };
 const asOrder = (kind) => (c) => { const o = makeOrder(c.talk, kind, c.client); return { kind: kind === "cancelled" ? "cancelled" : "order", clip: o.clip, say: o.say, wav: "said", listen_ms: o.listen_ms, order: o }; };
+const reaches = (alike, ms, limits) => alike !== undefined && ms !== undefined && limits.reduce((need, [from, limit]) => (Number(ms) >= from ? limit : need), 9) <= Number(alike);
+const speaker = (f) => (f.learned !== "1" ? "learn_first" : !reaches(f.asker_match, f.asker_ms, [[1000, 0.67], [1500, 0.69], [2500, 0.7]]) ? "not_owner" : !reaches(f.match, f.match_ms, [[650, 0.66], [1000, 0.68], [1500, 0.7]]) ? "unsure" : "changed");
 const kinds = {
   answer: () => ({ kind: "answer", heard: "오늘 일정 중에 마감이 오늘인 것만 브리핑해줘", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: TODAY, listen_ms: 6000 }),
   tomorrow: () => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", items: [WEEK[2]], listen_ms: 6000 }),
@@ -58,6 +60,10 @@ const kinds = {
   unsure: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "하라는 말씀인지 확실하지 않아요. 하시려면 '응, 그렇게 해 줘' 하고 말씀해 주세요.", wav: "say_unsure", change: c.change, listen_ms: 8000, reply_to: "change" }),
   unsure2: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "확실하지 않아서 그대로 뒀어요. 하시려면 화면에서 눌러 주세요.", wav: "say_unsure2", change: c.change }),
   moved: (c) => { Object.assign(c.change, { status: "failed", code: null, error: "그 사이에 다른 곳에서 바뀌어서 옮기지 못했어요." }); return { kind: "unsure", heard: "응", say: c.change.error, wav: "say_moved", change: c.change }; },
+  permit: (c) => kinds[speaker(c.sent)](c),
+  learn_first: (c) => ({ kind: "unsure", heard: "응, 그렇게 해 줘", say: "말로 허락하려면 앱에서 목소리를 먼저 익혀 주세요. 지금은 화면에서 눌러 주세요.", wav: "say_learn_first", change: c.change }),
+  not_owner: (c) => ({ kind: "unsure", heard: "응, 그렇게 해 줘", say: "익혀 둔 목소리인지 확실하지 않아서 그대로 뒀어요. 하시려면 화면에서 눌러 주세요.", wav: "say_not_owner", change: c.change }),
+  already: () => ({ kind: "changed", say: "벌써 바꿨어요. 되돌리려면 방금 거 되돌려 달라고 말씀해 주세요.", wav: "say_already", change: settle(makeChange(), "voice") }),
   added: () => ({ kind: "added", heard: "내일 오후 세 시에 치과 예약 일정 넣어줘", say: "내일 오후 3시 치과 예약을 일정에 넣었어요.", wav: "say_added", items: [item("n1", "치과 예약", "12월 25일 금요일 오후 3시")], change: makeChange({ status: "done", kind: "add", ask: null, rows: [], code: null, undoable: true, done: "내일 오후 3시 치과 예약을 일정에 넣었어요." }), listen_ms: 5000 }),
 };
 const body = (req) => new Promise((r) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => r(Buffer.concat(c))); });
@@ -91,13 +97,19 @@ const shown = (turn) => {
   if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, listen_ms: 0 };
   return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
 };
-const makeTurn = (step, f, change = null) => {
+const makeTurn = (step, f, change = null, held = null) => {
   const talkId = f.talk_id || "-"; if (!talks.has(talkId)) talks.set(talkId, {});
   const plan = typeof step === "string" ? { kind: step } : step;
-  const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change });
-  const id = ++turnNo;
+  const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f });
+  const id = held ? held.id : ++turnNo;
   const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
   if (f.late === "1") turn.listen_ms = 0;
+  turns.set(id, turn);
+  return turn;
+};
+const hold = (f) => {
+  const id = ++turnNo;
+  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: f.talk_id || "-", ready: Infinity, private: false, more: 0, reply_to: "turn", created_at: clock() };
   turns.set(id, turn);
   return turn;
 };
@@ -141,27 +153,28 @@ async function voice(req, res, p) {
     const nth = ++turnNo; const turn = { id: nth, client_id: `made-${nth}`, talk_id: "-", status: "done", kind: "change", heard: null, clip: null, say: back.ask, wav: "say_back", private: false, items: [], more: 0, change: back, order: null, listen_ms: 0, reply_to: "change", took_ms: 20, created_at: clock(), dry_run: false, ready: 0 };
     turns.set(nth, turn); return send(res, 200, { data: shown(turn) });
   }
-  if (p === "/api/voice/turns/cancel") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "voice", p, client: b.client_id }); const t = [...turns.values()].find((x) => x.client_id === b.client_id); if (t?.order) Object.assign(orders.get(t.order.id), orderKinds.cancelled); return send(res, 200, { data: t ? { ...shown(t), kind: "cancelled", clip: "cancelled", say: null, listen_ms: 0 } : null }); }
+  if (p === "/api/voice/turns/cancel") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "voice", p, client: b.client_id }); const t = [...turns.values()].find((x) => x.client_id === b.client_id); if (busyCancel) return send(res, 200, { data: shown(makeTurn("already", { client_id: b.client_id })) }); if (t?.order) Object.assign(orders.get(t.order.id), orderKinds.cancelled); return send(res, 200, { data: t ? { ...shown(t), kind: "cancelled", clip: "cancelled", say: null, listen_ms: 0 } : null }); }
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, match: f.match, match_ms: f.match_ms, joined_match: f.joined_match, joined_ms: f.joined_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
+  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, learned: f.learned, match: f.match, match_ms: f.match_ms, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
   const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
   const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
+  const held = hold(f); const over = () => !turns.delete(held.id);
   await wait(plan.delay ?? delay);
-  if (limit || plan.kind === "limit") return reply ? send(res, 200, { data: shown(makeTurn("unsure2", f, changes.get(id))) }) : send(res, 503, { message: LIMIT, status_code: 503, reason: "limit" });
-  if (plan.kind === "busy") return send(res, 503, { message: "지금은 말을 읽지 못했어요. 잠시 뒤 다시 보내 주세요.", status_code: 503 });
-  if (plan.kind === "deaf") return send(res, 422, { message: "소리를 알아듣지 못했어요. 다시 말씀해 주세요.", status_code: 422 });
-  if (plan.kind === "gone") return req.destroy();
-  return send(res, 200, { data: shown(makeTurn(plan, f, reply ? changes.get(id) : null)) });
+  if (limit || plan.kind === "limit") return reply ? send(res, 200, { data: shown(makeTurn("unsure2", f, changes.get(id), held)) }) : over() || send(res, 503, { message: LIMIT, status_code: 503, reason: "limit" });
+  if (plan.kind === "busy") return over() || send(res, 503, { message: "지금은 말을 읽지 못했어요. 잠시 뒤 다시 보내 주세요.", status_code: 503 });
+  if (plan.kind === "deaf") return over() || send(res, 422, { message: "소리를 알아듣지 못했어요. 다시 말씀해 주세요.", status_code: 422 });
+  if (plan.kind === "gone") return over() || req.destroy();
+  return send(res, 200, { data: shown(makeTurn(plan, f, reply ? changes.get(id) : null, held)) });
 }
 async function api(req, res) {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit;
-    if (c.reset) { log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; }
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("busy_cancel" in c) busyCancel = c.busy_cancel;
+    if (c.reset) { log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; busyCancel = false; }
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
   if (p === "/log") return send(res, 200, log);

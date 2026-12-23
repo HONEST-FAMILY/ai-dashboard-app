@@ -60,6 +60,9 @@ jobs:
           - { part: ask, nth: 1 }
           - { part: allow, nth: 1 }
           - { part: away, nth: 1 }
+          - { part: tv, nth: 1 }
+          - { part: learn, nth: 1 }
+          - { part: faces, nth: 1 }
           - { part: again, nth: 1 }
           - { part: trouble, nth: 1 }
           - { part: voice, nth: 1 }

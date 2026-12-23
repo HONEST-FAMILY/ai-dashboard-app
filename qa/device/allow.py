@@ -24,7 +24,7 @@ def yes():
     check("허락하면 바꾸고 말해 줌", "say_changed" in t.said and change()["status"] == "done" and change()["approved_by"] == "voice", [t.said, change()])
     one = sent[0] if sent else {}
     check("허락하는 말은 소리로만 보내고 목소리 값을 붙임", len(sent) == 1 and not one.get("text") and one.get("mic") == "phone" and int(one.get("match_ms") or 0) >= 700 and -1 <= float(one.get("match") or -9) <= 1 and one.get("loud"), one)
-    check("첫 대답에는 이어 잰 값이 없음", sent and "joined_match" not in one and "joined_ms" not in one, one)
+    check("목소리를 안 익혔으면 안 익혔다고 보냄", one.get("learned") == "0" and "asker_match" not in one and int(one.get("asker_ms") or 0) >= 1000 and t.turns()[0]["learned"] == "0", [one, t.turns()])
     check("바꾼 뒤 알림에 되돌리기가 있음", notice(2935, "옮겼어요") and "되돌리기" in actions("2935") and not notice(2936), [notices(), actions("2935")])
 
 
@@ -53,10 +53,7 @@ def silence():
     code = change()["code"]
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
-    button = find("옮기기")
-    if not button:
-        unfold("옮길까요")
-        button = find("옮기기")
+    button = reveal("옮기기", "옮길까요")
     shot("a3_shade")
     check("알림의 단추를 누를 수 있음", tap(button), texts())
     done = until(lambda: change()["status"] == "done", 8)
@@ -75,9 +72,9 @@ def vague():
     t.end()
     sent = t.replies()
     check("애매한 말이면 다시 묻고, 또 애매하면 그대로 둠", "say_unsure" in t.said and "say_unsure2" in t.said and change()["status"] == "asked", [t.said, change()["status"]])
-    check("두 번째 대답에만 이어 잰 값이 붙음", len(sent) == 2 and "joined_ms" not in sent[0] and "joined_match" in sent[1] and int(sent[1]["joined_ms"]) > int(sent[1]["match_ms"]), sent)
+    check("대답은 하나씩만 재고, 견주는 말은 처음 시킨 말 그대로", len(sent) == 2 and sent[0].get("asker_ms") == sent[1].get("asker_ms") and all(int(s.get("match_ms") or 0) > 0 for s in sent), sent)
     row = [r for r in talks(t.since) if "match_ms" in r]
-    check("기록에는 값만 남음", row and row[-1]["match_ms"] == int(sent[-1]["match_ms"]) and row[-1]["joined_ms"] == int(sent[-1]["joined_ms"]), row)
+    check("기록에는 값만 남음", row and row[-1]["match_ms"] == int(sent[-1]["match_ms"]) and row[-1]["asker_ms"] == int(sent[-1]["asker_ms"]) and row[-1]["learned"] is False, row)
     check("그래도 단추로는 할 수 있음", actions("2936") == ["옮기기", "그대로 두기"], actions("2936"))
 
 
@@ -96,13 +93,14 @@ def by_button():
     t = Chat("a6_button", "change")
     t.call()
     t.say("move")
-    t.wait("hearing")
+    t.wait("answering")
     open_card()
     shown = card()
-    shot("a6_question")
-    check("화면에 물음과 바뀌는 것이 보임", "옮길까요" in shown.get("title", "") and shown.get("first") == "옮기기" and shown.get("second") == "그대로 두기" and "→ 12월 26일 토요일" in shown["rows"], shown)
     code = change()["code"]
-    press("first")
+    press("first", seen=True)
+    t.mark("눌렀음")
+    check("화면에 물음과 바뀌는 것이 보임", "옮길까요" in shown.get("title", "") and shown.get("first") == "옮기기" and shown.get("second") == "그대로 두기" and "→ 12월 26일 토요일" in shown["rows"], shown)
+    check("안 익혔으면 목소리 익히기로 가는 글이 보임", shown.get("learn") == "말로도 허락하려면 목소리 익히기", shown)
     done = until(lambda: change()["status"] == "done", 6)
     sent = t.posts("/approve")
     check("화면 단추를 누르면 그 일만 바뀜", done and len(sent) == 1 and sent[0]["code"] == code, sent)
@@ -132,7 +130,7 @@ def on_lock():
     shown = card()
     shot("a7_locked")
     check("잠긴 화면에서도 불러서 물음까지 들음", locked() and "say_ask" in t.said and "옮길까요" in shown.get("title", ""), [t.said, shown])
-    press("first")
+    press("first", seen=True)
     time.sleep(2)
     shot("a7_locked_pin")
     check("잠긴 화면에서 누르면 먼저 잠금을 풀라고 함", not t.posts("/approve") and change()["status"] == "asked", [t.posts("/approve"), texts()[:8]])
@@ -155,10 +153,7 @@ def notice_on_lock():
     time.sleep(1.5)
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
-    button = find("옮기기")
-    if not button:
-        unfold("옮길까요")
-        button = find("옮기기")
+    button = reveal("옮기기", "옮길까요")
     shot("a8_lock_shade")
     if button:
         tap(button)
@@ -209,6 +204,30 @@ def added():
     t.say("add")
     t.end()
     check("새로 넣는 일은 바로 하고 되돌리기를 줌", "say_added" in t.said and notice(2935, "넣었어요") and "되돌리기" in actions("2935"), [t.said, notices(), actions("2935")])
+
+
+@scene
+def not_learned():
+    t = Chat("a12_not_learned", "change", "permit")
+    t.call()
+    t.say("move")
+    t.say("yes_long")
+    t.end()
+    check("목소리를 안 익혔으면 말로는 안 바꾸고, 익히거나 눌러 달라고 말함", "say_learn_first" in t.said and change()["status"] == "asked" and len(t.replies()) == 1, [t.said, change()["status"], t.replies()])
+    check("그 뒤에는 더 듣지 않고, 알림에 단추가 남음", not t.after("say_learn_first") and actions("2936") == ["옮기기", "그대로 두기"], [t.after("say_learn_first"), actions("2936")])
+
+
+@scene
+def closed_too_late():
+    t = Chat("a13_too_late", {"kind": "change", "delay": 6500}, busy_cancel=True)
+    t.call()
+    t.say("move")
+    open_card()
+    pressed = press("close")
+    time.sleep(12)
+    t.end()
+    check("닫았는데 벌써 바뀌었으면 그렇다고 말해 줌", pressed and t.posts("/turns/cancel") and "say_already" in t.said, [pressed, t.posts("/turns/cancel"), t.said])
+    check("되돌리기 단추가 알림에 있음", notice(2935, "벌써 바꿨어요") and "되돌리기" in actions("2935"), [notices(), actions("2935")])
 
 
 errors()

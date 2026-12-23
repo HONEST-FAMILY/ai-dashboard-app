@@ -116,9 +116,11 @@ def money_locked():
     seen = " ".join(texts())
     check("잠긴 화면에는 돈 이야기가 가려짐", locked() and "돈 이야기" in shown.get("title", "") and "십이만" not in seen, [lit, shown])
     turn = server()["turns"][-1]["id"]
-    if not shown.get("first"):
+    if shown.get("first"):
+        press("first", seen=True)
+    else:
         open_card(turn)
-    press("first")
+        press("first")
     time.sleep(1.5)
     enter_pin()
     after = card()

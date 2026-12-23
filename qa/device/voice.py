@@ -31,7 +31,7 @@ shot("v00_offer")
 info("안내 글", texts())
 check("안내에서 '켜기'", tap(find("켜기")))
 time.sleep(1.5)
-allow = find(rid="permission_allow_foreground_only_button")
+allow = until(lambda: find(rid="permission_allow_foreground_only_button"), 12, 0.6)
 check("마이크 허락을 물어봄", allow, texts()[:6])
 tap(allow)
 yes = until(lambda: find(rid="button1") or find("Allow"), 10, 0.8)
@@ -115,7 +115,12 @@ def nothing():
     t = Chat("v14_nothing")
     t.call()
     t.end()
-    check("불러 놓고 말이 없으면 그만둠", "nothing" in t.said and not orders(t), [t.said, t.posts()])
+    held = round(t.at("waiting/resting/off") - t.said.get("ready", (0, 0))[0] - long_of_clip("ready"), 1)
+    check("불러 놓고 말이 없으면 아무 소리 없이 그만둠", "ready" in t.said and not t.after("ready") and not orders(t), [t.said, t.posts()])
+    check("말을 기다리는 시간이 짧음", 3 < held < 8, f"'말씀 부탁드려요'가 끝나고 {held}초")
+    row = talks(t.since)
+    check("조용히 끝난 것이 기록에 남음", row and row[-1].get("quiet") is True and row[-1]["result"] == "nothing", row)
+    check("남은 알림도 없음", not notice(2934) and not notice(2933), notices())
 
 
 @scene
@@ -134,7 +139,7 @@ def other_talk():
     for name in ("talk", "company"):
         mic(name)
         time.sleep(1)
-    said = voices(rec.stop("v17_other_talk"))
+    said = names(rec.stop("v17_other_talk"))
     check("다른 말이나 회사 이름에는 대답하지 않음", "ready" not in said and not log("voice", since), said)
 
 
@@ -168,6 +173,21 @@ def by_button():
     check("말하는 화면에 이슈가 보임", "문의하기 버튼" in shown.get("title", "") and shown.get("made") == "이슈로 등록했어요" and shown.get("second") == "등록 취소", shown)
     back()
     time.sleep(1)
+    t = Chat("v23_button_empty", "empty", "answer")
+    tap(find(rid="button_talk"))
+    t.say("chat")
+    t.say("today")
+    t.end()
+    check("단추로 말했을 때는 못 알아들으면 다시 물어봄", "again" in t.said and "say_answer" in t.said, t.said)
+    back()
+    time.sleep(1)
+    t = Chat("v23b_button_nothing")
+    tap(find(rid="button_talk"))
+    time.sleep(3)
+    t.end()
+    check("단추로 말했을 때는 말이 없으면 그만둔다고 말함", "nothing" in t.said and not orders(t), t.said)
+    back()
+    time.sleep(1)
     t = Chat("v24_close", "created", delay=7000, title="닫은 일")
     tap(find(rid="button_talk"))
     t.say("order")
@@ -181,6 +201,33 @@ def by_button():
     check("보내는 중에 닫으면 등록이 취소됨", closed and gone and any(p.endswith("/turns/cancel") for p in after) and not started(t), after)
     check("닫으면 결과 알림이 안 뜸", not [r for r in results() if "닫은 일" in r["title"] + r["text"]], results())
     ctl(title="홈페이지 문의하기 버튼 고치기")
+
+
+@scene
+def by_button_while_off():
+    shell(f"am start -n {APP}/.MainActivity")
+    time.sleep(1)
+    js("AndroidApp.openVoiceSettings()")
+    time.sleep(2)
+    for _ in range(4):
+        off = find(rid="button_off")
+        if off:
+            break
+        shell("input swipe 540 1700 540 700 250")
+        time.sleep(0.7)
+    tap(off)
+    time.sleep(3)
+    check("끄면 듣기가 멈춤", off and not service("voice.VoiceService")["up"], [bool(off), service("voice.VoiceService")])
+    t = Chat("v25_button_off", "answer")
+    shell(f"am start -n {CARD}")
+    time.sleep(2.5)
+    mic("today")
+    time.sleep(14)
+    t.end()
+    check("듣기를 꺼 둬도 단추로 부르면 답함", "ready" in t.said and "say_answer" in t.said and t.turns() and t.turns()[0]["trigger"] == "button", [t.said, t.turns()])
+    check("말이 끝나면 다시 꺼진 채로 있음", until(lambda: not service("voice.VoiceService")["up"], 15), service("voice.VoiceService"))
+    back()
+    check("다시 켤 수 있음", switch_on(), state())
 
 
 after = shell("settings get secure voice_recognition_service; settings get secure voice_interaction_service").split("\n")

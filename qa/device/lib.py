@@ -1,4 +1,5 @@
 import atexit, json, os, re, subprocess, sys, threading, time, urllib.request, wave, xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 import grpc
 import numpy as np
 
@@ -293,47 +294,85 @@ def load(path, rate=RATE):
     return x
 
 
-def match(x, y):
-    n = 1 << int(np.ceil(np.log2(len(x) + len(y))))
-    corr = np.fft.irfft(np.fft.rfft(x, n) * np.conj(np.fft.rfft(y, n)), n)[: len(x) - len(y) + 1]
-    power = np.concatenate([[0], np.cumsum(x ** 2)])
-    here = np.maximum(power[len(y):] - power[: len(x) - len(y) + 1], 0) + len(y) * SILENCE ** 2
-    return corr / np.sqrt(here * (np.sum(y ** 2) + 1))
+class Ears:
+    HALF, PIECE, BIT, NEAR = RATE // 2, 3000, 1200, 2400
+
+    def __init__(self, x):
+        self.x = np.asarray(x[::2], dtype=np.float64)
+        self.n = 1 << int(np.ceil(np.log2(len(self.x) + 2 * self.PIECE)))
+        self.fft = np.fft.rfft(self.x, self.n)
+        self.power = np.concatenate([[0], np.cumsum(self.x ** 2)])
+
+    def scale(self, at, y):
+        here = np.maximum(self.power[at + len(y)] - self.power[at], 0) + len(y) * SILENCE ** 2
+        return np.sqrt(here * (np.sum(y ** 2) + 1))
+
+    def everywhere(self, y):
+        corr = np.fft.irfft(self.fft * np.conj(np.fft.rfft(y, self.n)), self.n)[: len(self.x) - len(y) + 1]
+        return corr / self.scale(np.arange(len(corr)), y)
+
+    def around(self, y, at):
+        a = max(0, at - self.NEAR)
+        part = self.x[a:at + len(y) + self.NEAR]
+        if len(part) < len(y):
+            return 0.0
+        corr = np.fft.irfft(np.fft.rfft(part, 8192) * np.conj(np.fft.rfft(y, 8192)), 8192)[: len(part) - len(y) + 1]
+        return float(np.max(corr / self.scale(a + np.arange(len(corr)), y)))
+
+    def bits(self, y, size):
+        cut = [(i, y[i:i + size]) for i in range(0, len(y) - size + 1, size)]
+        return [(i, p) for i, p in cut if np.sqrt(np.mean(p ** 2)) > 200]
+
+    def find(self, y):
+        y = np.asarray(y[::2], dtype=np.float64)
+        if len(self.x) < len(y):
+            return []
+        starts = []
+        for i, piece in sorted(self.bits(y, self.PIECE), key=lambda one: -np.sum(one[1] ** 2))[:6]:
+            got = self.everywhere(piece)
+            for _ in range(4):
+                k = int(np.argmax(got))
+                if got[k] < 0.45:
+                    break
+                starts.append(k - i)
+                got[max(0, k - self.NEAR):k + self.NEAR] = -1
+        groups = []
+        for start in sorted(starts):
+            if groups and start - groups[-1][-1] < self.NEAR:
+                groups[-1].append(start)
+            else:
+                groups.append([start])
+        found = []
+        for group in groups:
+            start = max(0, int(np.median(group)))
+            scores = np.array([self.around(p, start + i) for i, p in self.bits(y, self.BIT)])
+            found.append((round(float(np.mean(scores >= 0.7)), 2), round(start / self.HALF, 2), round(len(y) / self.HALF, 2)))
+        return found
 
 
-def find_clip(x, clip, least=0.7):
-    y = load(CLIPS + clip + ".wav" if "/" not in clip else clip)
-    x, y, rate = x[::2].astype(np.float64), y[::2].astype(np.float64), RATE // 2
-    if len(x) < len(y) + rate:
-        return None
-    size, near = rate // 4, rate // 5
-    pieces = [i for i in range(0, len(y) - size + 1, size) if np.sqrt(np.mean(y[i:i + size] ** 2)) > 200]
-    whole = match(x, y)
-    best = (None, 0.0)
-    for _ in range(3):
-        at = int(np.argmax(whole))
-        scores = []
-        for i in pieces:
-            a = max(0, at + i - near)
-            part = x[a:at + i + size + near]
-            scores.append(float(np.max(match(part, y[i:i + size]))) if len(part) > size else 0.0)
-        score = float(np.median(scores)) if scores else 0.0
-        if score > best[1]:
-            best = (at, score)
-        whole[max(0, at - near):at + near] = -1
-    return (round(best[0] / rate, 2), round(best[1], 2)) if best[1] >= least else None
+def clips(x, paths, least=0.34):
+    ears, hits, kept = Ears(x), [], []
+    with ThreadPoolExecutor(3) as pool:
+        for name, found in zip(paths, pool.map(lambda path: ears.find(load(path)), paths.values())):
+            hits += [(share, at, long, name) for share, at, long in found if share >= least]
+    for share, at, long, name in sorted(hits, reverse=True):
+        if all(min(at + long, b + c) - max(at, b) <= 0.35 * min(long, c) for _, b, c, _ in kept):
+            kept.append((share, at, long, name))
+    return sorted((at, name, share) for share, at, long, name in kept)
+
+
+def replies():
+    return {f[:-4]: CLIPS + f for f in sorted(os.listdir(CLIPS)) if f.endswith(".wav")} | {"said": SOUNDS + "said.wav"}
 
 
 def heard(x):
     found = {}
-    for f in sorted(os.listdir(CLIPS)):
-        hit = find_clip(x, f[:-4])
-        if hit:
-            found[f[:-4]] = hit
-    said = find_clip(x, SOUNDS + "said.wav")
-    if said and ("created" not in found or abs(found["created"][0] - said[0]) > 0.5):
-        found["said"] = said
-    return dict(sorted(found.items(), key=lambda kv: kv[1][0]))
+    for at, name, share in clips(x, replies()):
+        found.setdefault(name, (at, share))
+    return found
+
+
+dropped = []
 
 
 def mic(name, rate=16000):
@@ -354,6 +393,7 @@ def mic(name, rate=16000):
         stub.injectAudio(packets(), timeout=len(x) / rate + 20)
     except grpc.RpcError as e:
         info(f"{name} 소리가 폰에 안 들어감", f"{e.code()} {round(time.time() - begin, 1)}초")
+        dropped.append(name)
         return False
     left = begin + len(x) / rate - time.time()
     if left > 0:

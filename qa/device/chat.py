@@ -65,36 +65,23 @@ def begin(apk="app.apk"):
 
 
 def voices(x):
+    return clips(x, replies() | {"say_" + name: SOUNDS + f"say_{name}.wav" for name in SAYS})
+
+
+def names(x):
     found = {}
-    for f in sorted(os.listdir(CLIPS)):
-        hit = find_clip(x, f[:-4])
-        if hit:
-            found[f[:-4]] = hit
-    for name in SAYS:
-        hit = find_clip(x, SOUNDS + f"say_{name}.wav")
-        if hit:
-            found["say_" + name] = hit
-    said = find_clip(x, SOUNDS + "said.wav")
-    if said and ("created" not in found or abs(found["created"][0] - said[0]) > 0.5):
-        found["said"] = said
-    return dict(sorted(found.items(), key=lambda kv: kv[1][0]))
-
-
-def times(x, clip):
-    x, found = x.copy(), []
-    long = len(load(CLIPS + clip + ".wav"))
-    while len(found) < 5:
-        hit = find_clip(x, clip)
-        if not hit:
-            break
-        found.append(hit[0])
-        at = int(hit[0] * RATE)
-        x[max(0, at):at + long] = 0
-    return sorted(found)
+    for at, name, share in voices(x):
+        found.setdefault(name, (at, share))
+    return found
 
 
 def long_of(sound):
     w = wave.open(SOUNDS + sound + ".wav")
+    return w.getnframes() / w.getframerate()
+
+
+def long_of_clip(clip):
+    w = wave.open(CLIPS + clip + ".wav")
     return w.getnframes() / w.getframerate()
 
 
@@ -104,11 +91,17 @@ def loud(x, a, b, floor=150):
     return round(sum(np.sqrt(np.mean(part[i:i + step] ** 2)) > floor for i in range(0, len(part) - step, step)) / 50, 2)
 
 
+spots = {}
+
+
 def card():
     got, lines = {}, []
+    spots.clear()
     for n in nodes():
         rid = n.get("resource-id", "").split("/")[-1]
         text = n.get("text", "")
+        if rid:
+            spots[rid] = n
         if rid.startswith(("text_row_", "text_change_")):
             lines.append(text)
         elif text and rid.startswith(("text_voice_", "button_voice_")):
@@ -123,8 +116,8 @@ def open_card(turn=0):
     time.sleep(1.2)
 
 
-def press(name):
-    return tap(find(rid=f"button_voice_{name}"))
+def press(name, seen=False):
+    return tap(spots.get(f"button_voice_{name}") if seen else find(rid=f"button_voice_{name}"))
 
 
 def notice(number, text="", seconds=0):
@@ -205,6 +198,27 @@ def unfold(part):
     time.sleep(1)
 
 
+def reveal(label, part):
+    for _ in range(3):
+        node = find(label)
+        if node:
+            return node
+        unfold(part)
+    return find(label)
+
+
+def skips(since):
+    return [r["detail"] for r in rows(since) if r["event"] == "wake_skip"]
+
+
+def wakes(since):
+    return [r["detail"] for r in rows(since) if r["event"] == "wake"]
+
+
+def awake():
+    return "mWakefulness=Awake" in shell("dumpsys power | grep -m1 mWakefulness=")
+
+
 class Chat:
     def __init__(self, name, *script, **server):
         ctl(script=list(script), **server)
@@ -247,8 +261,11 @@ class Chat:
         self.over = self.wait("waiting", "resting", "off", seconds=seconds)
         time.sleep(spare)
         self.x = self.rec.stop(self.name)
-        self.said = voices(self.x)
-        info(self.name, f"{self.marks} 폰이 한 말 {self.said} 서버 {[(round(c['t'] / 1000 - self.rec.first, 2), c['p'].replace('/api/voice', ''), c.get('bytes')) for c in log('voice', self.since)]}")
+        self.heard = voices(self.x)
+        self.said = {}
+        for at, name, share in self.heard:
+            self.said.setdefault(name, (at, share))
+        info(self.name, f"{self.marks} 폰이 한 말 {self.heard} 서버 {[(round(c['t'] / 1000 - self.rec.first, 2), c['p'].replace('/api/voice', ''), c.get('bytes')) for c in log('voice', self.since)]}")
         return self
 
     def posts(self, part=""):
@@ -262,22 +279,38 @@ class Chat:
 
     def after(self, name):
         start = self.said.get(name, (0, 0))[0]
-        return [n for n, hit in self.said.items() if hit[0] > start + 0.3]
+        return [n for at, n, _ in self.heard if at > start + 0.3]
+
+    def times(self, name):
+        return [at for at, n, _ in self.heard if n == name]
 
 
-def scene(work):
-    began = time.time()
-    print(f"\n-- {work.__name__}", flush=True)
-    try:
-        work()
-    except Exception:
-        check(f"{work.__name__} 시험이 중간에 멈춤", False, traceback.format_exc()[-700:].replace("\n", " / "))
-    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500)
+def tidy():
+    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False)
     shell("cmd statusbar collapse")
     if not settled(45):
         info("아직 안 끝남", words())
     home()
     time.sleep(1)
+
+
+def scene(work):
+    began = time.time()
+    print(f"\n-- {work.__name__}", flush=True)
+    for time_ in (1, 2, 3):
+        before = len(results)
+        dropped.clear()
+        try:
+            work()
+        except Exception:
+            check(f"{work.__name__} 시험이 중간에 멈춤", False, traceback.format_exc()[-700:].replace("\n", " / "))
+        tidy()
+        if time_ == 3 or not dropped or all(ok for _, ok, _ in results[before:]):
+            break
+        del results[before:]
+        print(f"INFO 가상 폰이 소리를 안 받아서 {work.__name__} 을 처음부터 다시 함 (위 결과는 세지 않음) | {dropped}", flush=True)
+        if locked():
+            no_lock()
     info("걸린 시간", f"{work.__name__} {round(time.time() - began)}초")
     return work
 

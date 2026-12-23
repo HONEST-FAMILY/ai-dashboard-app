@@ -65,18 +65,22 @@ def misheard():
     t.say("chat")
     t.say("today")
     t.end()
-    check("못 알아들었으면 다시 말해 달라고 하고 이어 들음", "again" in t.said and "say_answer" in t.said, t.said)
-    t = Chat("t5_empty", "empty", "answer")
-    t.call()
-    t.say("chat")
-    t.say("today")
-    t.end()
-    check("말이 없는 소리였어도 다시 물어봄", "again" in t.said and "say_answer" in t.said, t.said)
+    check("또렷이 불렀는데 못 알아들었으면 다시 말해 달라고 하고 이어 들음", "again" in t.said and "say_answer" in t.said, t.said)
+    for number, kind in ((5, "empty"), (6, "ignored")):
+        t = Chat(f"t5_{kind}", kind, "answer")
+        t.call()
+        t.say("chat")
+        t.end()
+        rest = [n for n in t.after("ready") if n != "working"]
+        check(f"불러 놓고 할 말이 아니었으면({kind}) 아무 말 없이 끝남", "ready" in t.said and not rest and len(t.turns()) == 1, [t.heard, t.turns()])
+        row = talks(t.since)
+        check(f"조용히 끝난 것이 기록에 남음({kind})", row and row[-1].get("quiet") is True and row[-1]["result"] == "misheard", row)
+        check(f"알림도 안 남음({kind})", not notice(2934) and not notice(2933) and not notice(2935, "점심"), notices())
 
 
 @scene
 def cut_line():
-    t = Chat("t6_gone", "gone", "answer")
+    t = Chat("t7_gone", "gone", "answer")
     t.call()
     t.say("today")
     t.end()
@@ -86,7 +90,7 @@ def cut_line():
 
 @scene
 def slow_line():
-    t = Chat("t7_slow_line", {"kind": "answer", "delay": 6200})
+    t = Chat("t7b_slow_line", {"kind": "answer", "delay": 6200})
     t.call()
     t.say("today")
     t.end()
