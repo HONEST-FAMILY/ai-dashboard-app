@@ -44,6 +44,16 @@ def aside():
 
 
 @scene
+def waved_away():
+    t = Chat("q12_waved", "answer", "waved")
+    t.call()
+    t.say("today")
+    t.say("no")
+    t.end()
+    check("답을 듣고 됐다고 하면 '그대로 둘게요' 하고 끝냄", "say_answer" in t.said and "kept" in t.said and not t.after("kept") and len(t.turns()) == 2, [t.heard, t.turns()])
+
+
+@scene
 def beyond():
     t = Chat("q4_unknown", "unknown")
     t.call()
@@ -135,7 +145,7 @@ def slow_answer():
     t.call()
     t.say("today")
     t.end()
-    check("오래 걸리면 '찾아보고 알려 드릴게요' 하고 놓아줌", "looking" in t.said and "say_found" not in t.said, t.said)
+    check("오래 걸리면 '찾아보고 알려 드릴게요' 하고 놓아줌", let_go(t) and "say_found" not in t.said, t.said)
     if "looking" in t.said:
         info("말이 끝나고 놓아주기까지", round(t.said["looking"][0] - t.at("today"), 2))
     got = notice(2935, "1월 5일", 25)
@@ -156,7 +166,7 @@ def still_thinking():
     t.call()
     t.say("today")
     t.end()
-    check("찾는 중이 길면 놓아주고 알림으로 알려 줌", "looking" in t.said and notice(2935, "1월 5일", 25), [t.said, notices()])
+    check("찾는 중이 길면 놓아주고 알림으로 알려 줌", let_go(t) and notice(2935, "1월 5일", 25), [t.said, notices()])
 
 
 @scene

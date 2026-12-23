@@ -25,6 +25,7 @@ def yes():
     one = sent[0] if sent else {}
     check("허락하는 말은 소리로만 보내고 목소리 값을 붙임", len(sent) == 1 and not one.get("text") and one.get("mic") == "phone" and int(one.get("match_ms") or 0) >= 700 and -1 <= float(one.get("match") or -9) <= 1 and one.get("loud"), one)
     check("목소리를 안 익혔으면 안 익혔다고 보냄", one.get("learned") == "0" and "asker_match" not in one and int(one.get("asker_ms") or 0) >= 1000 and t.turns()[0]["learned"] == "0", [one, t.turns()])
+    check("화면이 켜져 있고 이어폰이 없다고 알려 줌", all((s.get("screen"), s.get("ears")) == ("on", "0") for s in t.turns() + sent), t.turns() + sent)
     check("바꾼 뒤 알림에 되돌리기가 있음", notice(2935, "옮겼어요") and "되돌리기" in actions("2935") and not notice(2936), [notices(), actions("2935")])
 
 
@@ -129,6 +130,7 @@ def on_lock():
     t.end()
     shown = card()
     shot("a7_locked")
+    check("잠겨 있으면 화면을 못 본다고 알려 줌", t.turns() and t.turns()[0].get("screen") == "off", t.turns())
     check("잠긴 화면에서도 불러서 물음까지 들음", locked() and "say_ask" in t.said and "옮길까요" in shown.get("title", ""), [t.said, shown])
     press("first", seen=True)
     time.sleep(2)
@@ -147,7 +149,7 @@ def notice_on_lock():
     t.call()
     t.say("move")
     t.end()
-    check("늦으면 놓아주고, 물음은 알림으로 옴", "looking" in t.said and notice(2936, "옮길까요", 20), [t.said, notices()])
+    check("늦으면 놓아주고, 물음은 알림으로 옴", let_go(t) and notice(2936, "옮길까요", 20), [t.said, notices()])
     check("늦은 물음에는 저절로 듣지 않음", phase() == "waiting" and "say_ask" not in t.said, words())
     shell("input keyevent 224")
     time.sleep(1.5)
@@ -215,6 +217,45 @@ def not_learned():
     t.end()
     check("목소리를 안 익혔으면 말로는 안 바꾸고, 익히거나 눌러 달라고 말함", "say_learn_first" in t.said and change()["status"] == "asked" and len(t.replies()) == 1, [t.said, change()["status"], t.replies()])
     check("그 뒤에는 더 듣지 않고, 알림에 단추가 남음", not t.after("say_learn_first") and actions("2936") == ["옮기기", "그대로 두기"], [t.after("say_learn_first"), actions("2936")])
+
+
+@scene
+def waved_away():
+    t = Chat("a14_waved", "change", "waved")
+    t.call()
+    t.say("move")
+    t.say("no")
+    t.end()
+    check("다른 말로 물려도 그대로 두고 끝냄", "kept" in t.said and not t.after("kept") and len(t.replies()) == 1, [t.heard, t.replies()])
+    check("물리면 물음 알림도 사라짐", not notice(2936), notices())
+
+
+@scene
+def order_and_question():
+    t = Chat("a15_both", "both", "changed", delay=1500)
+    t.call()
+    t.say("move")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    started = [c for c in t.posts("/start")]
+    t.say("yes_long")
+    t.end()
+    order = server()["orders"][-1]
+    check("이슈를 만들면서 물으면 화면에는 물음과 단추가 보임", "옮길까요" in shown.get("title", "") and shown.get("first") == "옮기기", shown)
+    check("물음에 허락하면 바뀌고, 이슈는 대화가 끝날 때 시작함", "say_changed" in t.said and change()["status"] == "done" and not started and len(t.posts("/start")) == 1 and order["status"] == "ended", [t.said, change()["status"], started, t.posts("/start")])
+    check("이슈 알림도 남음", notice(2931, "이슈로 등록했어요"), notices())
+    back()
+
+
+@scene
+def order_and_silence():
+    t = Chat("a16_both_silence", "both")
+    t.call()
+    t.say("move")
+    t.end()
+    check("물음에 대답이 없으면 그것만 그대로 두고 이슈는 시작함", "kept" in t.said and change()["status"] == "asked" and len(t.posts("/start")) == 1, [t.said, change()["status"], t.posts("/start")])
+    check("물음 알림과 이슈 알림이 따로 남음", notice(2936, "옮길까요") and notice(2931, "이슈로 등록했어요") and actions("2936") == ["옮기기", "그대로 두기"], notices())
 
 
 @scene

@@ -75,7 +75,7 @@ while tries < 3 and "ready" not in said:
     info(f"{tries}번째 부름", [said, shell("cat /proc/loadavg")])
 mic("order")
 time.sleep(13)
-said = voices(rec.stop("b03_after_boot"))
+said = names(rec.stop("b03_after_boot"))
 check("껐다 켠 뒤에도 부르면 대답", "ready" in said and "created" in said, [tries, said, log("voice", since)])
 check("배터리 제한 없음이 껐다 켜도 그대로", is_free())
 info("듣는 동안 기록", "\n" + trace())

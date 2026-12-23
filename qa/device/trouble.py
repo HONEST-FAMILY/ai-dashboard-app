@@ -27,6 +27,7 @@ def unplugged():
     shell("svc wifi enable; svc data enable")
     late = stored(since, 120)
     check("이어지면 맡아 둔 말을 늦은 말로 보냄", late and late[0]["bytes"] > 5000, late)
+    check("늦은 말에는 화면과 이어폰 값을 안 붙임", late and "screen" not in late[0] and "ears" not in late[0], late)
     check("늦게 온 답은 알림으로 알려 줌", notice(2935, "장보기와 치과", 20), notices())
     check("보낸 녹음은 폰에서 지움", until(lambda: not waiting_files(), 10), waiting_files())
 

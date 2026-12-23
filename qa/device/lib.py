@@ -129,7 +129,7 @@ def shot(name):
 
 
 def nodes():
-    for _ in range(3):
+    for _ in range(5):
         said = shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", 40)
         text = shell("cat /sdcard/u.xml")
         if "<hierarchy" in text:

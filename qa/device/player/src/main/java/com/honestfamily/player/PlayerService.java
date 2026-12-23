@@ -44,11 +44,11 @@ public class PlayerService extends Service {
             new Thread(() -> listen(hz)).start();
             return START_NOT_STICKY;
         }
-        if (track == null) play(intent == null ? 300 : intent.getIntExtra("hz", 300), intent != null && intent.getBooleanExtra("stubborn", false));
+        if (track == null) play(intent == null ? 300 : intent.getIntExtra("hz", 300), intent != null && intent.getBooleanExtra("stubborn", false), intent == null ? 6000 : intent.getIntExtra("loud", 6000));
         return START_NOT_STICKY;
     }
 
-    private void play(int hz, boolean stubborn) {
+    private void play(int hz, boolean stubborn, int loud) {
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build();
         AudioManager audio = getSystemService(AudioManager.class);
@@ -61,7 +61,7 @@ public class PlayerService extends Service {
                 }).build();
         Log.i("QaPlayer", stubborn ? "stubborn" : "asked " + audio.requestAudioFocus(focus));
         short[] wave = new short[RATE];
-        for (int i = 0; i < RATE; i++) wave[i] = (short) (Math.sin(2 * Math.PI * hz * i / RATE) * 6000);
+        for (int i = 0; i < RATE; i++) wave[i] = (short) (Math.sin(2 * Math.PI * hz * i / RATE) * loud);
         track = new AudioTrack.Builder().setAudioAttributes(attributes)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())

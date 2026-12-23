@@ -27,7 +27,7 @@ def hit(name):
 
 
 def settings():
-    shell(f"am start -n {APP}/.MainActivity")
+    shell(f"am start --activity-clear-top -n {APP}/.MainActivity")
     time.sleep(1.2)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(1.8)

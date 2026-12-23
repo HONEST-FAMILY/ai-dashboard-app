@@ -209,12 +209,7 @@ def by_button_while_off():
     time.sleep(1)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
-    for _ in range(4):
-        off = find(rid="button_off")
-        if off:
-            break
-        shell("input swipe 540 1700 540 700 250")
-        time.sleep(0.7)
+    off = find(rid="switch_voice")
     tap(off)
     time.sleep(3)
     check("끄면 듣기가 멈춤", off and not service("voice.VoiceService")["up"], [bool(off), service("voice.VoiceService")])

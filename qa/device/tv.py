@@ -35,6 +35,7 @@ def quiet_after(t, start, end):
 def by_itself(name, where, dark_phone=False):
     t = Chat(name, "empty", "answer")
     since = t.since
+    before = notices()
     tv = behind("tv_calls")
     came = until(lambda: phase() not in LISTENING, 6, 0.05)
     t.mark("저 혼자 켜짐")
@@ -42,7 +43,7 @@ def by_itself(name, where, dark_phone=False):
     until(lambda: lights.append(awake()) or phase() in LISTENING, 45, 0.2)
     t.mark("끝남")
     took = round(t.at("끝남") - t.at("저 혼자 켜짐"), 1)
-    left = [r for r in notices() if r["id"] in ("2931", "2933", "2934", "2935", "2936")] if not dark_phone else []
+    left = [r for r in notices() if r["id"] != "2930" and r["title"] and r not in before] if not dark_phone else []
     tv.join(70)
     time.sleep(2)
     woke, passed = wakes(since), skips(since)
@@ -101,7 +102,7 @@ def polite_video():
 
 @scene
 def stubborn_video():
-    video("--ez", "stubborn", "true")
+    video("--ez", "stubborn", "true", "--ei", "loud", "250")
     t = Chat("s5_stubborn", "answer")
     t.call("call_over_tv")
     t.wait("hearing")

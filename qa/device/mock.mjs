@@ -57,6 +57,8 @@ const kinds = {
   change: (c) => { const change = makeChange(); return { kind: "change", heard: "치과 예약 26일로 옮겨 줘", say: ASK, wav: "say_ask", change, listen_ms: 8000, reply_to: "change" }; },
   changed: (c) => ({ kind: "changed", heard: "응", say: "'치과 예약'을 12월 26일 토요일로 옮겼어요.", wav: "say_changed", change: settle(c.change || makeChange(), "voice"), listen_ms: 5000 }),
   declined: (c) => { Object.assign(c.change, { status: "declined", code: null }); return { kind: "declined", heard: "아니", clip: "kept", change: c.change }; },
+  waved: () => ({ kind: "declined", heard: "아냐 됐어 내가 할게", clip: "kept" }),
+  both: (c) => { const o = makeOrder(c.talk, "created", c.client); const change = makeChange(); return { kind: "change", heard: "치과 예약 26일로 옮기고, 홈페이지 문의하기 버튼 고치라고 해", say: ASK, wav: "say_ask", change, order: o, listen_ms: 8000, reply_to: "change" }; },
   unsure: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "하라는 말씀인지 확실하지 않아요. 하시려면 '응, 그렇게 해 줘' 하고 말씀해 주세요.", wav: "say_unsure", change: c.change, listen_ms: 8000, reply_to: "change" }),
   unsure2: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "확실하지 않아서 그대로 뒀어요. 하시려면 화면에서 눌러 주세요.", wav: "say_unsure2", change: c.change }),
   moved: (c) => { Object.assign(c.change, { status: "failed", code: null, error: "그 사이에 다른 곳에서 바뀌어서 옮기지 못했어요." }); return { kind: "unsure", heard: "응", say: c.change.error, wav: "say_moved", change: c.change }; },
@@ -157,7 +159,7 @@ async function voice(req, res, p) {
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, learned: f.learned, match: f.match, match_ms: f.match_ms, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
+  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
   const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
   const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
   const held = hold(f); const over = () => !turns.delete(held.id);

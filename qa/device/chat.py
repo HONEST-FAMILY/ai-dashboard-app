@@ -61,11 +61,17 @@ def begin(apk="app.apk"):
     time.sleep(3)
     check("켜면 바로 듣기 시작", switch_on(), state())
     home()
-    time.sleep(2)
+    info("한가해질 때까지", calm(60))
 
 
 def voices(x):
     return clips(x, replies() | {"say_" + name: SOUNDS + f"say_{name}.wav" for name in SAYS})
+
+
+def let_go(t):
+    sent = t.turns()
+    after = sent[0]["t"] / 1000 - t.rec.first if sent else 0
+    return "looking" in t.said or (sent and loud(t.x, after + 6, after + 10) > 0.7)
 
 
 def names(x):
