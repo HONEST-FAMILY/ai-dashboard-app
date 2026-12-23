@@ -333,59 +333,6 @@ class VoiceService : Service(), TalkHost {
             return
         }
         if (busy.get()) return
-<<<<<<< HEAD
-        val watcher = watcher ?: return
-        val heard = watcher.accept(pcm, length)
-        trace(watcher, pcm, length, heard)
-        VoiceCenter.score = watcher.score
-        VoiceCenter.loudness = watcher.loudness
-        if (mic == Mic.EARPHONE && watcher.loudness == 0.0) deafBlocks++ else deafBlocks = 0
-        if (deafBlocks == DEAF_BLOCKS) earphoneLost()
-        if (ear.silenced != VoiceCenter.state.silenced) VoiceCenter.change { it.copy(silenced = ear.silenced) }
-        if (!heard) return
-        if (VoiceCenter.practising) {
-            buzz()
-            VoiceCenter.heard()
-        } else {
-            talk(WAKE)
-        }
-    }
-
-    private var traceBlocks = 0
-    private var tracePeak = 0f
-    private var traceLoud = 0.0
-
-    private val traceSound = ShortArray(16_000 * 5)
-    private var traceAt = 0L
-    private var traceLoudAt = -1L
-
-    private fun trace(watcher: WakeWatcher, pcm: ShortArray, length: Int, heard: Boolean) {
-        for (i in 0 until length) traceSound[((traceAt + i) % traceSound.size).toInt()] = pcm[i]
-        traceAt += length
-        if (watcher.loudness > 500) traceLoudAt = traceAt
-        if (heard) {
-            traceLoudAt = -1
-            Log.d("HonestTrace", "heard")
-        }
-        if (traceLoudAt > 0 && traceAt - traceLoudAt > 16_000 * 3 / 2) {
-            traceLoudAt = -1
-            val bytes = ByteArray(traceSound.size * 2)
-            for (i in traceSound.indices) {
-                val v = traceSound[((traceAt + i) % traceSound.size).toInt()].toInt()
-                bytes[i * 2] = v.toByte()
-                bytes[i * 2 + 1] = (v shr 8).toByte()
-            }
-            val file = java.io.File(getExternalFilesDir("missed"), "${System.currentTimeMillis()}.pcm")
-            file.writeBytes(bytes)
-            Log.d("HonestTrace", "missed ${file.name}")
-        }
-        tracePeak = maxOf(tracePeak, watcher.score)
-        traceLoud = maxOf(traceLoud, watcher.loudness)
-        if (++traceBlocks % 12 != 0) return
-        Log.d("HonestTrace", "mic=$mic silenced=${ear.silenced} loud=${traceLoud.toInt()} score=${(tracePeak * 100).toInt()}")
-        tracePeak = 0f
-        traceLoud = 0.0
-=======
         woken = Heard(from, now)
         if (from == Mic.EARPHONE) compare.earphoneHeardCall(now) else if (mics.switch.step == MicSwitch.Step.BOTH) compare.phoneHeardCall(now)
         ListenLog.add(
@@ -630,7 +577,6 @@ class VoiceService : Service(), TalkHost {
         val until = SystemClock.elapsedRealtime() + MicTest.SPEAK_MS
         while (!closing && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
         tally = null
->>>>>>> work2919
     }
 
     private fun talk(by: String) {
