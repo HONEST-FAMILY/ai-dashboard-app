@@ -12,6 +12,7 @@ class VoiceTalkTest {
         answers: List<Answer>,
         private val startAnswer: VoiceOrder? = null,
         private val callAt: Int = 0,
+        private val againAt: Int = 0,
         private val cut: Boolean = false,
         private val tells: Boolean = true,
     ) : TalkHost {
@@ -29,6 +30,10 @@ class VoiceTalkTest {
             if (++listened == callAt) {
                 called = true
                 stopped = true
+            }
+            if (listened == againAt) {
+                stopped = true
+                return null
             }
             return if (heard.removeFirst()) Recording("c${++count}", 2_000, cut) else null
         }
@@ -353,5 +358,24 @@ class VoiceTalkTest {
     fun `an endless talk stops by itself`() {
         val log = run(FakeHost(List(40) { true }, List(40) { answer }))
         assertEquals(13, log.count { it.startsWith("send") })
+    }
+
+    @Test
+    fun `called again while the first words are recorded, the old talk just ends`() {
+        assertEquals(listOf("ready", "listen first 8000"), run(FakeHost(listOf(true), emptyList(), againAt = 1)))
+    }
+
+    @Test
+    fun `called again instead of a permission answer, nothing is sent or done`() {
+        assertEquals(
+            listOf("ready", "listen first 8000", "send c1", "drop c1", "show change", "speak 옮길까요?", "listen reply 8000"),
+            run(FakeHost(listOf(true, true), listOf(question), againAt = 2))
+        )
+    }
+
+    @Test
+    fun `called again after an order, the order starts as usual`() {
+        val log = run(FakeHost(listOf(true, true), listOf(made), againAt = 2))
+        assertEquals(listOf("listen more 5000", "start 3"), log.takeLast(2))
     }
 }

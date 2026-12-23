@@ -13,14 +13,14 @@ class VoicedSound(private val most: Int = MOST) {
 
     val pcm: ShortArray get() = samples.copyOf(size)
 
-    fun add(pcm: ShortArray, length: Int, detector: SpeechDetector, onFrame: (Float) -> Unit) {
+    fun add(pcm: ShortArray, length: Int, detector: SpeechDetector, onFrame: (Float, Double) -> Unit) {
         var at = 0
         while (at < length) {
             val take = minOf(length - at, frame.size - filled)
             System.arraycopy(pcm, at, frame, filled, take)
             detector.accept(frame, filled, take) { chance ->
                 if (chance >= VOICED) keep(frame, frame.size)
-                onFrame(chance)
+                onFrame(chance, WakeWatcher.loudnessOf(frame, frame.size))
             }
             filled += take
             at += take
@@ -37,7 +37,7 @@ class VoicedSound(private val most: Int = MOST) {
         return sqrt(sum / size)
     }
 
-    private fun keep(from: ShortArray, length: Int) {
+    fun keep(from: ShortArray, length: Int) {
         val take = minOf(length, most - size)
         if (take <= 0) return
         if (size + take > samples.size) samples = samples.copyOf(minOf(most, maxOf(samples.size * 2, size + take)))

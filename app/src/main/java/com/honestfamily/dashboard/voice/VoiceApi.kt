@@ -10,6 +10,9 @@ import java.io.DataOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 object VoiceApi {
     const val OFFLINE = -1
@@ -22,9 +25,13 @@ object VoiceApi {
     private const val READ_MS = 60_000
     private const val BUTTON_READ_MS = 8_000
     private const val SPEECH_READ_MS = 8_000
+    private const val HUNG_MS = 5_000L
+    private const val GIVE_UP_MS = 75_000L
     private const val LOOK_AGAIN_MS = 1_500L
     private const val BOUNDARY = "hf-voice-order-7d3c1a"
     private const val LIMITED = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요."
+
+    private val attempts = Executors.newCachedThreadPool()
 
     class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null) {
         val offline: Boolean get() = code == OFFLINE
@@ -50,6 +57,8 @@ object VoiceApi {
             "spoken_at" to stored.spokenAt,
             "match" to voice.match?.toString(),
             "match_ms" to voice.ms.toString(),
+            "joined_match" to voice.joined?.toString(),
+            "joined_ms" to voice.joinedMs?.toString(),
             "loud" to voice.loud?.toString(),
             "mic" to mic.key,
         )
@@ -149,10 +158,17 @@ object VoiceApi {
     private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data), answer.limit)
 
     private fun twice(work: () -> Reply): Reply {
-        val first = work()
-        if (!first.offline) return first
-        SystemClock.sleep(1_200)
-        return work()
+        val replies = LinkedBlockingQueue<Reply>()
+        val attempt = Runnable { replies.add(work()) }
+        attempts.execute(attempt)
+        val first = replies.poll(HUNG_MS, TimeUnit.MILLISECONDS)
+        if (first?.offline == false) return first
+        if (first != null) SystemClock.sleep(1_200)
+        attempts.execute(attempt)
+        val next = replies.poll(GIVE_UP_MS, TimeUnit.MILLISECONDS) ?: return Reply(OFFLINE, null)
+        val busy = next.turn?.thinking == true
+        if (first != null || !(next.offline || busy)) return next
+        return replies.poll(if (busy) HUNG_MS else GIVE_UP_MS, TimeUnit.MILLISECONDS)?.takeIf { !it.offline } ?: next
     }
 
     private fun <T> list(context: Context, path: String, read: (JSONObject?) -> T?): List<T>? {

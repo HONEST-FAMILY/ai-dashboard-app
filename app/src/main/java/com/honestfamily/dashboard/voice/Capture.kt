@@ -15,6 +15,9 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
     private var broken = false
 
     @Volatile
+    private var lost = false
+
+    @Volatile
     var blocks = 0
         private set
 
@@ -32,6 +35,15 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
 
     val nothing: Boolean get() = broken || end.step == SpeechEnd.Step.NOTHING || end.step == SpeechEnd.Step.WAITING
 
+    val ending: String
+        get() = when {
+            broken -> "error"
+            lost -> "no_sound"
+            finished -> if (end.capped) "cap" else "pause"
+            end.step == SpeechEnd.Step.NOTHING -> "nothing"
+            else -> "stopped"
+        }
+
     init {
         detector.reset()
     }
@@ -44,7 +56,7 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         loudest = maxOf(loudest, level)
         try {
             aac.write(pcm, length)
-            voiced.add(pcm, length, detector) { end.push(it) }
+            voiced.add(pcm, length, detector) { chance, loud -> end.push(chance, loud) }
         } catch (e: Exception) {
             broken = true
             over.countDown()
@@ -61,7 +73,10 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
             if (blocks == last) still++ else still = 0
             last = blocks
             if (still == STUCK) stuck()
-            if (still > LOST) return
+            if (still > LOST) {
+                lost = true
+                return
+            }
         }
     }
 

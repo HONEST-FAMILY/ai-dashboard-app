@@ -16,6 +16,7 @@ class WakeWatcher(
     private val past = ShortArray(PAST)
     private var pastAt = 0
     private var pastSize = 0
+    private val powers = PowerWindow(CALL_BLOCKS)
     private var awakeSamples = 0
     private var closed = false
 
@@ -31,6 +32,7 @@ class WakeWatcher(
     fun accept(pcm: ShortArray, length: Int): Boolean {
         if (closed) return false
         loudness = loudnessOf(pcm, length)
+        powers.push(loudness * loudness)
         val wasAwake = awake
         if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
         var heard = false
@@ -54,6 +56,9 @@ class WakeWatcher(
     }
 
     @Synchronized
+    fun loudestSecond(): Double = sqrt(powers.loudest(SECOND_BLOCKS))
+
+    @Synchronized
     fun close() {
         if (closed) return
         closed = true
@@ -66,6 +71,7 @@ class WakeWatcher(
         pastAt = 0
         pastSize = 0
         awakeSamples = 0
+        powers.clear()
         score = 0f
         scorer.reset()
         decider.reset()
@@ -89,6 +95,8 @@ class WakeWatcher(
         private const val PAST = 16000 * 2
         private const val STAY_AWAKE = 16000 * 3
         private const val FALL = 0.85f
+        private const val CALL_BLOCKS = 25
+        private const val SECOND_BLOCKS = 12
 
         fun loudnessOf(pcm: ShortArray, length: Int): Double {
             if (length <= 0) return 0.0

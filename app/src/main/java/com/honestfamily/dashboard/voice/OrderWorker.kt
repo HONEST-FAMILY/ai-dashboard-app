@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -23,8 +24,10 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         var again = false
         for (stored in OrderStore.waiting(app)) {
             if (!OrderStore.begin(stored.clientId)) continue
+            val began = SystemClock.elapsedRealtime()
             val reply = VoiceApi.settled(app, VoiceApi.send(app, stored, true), WAIT_MS)
             val turn = reply.turn
+            ListenLog.late(app, "stored", reply, SystemClock.elapsedRealtime() - began)
             when {
                 turn != null && !turn.thinking && !turn.failed -> {
                     OrderStore.remove(app, stored.clientId)
