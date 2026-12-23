@@ -225,7 +225,7 @@ def close_while_sending():
 @scene
 def cancel_on_card():
     button = by_talk_button()
-    t = Chat("v21_card_cancel", "created")
+    t = Chat("v21_card_cancel", "created", "answer")
     tap(button)
     t.say("order")
     t.wait("hearing")
@@ -234,8 +234,10 @@ def cancel_on_card():
     sent = until(lambda: t.posts("/cancel"), 5, 0.2)
     shown = card()
     shot("v21_card_cancel")
+    t.say("today")
     t.end()
     check("이어 듣는 중에 '등록 취소'를 누르면 취소됨", sent and shown.get("title") == "취소했어요", [t.posts(), shown])
+    check("취소했다고 말하고, 이어서 하는 말을 계속 들음", "cancelled" in t.said and "say_answer" in t.said and len(t.turns()) == 2, [t.heard, t.marks, t.turns()])
     check("취소한 이슈는 대화가 끝나도 시작시키지 않음", t.over and not started(t), t.posts())
     check("취소한 이슈의 알림은 없어짐", not results(), results())
 
@@ -243,7 +245,7 @@ def cancel_on_card():
 @scene
 def cancel_too_late():
     button = by_talk_button()
-    t = Chat("v21b_card_begun", "created", begun=True)
+    t = Chat("v21b_card_begun", "created", "answer", begun=True)
     tap(button)
     t.say("order")
     t.wait("hearing")
@@ -252,9 +254,10 @@ def cancel_too_late():
     until(lambda: t.posts("/speech"), 8, 0.2)
     shown = card()
     shot("v21b_card_begun")
+    t.say("today")
     t.end()
     check("벌써 시작한 이슈면 취소했다고 하지 않고 까닭을 보여 줌", "벌써 시작한" in shown.get("detail", "") and "문의하기 버튼" in shown.get("title", ""), shown)
-    check("그 까닭을 소리로도 말해 줌", "say_begun" in t.said and not started(t), [t.said, t.posts()])
+    check("그 까닭을 소리로도 말해 주고 계속 들음", "say_begun" in t.said and "say_answer" in t.said and not started(t), [t.said, t.posts()])
     t = Chat("v21c_notice_begun", "created")
     t.call()
     t.say("order")

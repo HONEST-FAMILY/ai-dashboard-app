@@ -221,6 +221,10 @@ def wakes(since):
     return [r["detail"] for r in rows(since) if r["event"] == "wake"]
 
 
+def showing():
+    return "VoiceTalkActivity" in shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -4")
+
+
 def awake():
     return "mWakefulness=Awake" in shell("dumpsys power | grep -m1 mWakefulness=")
 
@@ -327,10 +331,10 @@ def scene(work):
             check(f"{work.__name__} 시험이 중간에 멈춤", False, traceback.format_exc()[-700:].replace("\n", " / "))
         tidy()
         bad = [name for name, ok, _ in results[before:] if not ok]
-        if not bad or time_ == 3 or (time_ == 2 and not dropped):
+        lost = holes(since) if bad else 0
+        if not bad or time_ == 3 or (time_ == 2 and not dropped and lost < 3):
             break
         del results[before:]
-        lost = holes(since)
         twice.append([work.__name__, len(bad), lost, len(dropped)])
         print(f"INFO {work.__name__} 을 처음부터 다시 함 (위 결과는 세지 않음) | 안 된 것 {bad} | 마이크 소리가 비었던 초 {lost} | 안 들어간 소리 {dropped}", flush=True)
         if locked():

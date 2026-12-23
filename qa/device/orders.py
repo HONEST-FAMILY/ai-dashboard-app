@@ -128,6 +128,7 @@ def build_row():
     tap(find("우리회사 홈페이지"))
     went = until(lambda: [p["path"] for p in log("page", since)], 12)
     check("제작 건도 줄로 보이고 누르면 열림", "우리회사 홈페이지" in " ".join(shown["rows"]) and went and "open=b12" in went[-1], [shown, went])
+    check("모르는 종류나 번호가 없는 줄도 글로 보임", "연차" in shown["rows"] and "12월 28일 하루 · 승인됨" in shown["rows"], shown)
 
 
 errors()

@@ -68,6 +68,7 @@ for name, width, height, density, night, font in VIEWS:
     down()
     shot(f"l_{name}_3_end")
     back()
+    time.sleep(1)
     bad = []
     for kind in CARDS:
         open_card(turns[kind])

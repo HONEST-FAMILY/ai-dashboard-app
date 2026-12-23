@@ -29,13 +29,16 @@ def hold_on():
     t.say("hold")
     t.wait("hearing")
     began = time.time()
-    time.sleep(12)
+    open_card()
+    shown = card()
+    time.sleep(max(0, 12 - (time.time() - began)))
     still = phase() == "hearing"
     waited = round(time.time() - began, 1)
     mic("yes_long")
     t.mark("yes_long")
     t.end()
     check("'잠깐만' 하면 기다리겠다고 하고 오래 기다림", "say_hold" in t.said and still, [t.said, f"{waited}초 뒤에도 듣는 중 {still}"])
+    check("기다리는 동안 화면에 그 물음과 단추가 그대로 있음", "옮길까요" in shown.get("title", "") and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", shown)
     check("기다린 뒤에 허락하면 바뀜", "say_changed" in t.said and change()["status"] == "done" and len(t.replies()) == 2, [t.said, change()["status"], t.replies()])
 
 

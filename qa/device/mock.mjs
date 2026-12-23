@@ -19,10 +19,11 @@ const orderKinds = {
   cancelled: { status: "cancelled", clip: null, say: "'문의하기 버튼 고치기' 이슈를 취소했어요.", wav: "say_cancelled", listen_ms: 5000, issue: true },
   added: { status: "created", clip: "added", say: null, listen_ms: 5000, issue: true },
   ended: { status: "ended", clip: null, say: null, listen_ms: 0, issue: true },
+  no_project: { status: "need_project", clip: null, say: "이슈로 적어 뒀는데 '가나다'는 프로젝트 목록에 없어요. 어느 프로젝트에 넣을까요?", wav: "say_no_project", listen_ms: 8000, issue: true },
   parked: { status: "ended", clip: null, say: "어느 프로젝트인지 몰라서 이슈만 적어 두고 시작은 안 했어요.", listen_ms: 0, issue: true, parked: true },
 };
 const OLD = "올린 지 10분이 지나서 그대로 뒀어요.";
-const ORDER_SOUNDS = { [BEGUN]: "say_begun", [OLD]: "say_old", [orderKinds.parked.say]: "say_parked" };
+const ORDER_SOUNDS = { [BEGUN]: "say_begun", [OLD]: "say_old", [orderKinds.parked.say]: "say_parked", [orderKinds.no_project.say]: "say_no_project" };
 const clock = (ms = 0) => new Date(Date.now() + ms + 9 * 3600e3).toISOString().slice(0, 19).replace("T", " ");
 const item = (ref, title, sub, tone = "open", state = "남음") => ({ ref, type: "schedule", title, sub, state, tone, url: `http://localhost:3919/schedule?open=${ref}` });
 const TODAY = [item("s1", "장보기", "12월 24일 목요일 오후 6시"), item("s2", "치과 예약", "12월 24일 목요일 오후 7시")];
@@ -51,12 +52,14 @@ const waits = (c) => { const open = c.change || changes.get(c.talk.change); retu
 const kinds = {
   answer: () => ({ kind: "answer", heard: "오늘 일정 중에 마감이 오늘인 것만 브리핑해줘", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: TODAY, listen_ms: 6000 }),
   tomorrow: () => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", items: [WEEK[2]], listen_ms: 6000 }),
+  answer_again: (c) => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요. 아까 여쭤본 치과 예약은 12월 26일 토요일로 옮길까요?", wav: "say_again", items: [WEEK[2]], ...waits(c), listen_ms: 8000 }),
+  draft: () => ({ kind: "answer", heard: "자료 늦는다고 보낼 말 한 줄 써 줘", say: "이렇게 보내시면 돼요. 안녕하세요, 자료는 금요일까지 보내 드릴게요.", wav: "say_draft", listen_ms: 6000 }),
   list: () => ({ kind: "answer", heard: "이번 주 안에 끝내야 되는 거 알려줘", say: "이번 주에 남은 일은 스무 개예요. 화면에 적어 뒀어요.", wav: "say_list", items: WEEK, more: 8, listen_ms: 6000 }),
   unknown: () => ({ kind: "unknown", heard: "내일 비 온대?", say: "그건 제가 아직 볼 수 없어요.", wav: "say_unknown", listen_ms: 6000 }),
   found: () => ({ kind: "answer", heard: "겨울 휴가 언제부터야?", say: "찾아보니 겨울 휴가는 1월 5일부터예요.", wav: "say_found", items: [item("f1", "겨울 휴가", "1월 5일부터 8일까지")], listen_ms: 6000 }),
   money: () => ({ kind: "answer", private: true, heard: "이번 달 들어올 돈 얼마야?", say: "이번 달에 들어올 돈은 십이만 원이에요.", wav: "say_money", items: [{ ...item("m1", "강습비 돌려받기", "12월 30일 · 12만 원"), type: "money" }], listen_ms: 6000 }),
   money_long: () => ({ kind: "answer", private: true, heard: "이번 달 들어올 돈 얼마야?", say: "이번 달에 들어올 돈은 세 건, 모두 48만 원이에요. 제일 큰 것은 자전거 판 돈 30만 원이고, 12월 30일까지 다 들어와요.", wav: "say_money", items: [["m1", "자전거 판 돈", "12월 27일 · 30만 원"], ["m2", "강습비 돌려받기", "12월 29일 · 12만 원"], ["m3", "모임 회비", "12월 30일 · 6만 원"]].map(([ref, title, sub]) => ({ ...item(ref, title, sub), type: "money" })), listen_ms: 6000 }),
-  build: () => ({ kind: "answer", heard: "우리회사 홈페이지 어디까지 됐어?", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: [{ ...item("b12", "우리회사 홈페이지", "시안 확인하는 중"), type: "build" }], listen_ms: 6000 }),
+  build: () => ({ kind: "answer", heard: "우리회사 홈페이지 어디까지 됐어?", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: [{ ...item("b12", "우리회사 홈페이지", "시안 확인하는 중"), type: "build" }, { type: "leave", title: "연차", sub: "12월 28일 하루", state: "승인됨", tone: "muted", url: null }], listen_ms: 6000 }),
   empty: () => ({ kind: "empty" }),
   ignored: () => ({ kind: "ignored", heard: "오늘 점심 뭐 먹지" }),
   side: (c) => ({ kind: "ignored", ...waits(c), listen_ms: 8000 }),
@@ -68,7 +71,7 @@ const kinds = {
   whose: (c) => (c.sent.own_match !== undefined && Number(c.sent.own_match) < 0.45 ? kinds.later(c) : kinds.created(c)),
   never_mind: () => ({ kind: "cancelled", heard: "아니다 됐어", clip: "cancelled" }),
   failed: () => ({ status: "failed", kind: "failed", clip: "failed" }),
-  created: asOrder("created"), need_project: asOrder("need_project"), more: asOrder("added"), cancelled: asOrder("cancelled"), ended: asOrder("ended"),
+  created: asOrder("created"), need_project: asOrder("need_project"), no_project: asOrder("no_project"), more: asOrder("added"), cancelled: asOrder("cancelled"), ended: asOrder("ended"),
   change: (c) => { const change = makeChange(); return { kind: "change", heard: "치과 예약 26일로 옮겨 줘", say: ASK, wav: "say_ask", change, listen_ms: 8000, reply_to: "change" }; },
   changed: (c) => ({ kind: "changed", heard: "응", say: "'치과 예약'을 12월 26일 토요일로 옮겼어요.", wav: "say_changed", change: settle(c.change || makeChange(), "voice"), listen_ms: 5000 }),
   declined: (c) => { Object.assign(c.change, { status: "declined", code: null }); return { kind: "declined", heard: "아니", clip: "kept", change: c.change, listen_ms: 5000 }; },
@@ -120,7 +123,7 @@ const makeTurn = (step, f, change = null, held = null) => {
   const plan = typeof step === "string" ? { kind: step } : step;
   const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f });
   const id = held ? held.id : ++turnNo;
-  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
+  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
   if (f.late === "1") turn.listen_ms = 0;
   if (turn.change) talks.get(talkId).change = turn.change.id;
   turns.set(id, turn);
@@ -159,7 +162,7 @@ async function voice(req, res, p) {
     note({ kind: "voice", p }); const o = orders.get(id); const next = what === "cancel" ? "cancelled" : o?.status === "need_project" ? "parked" : "ended";
     const old = Date.now() + 9 * 3600e3 - Date.parse(o.created_at.replace(" ", "T") + "Z") > 600e3;
     if ((begun || old) && what === "cancel") { Object.assign(o, { clip: null, say: old ? OLD : BEGUN, listen_ms: 0 }); return send(res, 200, { data: o }); }
-    const { wav, ...k } = orderKinds[next]; Object.assign(o, { ...k, listen_ms: 0, issue: o.issue }); return send(res, 200, { data: o });
+    const { wav, ...k } = orderKinds[next]; Object.assign(o, { ...k, ...(next === "cancelled" ? { clip: "cancelled", say: null } : {}), listen_ms: 0, issue: o.issue }); return send(res, 200, { data: o });
   }
   if (/^\/api\/voice\/changes\/\d+\/(approve|decline|undo)$/.test(p)) {
     const b = JSON.parse(raw.toString() || "{}"); const change = changes.get(id); note({ kind: "voice", p, code: b.code, right: b.code === change?.code, listen: b.listen });
