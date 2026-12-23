@@ -18,11 +18,10 @@ class OrderReceiver : BroadcastReceiver() {
         Thread {
             val after = if (cancel) VoiceApi.cancel(app, id) else VoiceApi.start(app, id)
             Handler(Looper.getMainLooper()).post {
-                val notices = VoiceNotices(app)
                 when {
                     after == null -> Unit
-                    cancel -> notices.afterCancel(after)
-                    else -> notices.hideResult()
+                    cancel -> afterCancel(app, after)
+                    else -> VoiceNotices(app).hideResult()
                 }
                 val text = when {
                     after == null -> "연결이 안 돼서 못 했어요. 이슈 화면에서 해 주세요"
@@ -40,5 +39,11 @@ class OrderReceiver : BroadcastReceiver() {
         const val ACTION_CANCEL = "com.honestfamily.dashboard.voice.CANCEL_ORDER"
         const val ACTION_START = "com.honestfamily.dashboard.voice.START_ORDER"
         const val EXTRA_ID = "id"
+
+        fun afterCancel(context: Context, order: VoiceOrder) {
+            VoiceNotices(context).afterCancel(order)
+            VoiceCenter.change { it.copy(turn = it.turn?.after(order)) }
+            if (!order.cancelled && VoiceCenter.talking) VoiceService.running?.answer(order)
+        }
     }
 }

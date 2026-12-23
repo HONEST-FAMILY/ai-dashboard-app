@@ -484,10 +484,8 @@ class VoiceTalkActivity : AppCompatActivity() {
             runOnUiThread {
                 working = false
                 if (after != null) {
-                    VoiceNotices(app).afterCancel(after)
-                    VoiceCenter.change { it.copy(turn = it.turn?.after(after)) }
+                    OrderReceiver.afterCancel(app, after)
                     kept = kept?.after(after)
-                    if (!after.cancelled && VoiceCenter.talking) VoiceService.running?.answer(after)
                 } else {
                     trouble = "연결이 안 돼서 취소를 못 했어요. 이슈 화면에서 취소해 주세요"
                 }
