@@ -3,19 +3,62 @@ import fs from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
 const out = process.env.OUT || here + "out/";
 fs.mkdirSync(out + "up", { recursive: true });
-const speech = () => fs.readFileSync(here + "sounds/said.wav");
-let script = [], log = [], delay = 2200, down = false, refuse = 0, made = 0, commands = [], version = null, live = {};
-const orders = new Map();
+const sound = (name) => fs.readFileSync(here + `sounds/${name}.wav`);
+const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf("data") + 8); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, late = "2919";
+let turnNo = 0, changeNo = 0;
+const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
+const LIMIT = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요.";
 const base = { dry_run: false, transcript: "우리 회사 홈페이지 문의하기 버튼이 안 눌린대 확인해서 고쳐 줘", title: "홈페이지 문의하기 버튼 고치기", type: "client_request", project: { id: 5, name: "우리회사 홈페이지" }, took_ms: 2200, created_at: "2026-12-22 21:00:00" };
-const say = "프로젝트는 우리회사 홈페이지, 제목은 문의하기 버튼 고치기.";
+const ORDER_SAY = "프로젝트는 우리회사 홈페이지, 제목은 문의하기 버튼 고치기.";
+const orderKinds = {
+  created: { status: "created", clip: "created", say: ORDER_SAY, listen_ms: 5000, issue: true },
+  need_project: { status: "need_project", clip: "which_project", say: null, listen_ms: 8000, issue: true },
+  cancelled: { status: "cancelled", clip: "cancelled", say: null, listen_ms: 0, issue: true },
+  added: { status: "created", clip: "added", say: null, listen_ms: 5000, issue: true },
+  ended: { status: "ended", clip: null, say: null, listen_ms: 0, issue: true },
+  placed: { status: "created", clip: null, say: "어느 프로젝트인지 몰라서 우리회사 일에 넣었어요. 제목은 문의하기 버튼 고치기.", listen_ms: 0, issue: true },
+};
+const clock = (ms = 0) => new Date(Date.now() + ms + 9 * 3600e3).toISOString().slice(0, 19).replace("T", " ");
+const item = (ref, title, sub, tone = "open", state = "남음") => ({ ref, type: "schedule", title, sub, state, tone, url: `http://localhost:3919/schedule?open=${ref}` });
+const TODAY = [item("s1", "장보기", "12월 24일 목요일 오후 6시"), item("s2", "치과 예약", "12월 24일 목요일 오후 7시")];
+const WEEK = ["장보기", "치과 예약", "도서관에 책 돌려주기", "화분에 물 주기", "자전거 바퀴에 바람 넣기", "겨울 이불 꺼내기", "사진 정리하기", "우체국에 들러 소포 보내기", "창문 틈 막기", "커피 원두 사기", "운동화 빨기", "책상 서랍 비우기"].map((title, i) => item(`w${i + 1}`, title, `12월 ${24 + Math.floor(i / 3)}일 오후 ${i % 6 + 1}시`, ["open", "late", "busy", "done", "muted"][i % 5], ["남음", "지남", "하는 중", "끝냄", "쉬는 중"][i % 5]));
+const ASK = "'치과 예약'을 12월 24일 목요일에서 12월 26일 토요일로 옮길까요?";
+const ROWS = [{ title: "치과 예약", before: "12월 24일 목요일", after: "12월 26일 토요일" }];
+const makeChange = (more = {}) => {
+  const id = ++changeNo;
+  const one = { id, status: "asked", kind: "move", ask: ASK, yes: "옮기기", no: "그대로 두기", code: `code-${id}-${late}`, at: clock(), expires_at: clock(600e3), rows: ROWS, undoable: false, done: null, error: null, approved_by: null, undone: false, dry_run: false, ...more };
+  changes.set(id, one);
+  return one;
+};
+const settle = (change, by) => Object.assign(change, { status: "done", code: null, undoable: true, done: "'치과 예약'을 12월 26일 토요일로 옮겼어요.", approved_by: by });
+const makeOrder = (talk, kind, client) => {
+  const k = orderKinds[kind]; const id = talk.order || ++made; talk.order = id;
+  const one = { ...base, id, client_id: client, ...k, issue: k.issue ? { id: 90000 + id, url: `http://localhost:3919/issues/${90000 + id}` } : null };
+  orders.set(id, one);
+  return one;
+};
+const asOrder = (kind) => (c) => { const o = makeOrder(c.talk, kind, c.client); return { kind: kind === "cancelled" ? "cancelled" : "order", clip: o.clip, say: o.say, wav: "said", listen_ms: o.listen_ms, order: o }; };
 const kinds = {
-  created: () => ({ status: "created", clip: "created", say, listen_ms: 5000, issue: true }),
-  empty: () => ({ status: "empty", clip: "again", say: null, listen_ms: 0, issue: false }),
-  need_project: () => ({ status: "need_project", clip: "which_project", say: null, listen_ms: 8000, issue: true }),
-  cancelled: () => ({ status: "cancelled", clip: "cancelled", say: null, listen_ms: 0, issue: false }),
-  added: () => ({ status: "created", clip: "added", say: null, listen_ms: 5000, issue: true }),
-  ended: () => ({ status: "ended", clip: null, say: null, listen_ms: 0, issue: true }),
-  placed: () => ({ status: "created", clip: null, say: "어느 프로젝트인지 몰라서 어니스트패밀리에 넣었어요. 제목은 문의하기 버튼 고치기.", listen_ms: 0, issue: true }),
+  answer: () => ({ kind: "answer", heard: "오늘 일정 중에 마감이 오늘인 것만 브리핑해줘", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: TODAY, listen_ms: 6000 }),
+  tomorrow: () => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", items: [WEEK[2]], listen_ms: 6000 }),
+  list: () => ({ kind: "answer", heard: "이번 주 안에 끝내야 되는 거 알려줘", say: "이번 주에 남은 일은 스무 개예요. 화면에 적어 뒀어요.", wav: "say_list", items: WEEK, more: 8, listen_ms: 6000 }),
+  unknown: () => ({ kind: "unknown", heard: "내일 비 온대?", say: "그건 제가 아직 볼 수 없어요.", wav: "say_unknown", listen_ms: 6000 }),
+  found: () => ({ kind: "answer", heard: "겨울 휴가 언제부터야?", say: "찾아보니 겨울 휴가는 1월 5일부터예요.", wav: "say_found", items: [item("f1", "겨울 휴가", "1월 5일부터 8일까지")], listen_ms: 6000 }),
+  money: () => ({ kind: "answer", private: true, heard: "이번 달 들어올 돈 얼마야?", say: "이번 달에 들어올 돈은 십이만 원이에요.", wav: "say_money", items: [{ ...item("m1", "강습비 돌려받기", "12월 30일 · 12만 원"), type: "money" }], listen_ms: 6000 }),
+  empty: () => ({ kind: "empty" }),
+  ignored: () => ({ kind: "ignored", heard: "오늘 점심 뭐 먹지" }),
+  never_mind: () => ({ kind: "cancelled", heard: "아니다 됐어", clip: "cancelled" }),
+  failed: () => ({ status: "failed", kind: "failed", clip: "failed" }),
+  created: asOrder("created"), need_project: asOrder("need_project"), more: asOrder("added"), cancelled: asOrder("cancelled"), ended: asOrder("ended"),
+  change: (c) => { const change = makeChange(); return { kind: "change", heard: "치과 예약 26일로 옮겨 줘", say: ASK, wav: "say_ask", change, listen_ms: 8000, reply_to: "change" }; },
+  changed: (c) => ({ kind: "changed", heard: "응", say: "'치과 예약'을 12월 26일 토요일로 옮겼어요.", wav: "say_changed", change: settle(c.change || makeChange(), "voice"), listen_ms: 5000 }),
+  declined: (c) => { Object.assign(c.change, { status: "declined", code: null }); return { kind: "declined", heard: "아니", clip: "kept", change: c.change }; },
+  unsure: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "하라는 말씀인지 확실하지 않아요. 하시려면 '응, 그렇게 해 줘' 하고 말씀해 주세요.", wav: "say_unsure", change: c.change, listen_ms: 8000, reply_to: "change" }),
+  unsure2: (c) => ({ kind: "unsure", heard: "글쎄 잘 모르겠네", say: "확실하지 않아서 그대로 뒀어요. 하시려면 화면에서 눌러 주세요.", wav: "say_unsure2", change: c.change }),
+  moved: (c) => { Object.assign(c.change, { status: "failed", code: null, error: "그 사이에 다른 곳에서 바뀌어서 옮기지 못했어요." }); return { kind: "unsure", heard: "응", say: c.change.error, wav: "say_moved", change: c.change }; },
+  added: () => ({ kind: "added", heard: "내일 오후 세 시에 치과 예약 일정 넣어줘", say: "내일 오후 3시 치과 예약을 일정에 넣었어요.", wav: "say_added", items: [item("n1", "치과 예약", "12월 25일 금요일 오후 3시")], change: makeChange({ status: "done", kind: "add", ask: null, rows: [], code: null, undoable: true, done: "내일 오후 3시 치과 예약을 일정에 넣었어요." }), listen_ms: 5000 }),
 };
 const body = (req) => new Promise((r) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => r(Buffer.concat(c))); });
 const send = (res, code, data, type = "application/json") => {
@@ -35,51 +78,104 @@ function parts(buf, type) {
   return o;
 }
 const note = (x) => { const row = { t: Date.now(), ...x }; log.push(row); fs.appendFileSync(out + "mock.log", JSON.stringify(row) + "\n"); };
-function answer(id, client, kind) {
-  const k = kinds[kind](); const o = { ...base, id, client_id: client, ...k, issue: k.issue ? { id: 90000 + id, url: `http://localhost:3919/issues/${90000 + id}` } : null };
-  orders.set(id, o); return o;
-}
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>체력훈련</title>
 <body style="font:20px sans-serif;padding:20px"><h1 id="t"></h1><p>시험 화면</p><script>
 document.cookie="token=test-token; path=/";document.getElementById("t").textContent=location.pathname;
 const post=(x)=>fetch("http://localhost:18939/note",{method:"POST",body:JSON.stringify(x)}).catch(()=>{});
 addEventListener("hf:timer",(e)=>post({kind:"hf:timer",detail:e.detail}));
-post({kind:"page",path:location.pathname,bridge:typeof window.AndroidApp?.timerStart,info:window.AndroidApp?.appInfo?.()});
+post({kind:"page",path:location.pathname+location.search,bridge:typeof window.AndroidApp?.timerStart,info:window.AndroidApp?.appInfo?.()});
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
+const shown = (turn) => {
+  const { wav, ready, ...rest } = turn;
+  if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, listen_ms: 0 };
+  return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
+};
+const makeTurn = (step, f, change = null) => {
+  const talkId = f.talk_id || "-"; if (!talks.has(talkId)) talks.set(talkId, {});
+  const plan = typeof step === "string" ? { kind: step } : step;
+  const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change });
+  const id = ++turnNo;
+  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
+  if (f.late === "1") turn.listen_ms = 0;
+  turns.set(id, turn);
+  return turn;
+};
+async function speak(res, turn) {
+  note({ kind: "speech", id: turn.id, mode: speech });
+  if (speech === "none" || limit) { await wait(300); return send(res, 503, { message: "지금은 읽어 줄 수 없어요." }); }
+  if (speech === "slow") await wait(9000); else await wait(600);
+  const raw = pcm(turn.wav);
+  res.writeHead(200, { "Content-Type": "audio/l16; rate=24000; channels=1", "Cache-Control": "no-store" });
+  const step = 9600; const end = speech === "cut" ? Math.floor(raw.length / 2) : raw.length;
+  for (let at = 0; at < end; at += step) { res.write(raw.subarray(at, Math.min(end, at + step))); await wait(90); }
+  if (speech === "cut") return res.destroy();
+  res.end();
+}
+async function voice(req, res, p) {
+  if (down) { note({ kind: "voice", p, down: true }); return req.destroy(); }
+  const id = Number(p.match(/\/(\d+)(?:\/|$)/)?.[1] || 0); const what = p.split("/").pop();
+  if (p === "/api/voice/turns" && req.method === "GET") return send(res, 200, { data: [...turns.values()].reverse().slice(0, 30).map(shown) });
+  if (p === "/api/voice/changes" && req.method === "GET") return send(res, 200, { data: [...changes.values()].reverse() });
+  if (p === "/api/voice/orders" && req.method === "GET") return send(res, 200, { data: [...orders.values()].reverse() });
+  if (/^\/api\/voice\/turns\/\d+$/.test(p)) { const t = turns.get(id); note({ kind: "look", id, ready: t && t.ready <= Date.now() }); return t ? send(res, 200, { data: shown(t) }) : send(res, 404, {}); }
+  if (/^\/api\/voice\/turns\/\d+\/speech$/.test(p)) { const t = turns.get(id); return t?.say ? speak(res, t) : send(res, 404, {}); }
+  if (/^\/api\/voice\/orders\/\d+\/speech$/.test(p)) { note({ kind: "voice", p }); return orders.get(id)?.say ? send(res, 200, sound("said"), "audio/wav") : send(res, 404, {}); }
+  const raw = await body(req);
+  if (p === "/api/voice/listening") { const b = JSON.parse(raw.toString()); note({ kind: "listening", device: b.device, os: b.os, app: b.app, rows: b.rows }); return send(res, 200, { data: { saved: b.rows.length } }); }
+  if (refuse) { note({ kind: "voice", p, refuse }); return send(res, refuse, { message: "no" }); }
+  if (/^\/api\/voice\/orders\/\d+\/(start|cancel)$/.test(p)) {
+    note({ kind: "voice", p }); const o = orders.get(id); const next = what === "cancel" ? "cancelled" : o?.status === "need_project" ? "placed" : "ended";
+    const k = orderKinds[next]; Object.assign(o, { ...k, issue: o.issue }); return send(res, 200, { data: o });
+  }
+  if (/^\/api\/voice\/changes\/\d+\/(approve|decline|undo)$/.test(p)) {
+    const b = JSON.parse(raw.toString() || "{}"); const change = changes.get(id); note({ kind: "voice", p, code: b.code, right: b.code === change?.code });
+    if (!change) return send(res, 404, {});
+    if (what === "approve") {
+      if (b.code !== change.code || change.status !== "asked") return send(res, 422, { message: "no" });
+      const turn = makeTurn("changed", {}, change); change.approved_by = "button"; turn.listen_ms = 0; turn.heard = null; return send(res, 200, { data: shown(turn) });
+    }
+    if (what === "decline") { const turn = makeTurn(change.status === "asked" ? "declined" : { kind: "declined" }, {}, change.status === "asked" ? change : { ...change }); turn.heard = null; return send(res, 200, { data: shown(turn) }); }
+    if (!change.undoable) return send(res, 422, { message: "되돌릴 수 없는 기록이에요." });
+    const back = makeChange({ kind: "undo", ask: "'치과 예약'을 다시 12월 24일 목요일로 되돌릴까요?", yes: "되돌리기", rows: [{ title: "치과 예약", before: "12월 26일 토요일", after: "12월 24일 목요일" }] });
+    const nth = ++turnNo; const turn = { id: nth, client_id: `made-${nth}`, talk_id: "-", status: "done", kind: "change", heard: null, clip: null, say: back.ask, wav: "say_back", private: false, items: [], more: 0, change: back, order: null, listen_ms: 0, reply_to: "change", took_ms: 20, created_at: clock(), dry_run: false, ready: 0 };
+    turns.set(nth, turn); return send(res, 200, { data: shown(turn) });
+  }
+  if (p === "/api/voice/turns/cancel") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "voice", p, client: b.client_id }); const t = [...turns.values()].find((x) => x.client_id === b.client_id); if (t?.order) Object.assign(orders.get(t.order.id), orderKinds.cancelled); return send(res, 200, { data: t ? { ...shown(t), kind: "cancelled", clip: "cancelled", say: null, listen_ms: 0 } : null }); }
+  const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
+  const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
+  if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
+  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, match: f.match, match_ms: f.match_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
+  const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
+  const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
+  await wait(plan.delay ?? delay);
+  if (limit || plan.kind === "limit") return reply ? send(res, 200, { data: shown(makeTurn("unsure2", f, changes.get(id))) }) : send(res, 503, { message: LIMIT, status_code: 503, reason: "limit" });
+  if (plan.kind === "busy") return send(res, 503, { message: "지금은 말을 읽지 못했어요. 잠시 뒤 다시 보내 주세요.", status_code: 503 });
+  if (plan.kind === "deaf") return send(res, 422, { message: "소리를 알아듣지 못했어요. 다시 말씀해 주세요.", status_code: 422 });
+  if (plan.kind === "gone") return req.destroy();
+  return send(res, 200, { data: shown(makeTurn(plan, f, reply ? changes.get(id) : null)) });
+}
 async function api(req, res) {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version;
-    if (c.reset) { log = []; made = 0; orders.clear(); script = []; down = false; refuse = 0; }
-    return send(res, 200, { script, delay, down, refuse });
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit;
+    if (c.reset) { log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; }
+    return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
   if (p === "/log") return send(res, 200, log);
+  if (p === "/state") return send(res, 200, { turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
   if (p === "/note") { note(JSON.parse((await body(req)).toString())); return send(res, 200, {}); }
   if (p === "/run") { const c = JSON.parse((await body(req)).toString()); commands.push(c); return send(res, 200, {}); }
-  if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await new Promise((r) => setTimeout(r, 100)); return send(res, 200, commands.shift() || {}); }
+  if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await wait(100); return send(res, 200, commands.shift() || {}); }
   if (p === "/version.json") return version ? send(res, 200, version) : send(res, 404, {});
-  if (p.startsWith("/api/voice/orders")) {
-    if (down) { note({ kind: "voice", p, down: true }); return req.destroy(); }
-    const m = p.match(/^\/api\/voice\/orders(?:\/(\d+)\/(\w+))?$/); const id = Number(m?.[1] || 0); const what = m?.[2];
-    if (req.method === "GET" && !what) return send(res, 200, { data: [...orders.values()].reverse() });
-    if (what === "speech") { note({ kind: "voice", p }); const o = orders.get(id); return o?.say ? send(res, 200, speech(), "audio/wav") : send(res, 404, {}); }
-    const raw = await body(req);
-    if (refuse) { note({ kind: "voice", p, refuse }); return send(res, refuse, { message: "no" }); }
-    if (what === "start" || what === "cancel") { note({ kind: "voice", p }); const o = orders.get(id); return send(res, 200, { data: answer(id, o?.client_id || "", what === "cancel" ? "cancelled" : o?.status === "need_project" ? "placed" : "ended") }); }
-    const f = parts(raw, req.headers["content-type"] || ""); const file = `${Date.now()}_${what || "order"}.aac`;
-    if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-    note({ kind: "voice", p, client: f.client_id, spoken: f.spoken_at, trigger: f.trigger, dry: f.dry_run, cut: f.cut, bytes: f.audio?.data.length, file });
-    await new Promise((r) => setTimeout(r, delay));
-    const kind = script.shift() || (what ? "ended" : "created");
-    return send(res, 200, { data: answer(what ? id : ++made, what ? orders.get(id)?.client_id : f.client_id, kind) });
-  }
+  if (p.startsWith("/api/voice/")) return voice(req, res, p);
   if (p === "/api/auth/widget-token") return send(res, 200, { success: true, data: { token: "test-widget" } });
   if (p === "/api/fitness/live" && req.method === "POST") { const b = JSON.parse((await body(req)).toString()); live = b; note({ kind: "live", body: b }); return send(res, 200, { success: true, data: { live: b } }); }
   await body(req);
   return send(res, 200, { success: true, data: [] });
 }
-http.createServer(api).listen(18939, "127.0.0.1", () => console.log("api 18939"));
-http.createServer(async (req, res) => { await body(req); send(res, 200, page, "text/html; charset=utf-8"); }).listen(3919, "127.0.0.1", () => console.log("page 3919"));
+const safe = (work) => (req, res) => work(req, res).catch((e) => { note({ kind: "broken", p: req.url, why: String(e.stack || e).slice(0, 400) }); if (!res.headersSent) send(res, 500, {}); else res.destroy(); });
+http.createServer(safe(api)).listen(18939, "127.0.0.1", () => console.log("api 18939"));
+http.createServer(safe(async (req, res) => { await body(req); send(res, 200, page, "text/html; charset=utf-8"); })).listen(3919, "127.0.0.1", () => console.log("page 3919"));
