@@ -1,0 +1,134 @@
+from chat import *
+
+begin()
+
+
+def last():
+    return server()["orders"][-1]
+
+
+@scene
+def parked():
+    t = Chat("o1_parked", "need_project")
+    t.call()
+    t.say("order")
+    t.end()
+    check("프로젝트를 모르는 채 끝나면 이슈만 적어 뒀다고 말함", "which_project" in t.said and "say_parked" in t.said and len(t.posts("/start")) == 1, [t.said, t.posts("/orders/")])
+    check("알림에도 그렇게 적힘", notice(2931, "시작은 안 했어요"), notices())
+
+
+@scene
+def reserved():
+    t = Chat("o2_reserved", "reserved")
+    t.call()
+    t.say("order")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    shot("o2_reserved")
+    t.end()
+    check("시작할 때가 정해진 이슈는 화면에 언제 시작하는지 보임", "오전 9:00에 시작" in shown.get("detail", "") and shown.get("made") == "이슈로 등록했어요", shown)
+    check("알림에도 언제 시작하는지 보임", notice(2931, "오전 9:00에 시작"), notices())
+    back()
+
+
+@scene
+def two_issues():
+    t = Chat("o3_two", "two_issues")
+    t.call()
+    t.say("order")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    shot("o3_two")
+    t.end()
+    seen = " ".join(shown["rows"])
+    check("한 말에 이슈가 둘이면 둘 다 줄로 보이고 되돌리기가 있음", "say_two" in t.said and "문의하기 버튼 고치기" in seen and "첫 화면 사진 바꾸기" in seen and shown.get("second") == "되돌리기", [t.said, shown])
+    check("그때는 폰이 시작시키지 않고, 알림에 되돌리기가 있음", not t.posts("/start") and notice(2935, "이슈 두 개") and "되돌리기" in actions("2935"), [t.posts("/orders/"), notices(), actions("2935")])
+    back()
+
+
+@scene
+def cancel_then_ask():
+    t = Chat("o4_cancel_ask", "created", "cancelled", "answer")
+    t.call()
+    t.say("order")
+    t.say("cancel")
+    t.say("today")
+    t.end()
+    check("취소하면 무엇을 취소했는지 말하고 계속 들음", "say_cancelled" in t.said and "say_answer" in t.said and len(t.turns()) == 3, [t.said, t.turns()])
+    check("취소한 이슈는 시작시키지 않고 알림도 없앰", not t.posts("/start") and not notice(2931), [t.posts("/orders/"), notices()])
+
+
+@scene
+def ten_minutes():
+    t = Chat("o5_ten", "created", ago=550)
+    t.call()
+    t.say("order")
+    t.end()
+    had = actions("2931")
+    gone = until(lambda: "등록 취소" not in actions("2931"), 70, 1)
+    check("올린 지 10분이 지나면 알림에서 등록 취소가 사라짐", "등록 취소" in had and gone and notice(2931, "홈페이지 문의하기"), [had, actions("2931"), notices(), last()["created_at"]])
+    open_card(server()["turns"][-1]["id"])
+    shown = card()
+    check("화면에도 등록 취소가 없음", "문의하기 버튼" in shown.get("title", "") and "second" not in shown, shown)
+    back()
+
+
+@scene
+def cancel_locked():
+    t = Chat("o6_cancel_locked", "created")
+    t.call()
+    t.say("order")
+    t.end()
+    lock()
+    shell("input keyevent 224")
+    time.sleep(1.5)
+    shell("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    button = reveal("등록 취소", "문의하기 버튼")
+    shot("o6_locked_shade")
+    if button:
+        tap(button)
+        time.sleep(2.5)
+        check("잠긴 채 '등록 취소'를 누르면 잠금부터 풀라고 함", not t.posts("/cancel") and last()["status"] != "cancelled", [t.posts("/cancel"), texts()[:8]])
+        enter_pin()
+        check("풀면 취소되고 알림이 사라짐", until(lambda: t.posts("/cancel"), 8, 0.5) and until(lambda: not notice(2931), 8, 0.5), [t.posts("/cancel"), notices()])
+    else:
+        check("잠긴 화면 알림에 등록 취소가 보임", False, texts())
+    no_lock()
+
+
+@scene
+def money_in_full():
+    t = Chat("o7_money", "money_long")
+    t.call()
+    t.say("money")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    shot("o7_money")
+    t.end()
+    seen = " ".join(shown["rows"])
+    check("이어폰이 없으면 돈 이야기는 화면에 말 전체가 글로 보임", "private_screen" in t.said and "모두 48만 원" in shown.get("title", "") and "다 들어와요" in shown.get("title", "") and "자전거 판 돈" in seen, [t.said, shown])
+    back()
+
+
+@scene
+def build_row():
+    t = Chat("o8_build", "build")
+    t.call()
+    t.say("today")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    t.end()
+    since = int(time.time() * 1000)
+    open_card(server()["turns"][-1]["id"])
+    tap(find("우리회사 홈페이지"))
+    went = until(lambda: [p["path"] for p in log("page", since)], 12)
+    check("제작 건도 줄로 보이고 누르면 열림", "우리회사 홈페이지" in " ".join(shown["rows"]) and went and "open=b12" in went[-1], [shown, went])
+
+
+errors()
+finish()

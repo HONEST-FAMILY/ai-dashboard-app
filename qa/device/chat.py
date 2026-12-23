@@ -254,12 +254,17 @@ class Chat:
         self.mark("/".join(names))
         return bool(got)
 
-    def say(self, *sounds, after=0.35):
+    def say(self, *sounds, after=0.35, once=False):
         ok = self.wait("hearing")
         time.sleep(after)
         for sound in sounds:
             mic(sound)
             self.mark(sound)
+        if not until(lambda: phase() != "hearing", 2.8, 0.05) and not once:
+            info("폰이 못 들어서 한 번 더 말함", sounds)
+            for sound in sounds:
+                mic(sound)
+                self.mark(sound)
         until(lambda: phase() != "hearing", 12, 0.05)
         return ok
 
@@ -292,12 +297,21 @@ class Chat:
 
 
 def tidy():
-    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False, begun=False)
+    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False, begun=False, ago=0)
     shell("cmd statusbar collapse")
     if not settled(45):
         info("아직 안 끝남", words())
     home()
     time.sleep(1)
+
+
+def holes(since):
+    seen = {}
+    for line in shell(f"logcat -d -v epoch -T {since} | grep 'timeout waiting for tinyalsa'", 90).split("\n"):
+        at = re.match(r"\s*(\d+)\.\d", line)
+        if at:
+            seen[at[1]] = seen.get(at[1], 0) + 1
+    return sum(n >= 4 for n in seen.values())
 
 
 def scene(work):
@@ -306,15 +320,19 @@ def scene(work):
     for time_ in (1, 2, 3):
         before = len(results)
         dropped.clear()
+        since = shell("echo $EPOCHREALTIME")[:14]
         try:
             work()
         except Exception:
             check(f"{work.__name__} 시험이 중간에 멈춤", False, traceback.format_exc()[-700:].replace("\n", " / "))
         tidy()
-        if time_ == 3 or not dropped or all(ok for _, ok, _ in results[before:]):
+        bad = [name for name, ok, _ in results[before:] if not ok]
+        if not bad or time_ == 3 or (time_ == 2 and not dropped):
             break
         del results[before:]
-        print(f"INFO 가상 폰이 소리를 안 받아서 {work.__name__} 을 처음부터 다시 함 (위 결과는 세지 않음) | {dropped}", flush=True)
+        lost = holes(since)
+        twice.append([work.__name__, len(bad), lost, len(dropped)])
+        print(f"INFO {work.__name__} 을 처음부터 다시 함 (위 결과는 세지 않음) | 안 된 것 {bad} | 마이크 소리가 비었던 초 {lost} | 안 들어간 소리 {dropped}", flush=True)
         if locked():
             no_lock()
     info("걸린 시간", f"{work.__name__} {round(time.time() - began)}초")

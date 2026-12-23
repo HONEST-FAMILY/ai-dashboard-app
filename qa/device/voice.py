@@ -87,7 +87,7 @@ def cancel():
     t.say("cancel")
     t.end()
     sent = orders(t)
-    check("이어서 '취소해 줘'가 전달되고 취소됨", len(sent) == 2 and sent[0]["talk"] == sent[1]["talk"] and "cancelled" in t.said and not started(t), [t.said, t.posts()])
+    check("이어서 '취소해 줘'가 전달되고 취소됨", len(sent) == 2 and sent[0]["talk"] == sent[1]["talk"] and "say_cancelled" in t.said and not started(t), [t.said, t.posts()])
     check("취소하면 결과 알림도 사라짐", not results(), notices())
 
 

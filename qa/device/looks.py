@@ -71,7 +71,8 @@ for name, width, height, density, night, font in VIEWS:
     bad = []
     for kind in CARDS:
         open_card(turns[kind])
-        time.sleep(0.8)
+        until(lambda: find(rid="text_voice_title"), 8, 0.4)
+        time.sleep(0.4)
         shot(f"l_{name}_4_{kind}")
         ok, where = judge(kind, width, height)
         if not ok:

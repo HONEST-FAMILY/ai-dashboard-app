@@ -51,9 +51,33 @@ def kept():
 
 def read(line, sound, seconds=12):
     now = on(f"{line}/6", seconds)
-    if now:
+    for again in range(3 if now else 0):
         mic(sound)
+        if until(lambda: page().get("title") != f"{line}/6", 6, 0.2):
+            break
+        info(f"{line}번째 문장을 폰이 못 들어서 한 번 더 읽음", page().get("note"))
     return now
+
+
+def forget():
+    if not kept():
+        return
+    settings()
+    tap(reach("내 목소리를 익혔어요"))
+    on("내 목소리를 익혔어요", 8)
+    hit("second")
+    on("내 목소리 익히기", 6)
+    home()
+    settled()
+
+
+def need_voice():
+    if kept():
+        return
+    info("익힌 목소리가 없어서 다시 익힘", learn_all())
+    hit("first")
+    home()
+    settled()
 
 
 def learnt(since):
@@ -74,6 +98,7 @@ def learn_all():
 
 @scene
 def learn():
+    forget()
     since = int(time.time() * 1000)
     settings()
     row = reach("익히기")
@@ -83,9 +108,11 @@ def learn():
     shot("n1_start")
     check("첫 화면에 무엇을 하는지와 폰 안에만 남는다는 말이 있음", "문장 6개" in first.get("body", "") and "이 폰 안에만" in first.get("promise", "") and first.get("first") == "시작", first)
     hit("first")
-    now = read(1, "wake1") or {}
+    now = on("1/6", 12) or {}
+    mic("wake1")
     check("문장이 크게 나오고 그만둘 수 있음", now.get("line", "").startswith("오늘 일정 중에서") and now.get("second") == "그만두기" and "저절로 넘어가요" in now.get("next", ""), now)
-    short = until(lambda: (lambda p: p if p.get("note") else None)(page()), 10, 0.2) or {}
+    noted = lambda: until(lambda: (lambda p: p if p.get("note") else None)(page()), 7, 0.2)
+    short = noted() or (mic("wake1") and noted()) or {}
     check("짧게 말하면 다시 읽어 달라고 함", short.get("title") == "1/6" and short.get("note") == "조금 짧게 들렸어요. 한 번 더 읽어 주세요.", short)
     check("익히는 동안에는 부르는 말에 대답하지 않음", not wakes(since) and not log("voice", since), [wakes(since), log("voice", since)])
     steps = [bool(read(n, "read3_other" if n == 3 else f"read{n}")) for n in range(1, 7)]
@@ -99,7 +126,7 @@ def learn():
     saved = kept()
     check("익힌 목소리는 숫자만 앱 안에 남음", saved and len(saved) < 6000 and not [f for f in shell(f"run-as {APP} find . -newermt '-3 minutes' -type f").split("\n") if f.endswith((".aac", ".wav", ".pcm"))], [len(saved), shell(f"run-as {APP} ls -la no_backup cache")])
     row = learnt(since)
-    check("기록에는 끝난 것과 횟수, 걸린 시간만 남음", row and set(row[-1]) == {"result", "tries", "seconds"} and row[-1]["result"] == "done" and row[-1]["tries"] == 8, row)
+    check("기록에는 끝난 것과 횟수, 걸린 시간만 남음", row and set(row[-1]) == {"result", "tries", "seconds"} and row[-1]["result"] == "done" and 8 <= row[-1]["tries"] <= 12, row)
     check("읽은 소리는 서버로 안 감", not log("voice", since), log("voice", since))
     hit("first")
     time.sleep(1.5)
@@ -110,6 +137,7 @@ def learn():
 
 @scene
 def my_voice():
+    need_voice()
     t = Chat("n2_mine", "change", "permit")
     t.call()
     t.say("ask_mine")
@@ -124,6 +152,7 @@ def my_voice():
 
 @scene
 def short_order():
+    need_voice()
     t = Chat("n2b_short", "change", "permit", "permit")
     t.call()
     t.say("short_mine")
@@ -139,6 +168,7 @@ def short_order():
 
 @scene
 def short_order_other_yes():
+    need_voice()
     t = Chat("n3b_short_other", "change", "permit")
     t.call()
     t.say("short_mine")
@@ -150,6 +180,7 @@ def short_order_other_yes():
 
 @scene
 def someone_says_yes():
+    need_voice()
     t = Chat("n3_other_yes", "change", "permit", "permit")
     t.call()
     t.say("ask_mine")
@@ -162,6 +193,7 @@ def someone_says_yes():
 
 @scene
 def someone_asks_too():
+    need_voice()
     t = Chat("n4_other_all", "change", "permit")
     t.call()
     t.say("ask_other")
@@ -169,11 +201,51 @@ def someone_asks_too():
     t.end()
     sent = t.replies()
     check("옆 사람이 시키고 옆 사람이 허락해도 안 바뀜", len(sent) == 1 and change()["status"] == "asked" and "say_not_owner" in t.said and float(sent[0].get("asker_match") or 1) < 0.6, [t.said, sent])
-    check("그때는 다시 묻지 않고 화면 단추로 넘김", not t.after("say_not_owner") and actions("2936") == ["옮기기", "그대로 두기"], [t.after("say_not_owner"), actions("2936")])
+    check("그때는 다시 묻지 않고 화면 단추로 넘김", not t.after("say_not_owner") and actions("2936") == ["옮기기", "안 하기"], [t.after("say_not_owner"), actions("2936")])
+
+
+@scene
+def whose_order():
+    need_voice()
+    t = Chat("n4b_mine_order", "whose")
+    t.call()
+    t.say("ask_mine")
+    t.end()
+    one = t.turns()[0] if t.turns() else {}
+    check("시킨 말에도 익힌 목소리와 견준 값이 감", float(one.get("own_match") or 0) > 0.7 and int(one.get("match_ms") or 0) >= 1000 and one.get("mic") == "phone", one)
+    check("익힌 목소리로 시키면 바로 등록됨", "created" in t.said and len(t.posts("/start")) == 1, [t.said, t.posts("/orders/")])
+    t = Chat("n4c_other_order", "whose")
+    t.call()
+    t.say("ask_other")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    one = t.turns()[0] if t.turns() else {}
+    check("옆 사람이 시키면 값이 낮게 가고, 올릴지 물어봄", float(one.get("own_match") or 1) < 0.45 and "올릴까요" in shown.get("title", "") and shown.get("first") == "올리기", [one, shown])
+    before = len(server()["orders"])
+    press("first", seen=True)
+    made = until(lambda: len(server()["orders"]) > before, 8)
+    t.end()
+    check("화면에서 허락하면 등록되고, 대화가 끝날 때 시작함", made and "say_later" in t.said and "created" in t.said and len(t.posts("/start")) == 1, [t.said, t.posts("/voice/")])
+    back()
+
+
+@scene
+def late_order():
+    need_voice()
+    t = Chat("n4d_late", down=True)
+    t.call()
+    t.say("ask_mine")
+    t.end()
+    since = int(time.time() * 1000)
+    ctl(down=False, script=["created"])
+    late = until(lambda: [c for c in log("voice", since) if c.get("late") == "1" and "file" in c], 90, 1)
+    check("나중에 보내는 말에도 목소리 값이 감", late and float(late[0].get("own_match") or 0) > 0.7 and "screen" not in late[0], late)
 
 
 @scene
 def stop_in_the_middle():
+    need_voice()
     since = int(time.time() * 1000)
     before = kept()
     settings()
@@ -205,6 +277,7 @@ def stop_in_the_middle():
 
 @scene
 def erase():
+    need_voice()
     since = int(time.time() * 1000)
     settings()
     tap(reach("내 목소리를 익혔어요"))
@@ -240,6 +313,7 @@ def on_lock():
 
 @scene
 def once_more():
+    forget()
     steps = learn_all()
     check("지운 뒤 다시 익힐 수 있음", all(steps) and kept(), steps)
     hit("first")

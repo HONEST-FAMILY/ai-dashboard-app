@@ -68,8 +68,11 @@ for name, width, height, density, night, font in VIEWS:
     seen["start"], wrong = got, wrong + bad
     tap(spots.get("button_learn_first"))
     on("1/6", width, height, 10)
-    mic("yes")
-    until(lambda: look(width, height)[0].get("note"), 10, 0.2)
+    for again in range(3):
+        mic("yes")
+        if until(lambda: look(width, height)[0].get("note"), 6, 0.2):
+            break
+        info(f"{name} 짧은 말을 폰이 못 들어서 한 번 더 말함", again + 1)
     got, bad = look(width, height)
     shot(f"f_{name}_2_short")
     seen["short"], wrong = got, wrong + bad

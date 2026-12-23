@@ -36,8 +36,7 @@ time.sleep(1)
 rest(4)
 time.sleep(5.5)
 shell("cmd statusbar expand-notifications")
-time.sleep(1.5)
-done = find("세트 완료")
+done = until(lambda: find("세트 완료"), 8, 0.5)
 if check("알림에 '세트 완료'가 있음", done, texts()[:12]):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", done["bounds"]))
     x, y = (x1 + x2) // 2, (y1 + y2) // 2

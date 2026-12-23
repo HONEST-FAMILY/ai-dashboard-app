@@ -124,6 +124,10 @@ def money_locked():
     shown = card()
     shot("q7_money_locked")
     seen = " ".join(texts())
+    cue = t.said.get("working", (t.at("money") + 1, 0))[0] + 1.7
+    spoken = loud(t.x, cue, t.at("waiting/resting/off") + 0.5)
+    read = log("speech", t.since)
+    check("화면이 꺼져 있으면 이어폰을 끼면 말로 알려 준다고 폰의 읽어 주기로 말함", spoken > 1.5 and "private_screen" not in t.said and "say_money" not in t.said and not read, [f"소리가 난 시간 {spoken}초", t.said, read])
     check("잠긴 화면에는 돈 이야기가 가려짐", locked() and "돈 이야기" in shown.get("title", "") and "십이만" not in seen, [lit, shown])
     turn = server()["turns"][-1]["id"]
     if shown.get("first"):

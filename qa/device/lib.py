@@ -17,6 +17,7 @@ RATE = 24000
 stub = rpc.EmulatorControllerStub(grpc.insecure_channel(os.environ.get("GRPC", "127.0.0.1:8580")))
 os.makedirs(OUT, exist_ok=True)
 results = []
+twice = []
 
 
 def run(args, timeout=60):
@@ -71,6 +72,7 @@ def info(name, value):
 def finish():
     bad = [r for r in results if not r[1]]
     print(f"== {len(results) - len(bad)} pass, {len(bad)} fail", flush=True)
+    print(f"== 한 번 더 한 장면 {len(twice)}: {twice}", flush=True)
     with open(OUT + "results.json", "w") as f:
         json.dump(results, f, ensure_ascii=False, indent=1)
     sys.exit(1 if bad else 0)
