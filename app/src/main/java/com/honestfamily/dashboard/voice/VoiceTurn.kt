@@ -67,6 +67,11 @@ data class VoiceTurn(
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
 
+    val told: String? get() = say?.takeIf { clip == null }
+
+    fun after(order: VoiceOrder): VoiceTurn =
+        if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say) else this
+
     val words: String?
         get() = say ?: change?.told ?: when (kind) {
             "declined", "unsure" -> "그대로 뒀어요"

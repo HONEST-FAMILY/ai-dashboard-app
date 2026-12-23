@@ -264,14 +264,14 @@ class VoiceTalkActivity : AppCompatActivity() {
         drawn = now
         val order = turn.order.takeIf { turn.question == null }
         val change = turn.change
-        val made = order?.made == true && order.status != "cancelled" && order.status != "need_project"
+        val made = order?.made == true && !order.cancelled && order.status != "need_project"
         val done = turn.kind == "changed" || turn.kind == "added"
         madeMark.visibility = if (!hidden && (made || done)) View.VISIBLE else View.GONE
         madeText.setText(if (made) R.string.voice_made else R.string.voice_done)
         wave.visibility = if (madeMark.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
         val words = when {
             hidden -> getString(R.string.voice_private)
-            order != null && order.status == "cancelled" -> if (order.title == null) "취소할 것이 없어요" else "취소했어요"
+            order != null && order.cancelled -> if (order.title == null) "취소할 것이 없어요" else "취소했어요"
             order != null && order.status == "need_project" -> "어느 프로젝트인지 말씀해 주세요"
             made -> order.title.orEmpty()
             turn.failed -> "지금은 못 했어요"
@@ -281,9 +281,9 @@ class VoiceTalkActivity : AppCompatActivity() {
         val under = when {
             trouble != null -> trouble.orEmpty()
             hidden -> getString(R.string.voice_locked)
-            order != null && order.status == "cancelled" -> order.title.orEmpty()
-            made -> order.project.orEmpty()
-            order != null -> order.title.orEmpty()
+            order != null && order.cancelled -> order.title.orEmpty()
+            made -> (turn.told ?: order.project).orEmpty()
+            order != null -> (turn.told ?: order.title).orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
             turn.kind == "unsure" -> turn.question?.ask.orEmpty()
             turn.order?.made == true -> listOfNotNull(getString(R.string.voice_made), turn.order.title).joinToString(" · ")
@@ -367,7 +367,7 @@ class VoiceTalkActivity : AppCompatActivity() {
                 getString(R.string.voice_cancel) to { cancelOrder(order) },
                 getString(R.string.voice_open_issue) to { unlocked { open(order.issueUrl) } },
             )
-            order != null && order.made && order.status != "cancelled" ->
+            order != null && order.made && !order.cancelled ->
                 pair(null, getString(R.string.voice_open_issue) to { unlocked { open(order.issueUrl) } })
             else -> pair(null, null)
         }
@@ -475,6 +475,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     }
 
     private fun cancelOrder(order: VoiceOrder) {
+        VoiceService.running?.leaveOut(order.id)
         working = true
         render()
         val app = applicationContext
@@ -483,9 +484,10 @@ class VoiceTalkActivity : AppCompatActivity() {
             runOnUiThread {
                 working = false
                 if (after != null) {
-                    VoiceNotices(app).hideResult()
-                    VoiceCenter.change { it.copy(turn = it.turn?.copy(order = after)) }
-                    kept = kept?.copy(order = after)
+                    VoiceNotices(app).afterCancel(after)
+                    VoiceCenter.change { it.copy(turn = it.turn?.after(after)) }
+                    kept = kept?.after(after)
+                    if (!after.cancelled && VoiceCenter.talking) VoiceService.running?.answer(after)
                 } else {
                     trouble = "연결이 안 돼서 취소를 못 했어요. 이슈 화면에서 취소해 주세요"
                 }

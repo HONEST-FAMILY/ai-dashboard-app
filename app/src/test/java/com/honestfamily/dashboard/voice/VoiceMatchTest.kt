@@ -59,6 +59,7 @@ class VoiceMatchTest {
         val got = match.measure(said(MIXED), Mic.PHONE)
         assertEquals(0.6f, got.match!!, 0.0001f)
         assertEquals(2_000, got.ms)
+        assertNull(got.own)
         assertNull(got.asker)
         assertEquals(2_000L, got.askerMs)
         assertFalse(got.learned)
@@ -83,6 +84,16 @@ class VoiceMatchTest {
     }
 
     @Test
+    fun `the reply is also measured against the learned voice alone`() {
+        owner = voice(1f, 0f)
+        ask(9, said(CLOSE, 3_000))
+        val got = match.measure(said(MIXED, 1_300), Mic.PHONE)
+        assertEquals(0.6f, got.own!!, 0.0001f)
+        assertEquals((1.8f * 0.6f + 0.6f * 0.8f) / sqrt(1.8f * 1.8f + 0.6f * 0.6f), got.match!!, 0.0001f)
+        assertEquals(listOf(CLOSE, MIXED), meter.measured)
+    }
+
+    @Test
     fun `asking the same thing again keeps the words that asked for it`() {
         ask(9, said(ME))
         ask(9, said(FRIEND))
@@ -92,14 +103,16 @@ class VoiceMatchTest {
     }
 
     @Test
-    fun `a reply through another microphone is not compared but the asker is`() {
+    fun `a reply through another microphone stands against the learned voice alone`() {
         owner = voice(1f, 0f)
         ask(9, said(ME), Mic.EARPHONE)
         val got = match.measure(said(ME, 1_200), Mic.PHONE)
         assertNull(got.match)
         assertNull(got.loud)
+        assertNull(got.asker)
+        assertNull(got.askerMs)
         assertEquals(1_200, got.ms)
-        assertEquals(1f, got.asker!!, 0.0001f)
+        assertEquals(1f, got.own!!, 0.0001f)
     }
 
     @Test
@@ -107,7 +120,8 @@ class VoiceMatchTest {
         owner = voice(1f, 0f)
         ask(9, said(ME, 960))
         val short = match.measure(said(MIXED, 900), Mic.PHONE)
-        assertEquals(0.6f, short.match!!, 0.0001f)
+        assertNull(short.match)
+        assertEquals(0.6f, short.own!!, 0.0001f)
         assertNull(short.asker)
         assertEquals(960L, short.askerMs)
         ask(10, said(ME, 1_000))
@@ -211,12 +225,24 @@ class VoiceMatchTest {
         owner = voice(1f, 0f)
         ask(9, said(ME, 700))
         val first = match.measure(said(ME, 1_300), Mic.PHONE)
-        assertEquals(1f, first.match!!, 0.0001f)
+        assertNull(first.match)
+        assertEquals(1f, first.own!!, 0.0001f)
         assertNull(first.asker)
         assertEquals(700L, first.askerMs)
         val second = match.measure(said(ME, 1_100), Mic.PHONE)
         assertEquals(1f, second.match!!, 0.0001f)
         assertEquals(1_300L, second.askerMs)
+    }
+
+    @Test
+    fun `someone else's reply backs nobody`() {
+        owner = voice(1f, 0f)
+        ask(9, said(ME, 700))
+        assertEquals(0f, match.measure(said(FRIEND, 1_300), Mic.PHONE).own!!, 0.0001f)
+        val second = match.measure(said(ME, 1_100), Mic.PHONE)
+        assertNull(second.match)
+        assertNull(second.asker)
+        assertEquals(1f, second.own!!, 0.0001f)
     }
 
     @Test
@@ -237,6 +263,7 @@ class VoiceMatchTest {
         empty.asked(9)
         val got = empty.measure(said(ME), Mic.PHONE)
         assertNull(got.match)
+        assertNull(got.own)
         assertNull(got.asker)
         assertEquals(2_000, got.ms)
     }

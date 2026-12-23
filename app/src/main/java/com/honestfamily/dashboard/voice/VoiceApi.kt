@@ -62,6 +62,7 @@ object VoiceApi {
             "spoken_at" to stored.spokenAt,
             "match" to voice.match?.toString(),
             "match_ms" to voice.ms.toString(),
+            "own_match" to voice.own?.toString(),
             "learned" to if (voice.learned) "1" else "0",
             "asker_match" to voice.asker?.toString(),
             "asker_ms" to voice.askerMs?.toString(),

@@ -13,6 +13,7 @@ interface VoiceMeter {
 class Likeness(
     val match: Float?,
     val ms: Long,
+    val own: Float? = null,
     val asker: Float? = null,
     val askerMs: Long? = null,
     val loud: Double? = null,
@@ -54,23 +55,19 @@ class VoiceMatch(
     @Synchronized
     fun measure(reply: VoicedSound, by: Mic): Likeness {
         val mine = owner()
-        val side = mine?.let { longestOf(it, by) } ?: question
-        val asked = side?.let { ready(it.start()) }
-        val print = asked?.print
-        val order = question?.takeIf { it.by == by }?.let { ready(it.start()) }
-        val against = when {
-            side?.by != by -> null
-            mine == null -> print
-            print == null -> mine
-            else -> VoicePrint.sum(mine, print)
-        }
+        val latest = question ?: return Likeness(match = null, ms = reply.ms, learned = mine != null)
+        val same = latest.takeIf { it.by == by }
+        val order = same?.let { ready(it.start()) }
+        val asked = (mine?.let { longestOf(it, by) } ?: same)?.let { ready(it.start()) }
+        val against = asked?.print?.let { if (mine == null) it else VoicePrint.sum(mine, it) }
         val said = Piece(by) { reply }
-        val voice = against?.let { ready(said.start(0))?.print }
+        val voice = if (mine == null && against == null) null else ready(said.start(0))?.print
         pieces.add(said)
         return Likeness(
-            match = if (voice == null || against == null) null else alike(voice, against),
+            match = alike(voice, against),
             ms = reply.ms,
-            asker = if (mine == null || print == null) null else alike(print, mine),
+            own = alike(voice, mine),
+            asker = alike(asked?.print, mine),
             askerMs = asked?.ms,
             loud = order?.let { VoicedSound.louder(reply.loudness(), it.loudness) },
             learned = mine != null,
@@ -110,7 +107,7 @@ class VoiceMatch(
 
     private fun mineAlone(voice: Voice, mine: FloatArray): Boolean {
         val limit = MINE_FROM.lastOrNull { voice.ms >= it.first }?.second ?: return false
-        return (alike(voice.print ?: return false, mine) ?: return false) >= limit
+        return (alike(voice.print, mine) ?: return false) >= limit
     }
 
     private fun <T> ready(job: Future<T>): T? = try {
@@ -119,7 +116,8 @@ class VoiceMatch(
         null
     }
 
-    private fun alike(a: FloatArray, b: FloatArray): Float? = VoicePrint.alike(a, b).takeIf { it.isFinite() }
+    private fun alike(a: FloatArray?, b: FloatArray?): Float? =
+        if (a == null || b == null) null else VoicePrint.alike(a, b).takeIf { it.isFinite() }
 
     companion object {
         private const val LEAST_MS = 1_000L
