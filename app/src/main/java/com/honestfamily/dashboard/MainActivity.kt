@@ -252,6 +252,7 @@ class MainActivity : AppCompatActivity() {
     private fun offerVoice() {
         if (VoicePrefs.offered(this) || AppConfig.widgetToken(this) == null) return
         VoicePrefs.setOffered(this)
+        if (VoicePrefs.on(this)) return
         startActivity(Intent(this, VoiceOfferActivity::class.java))
     }
 
