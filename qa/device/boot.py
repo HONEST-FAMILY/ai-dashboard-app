@@ -1,4 +1,4 @@
-from lib import *
+from chat import *
 
 
 def reboot():
@@ -12,6 +12,7 @@ def reboot():
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 info("설치", adb("install", "-r", "-g", "app.apk", timeout=180))
+free()
 shell(f"am start -n {APP}/.MainActivity")
 until(lambda: log("page"), 60)
 time.sleep(3)
@@ -20,7 +21,7 @@ time.sleep(1)
 shell(f"am start -n {APP}/.MainActivity")
 time.sleep(2)
 tap(find("켜기"))
-check("켬", until(lambda: "기다리고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15))
+check("켬", until(lambda: "듣고 있어요" in state(), 15))
 
 check("다시 켜기", reboot())
 rows = until(lambda: [r for r in notices() if r["id"] == "2932"], 60, 3)
@@ -74,8 +75,9 @@ while tries < 3 and "ready" not in said:
     info(f"{tries}번째 부름", [said, shell("cat /proc/loadavg")])
 mic("order")
 time.sleep(13)
-said = heard(rec.stop("b03_after_boot"))
+said = voices(rec.stop("b03_after_boot"))
 check("껐다 켠 뒤에도 부르면 대답", "ready" in said and "created" in said, [tries, said, log("voice", since)])
+check("배터리 제한 없음이 껐다 켜도 그대로", is_free())
 info("듣는 동안 기록", "\n" + trace())
 shell("input keyevent 3")
 shell("input keyevent 219")

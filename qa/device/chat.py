@@ -1,0 +1,286 @@
+import traceback
+from lib import *
+
+SAYS = [f[4:-4] for f in sorted(os.listdir(SOUNDS)) if f.startswith("say_")]
+PIN = "1234"
+CARD = f"{APP}/.voice.VoiceTalkActivity"
+
+
+def home():
+    shell("input keyevent 3")
+
+
+def back():
+    shell("input keyevent 4")
+
+
+def state():
+    return (find(rid="text_voice_state") or {}).get("text", "")
+
+
+def words():
+    raw = shell("dumpsys notification --noredact | grep -A60 ' id=2930 ' | grep -m1 android.text")
+    return (re.search(r"\((.*)\)", raw) or ["", ""])[1]
+
+
+def phase():
+    now = words()
+    for key, name in (("말씀하세요", "hearing"), ("알아보고", "thinking"), ("대답하고", "answering"), ("듣고 있어요", "waiting"), ("쉬", "resting")):
+        if key in now:
+            return name
+    return "off"
+
+
+def settled(seconds=40):
+    return until(lambda: phase() == "waiting", seconds, 0.3)
+
+
+def free():
+    shell(f"dumpsys deviceidle whitelist +{APP}")
+
+
+def is_free():
+    return APP in shell("dumpsys deviceidle whitelist")
+
+
+def switch_on():
+    js("AndroidApp.openVoiceSettings()")
+    time.sleep(2)
+    tap(find(rid="button_on"))
+    return until(lambda: "폰 마이크로 듣고 있어요" in state(), 20)
+
+
+def begin(apk="app.apk"):
+    check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
+    info("설치", adb("install", "-r", "-g", apk, timeout=180))
+    free()
+    korean()
+    shell("logcat -c")
+    shell(f"am start -n {APP}/.MainActivity")
+    check("앱 화면", until(lambda: log("page"), 60))
+    time.sleep(3)
+    check("켜면 바로 듣기 시작", switch_on(), state())
+    home()
+    time.sleep(2)
+
+
+def voices(x):
+    found = {}
+    for f in sorted(os.listdir(CLIPS)):
+        hit = find_clip(x, f[:-4])
+        if hit:
+            found[f[:-4]] = hit
+    for name in SAYS:
+        hit = find_clip(x, SOUNDS + f"say_{name}.wav")
+        if hit:
+            found["say_" + name] = hit
+    said = find_clip(x, SOUNDS + "said.wav")
+    if said and ("created" not in found or abs(found["created"][0] - said[0]) > 0.5):
+        found["said"] = said
+    return dict(sorted(found.items(), key=lambda kv: kv[1][0]))
+
+
+def times(x, clip):
+    x, found = x.copy(), []
+    long = len(load(CLIPS + clip + ".wav"))
+    while len(found) < 5:
+        hit = find_clip(x, clip)
+        if not hit:
+            break
+        found.append(hit[0])
+        at = int(hit[0] * RATE)
+        x[max(0, at):at + long] = 0
+    return sorted(found)
+
+
+def long_of(sound):
+    w = wave.open(SOUNDS + sound + ".wav")
+    return w.getnframes() / w.getframerate()
+
+
+def loud(x, a, b, floor=150):
+    part = x[int(max(0, a) * RATE):int(b * RATE)]
+    step = RATE // 50
+    return round(sum(np.sqrt(np.mean(part[i:i + step] ** 2)) > floor for i in range(0, len(part) - step, step)) / 50, 2)
+
+
+def card():
+    got, lines = {}, []
+    for n in nodes():
+        rid = n.get("resource-id", "").split("/")[-1]
+        text = n.get("text", "")
+        if rid.startswith(("text_row_", "text_change_")):
+            lines.append(text)
+        elif text and rid.startswith(("text_voice_", "button_voice_")):
+            got[rid.replace("text_voice_", "").replace("button_voice_", "")] = text
+    got["rows"] = lines
+    return got
+
+
+def open_card(turn=0):
+    more = f" --el turn {turn}" if turn else ""
+    shell(f"am start -n {CARD} --ez watch_only true{more}")
+    time.sleep(1.2)
+
+
+def press(name):
+    return tap(find(rid=f"button_voice_{name}"))
+
+
+def notice(number, text="", seconds=0):
+    look = lambda: [r for r in notices() if r["id"] == str(number) and text in r["title"] + r["text"]]
+    return (until(look, seconds, 0.7) if seconds else look()) or []
+
+
+def rows(since=0):
+    kept = shell(f"run-as {APP} cat no_backup/voice-listening.log")
+    found = {}
+    for one in [r for x in log("listening") for r in x["rows"]]:
+        found[one["key"]] = one
+    for line in kept.split("\n"):
+        try:
+            one = json.loads(line)
+            found[one["key"]] = one
+        except (ValueError, KeyError, TypeError):
+            continue
+    return sorted((r for r in found.values() if r["at"] >= since), key=lambda r: r["at"])
+
+
+def talks(since):
+    return [r["detail"] for r in rows(since) if r["event"] == "talk"]
+
+
+def server():
+    return call("/state")
+
+
+def lock():
+    shell(f"locksettings set-pin {PIN}")
+    shell("settings put secure lock_screen_lock_after_timeout 0")
+    dark()
+
+
+def dark():
+    shell("input keyevent 223")
+    time.sleep(2.5)
+
+
+def locked():
+    raw = shell("dumpsys window policy | grep -iE 'showing=|mShowingLockscreen|isKeyguardShowing' | head -3")
+    return "showing=true" in raw or "mShowingLockscreen=true" in raw or "isKeyguardShowing=true" in raw
+
+
+def enter_pin():
+    shell(f"input text {PIN}")
+    shell("input keyevent 66")
+    time.sleep(2)
+
+
+def unlock():
+    shell("input keyevent 224")
+    time.sleep(0.7)
+    if locked():
+        shell("wm dismiss-keyguard")
+        time.sleep(1.2)
+        enter_pin()
+
+
+def no_lock():
+    unlock()
+    info("잠금 없앰", shell(f"locksettings clear --old {PIN}"))
+
+
+def unfold(part):
+    row = find(part, part=True)
+    if not row:
+        return
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", row["bounds"]))
+    for n in nodes():
+        if (n.get("content-desc") or "").lower() in ("expand", "펼치기", "확장"):
+            a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
+            if abs((b + d) / 2 - (y1 + y2) / 2) < 160:
+                tap(n)
+                return time.sleep(1)
+    shell(f"input swipe {(x1 + x2) // 2} {(y1 + y2) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2 + 400} 500")
+    time.sleep(1)
+
+
+class Chat:
+    def __init__(self, name, *script, **server):
+        ctl(script=list(script), **server)
+        self.name, self.since = name, int(time.time() * 1000)
+        self.rec = Recorder(360)
+        self.marks, self.said, self.x = [], {}, None
+        time.sleep(1)
+
+    def mark(self, what):
+        self.marks.append((what, round(self.rec.now(), 2)))
+
+    def at(self, what, nth=-1):
+        when = [t for name, t in self.marks if name == what]
+        return when[nth] if when else 0
+
+    def call(self, sound="wake1", tries=3):
+        for n in range(tries):
+            mic(sound)
+            self.mark("불렀음")
+            if until(lambda: phase() not in ("waiting", "resting", "off"), 1.8, 0.05):
+                return True
+        info("부름을 못 알아들음", words())
+        return False
+
+    def wait(self, *names, seconds=40):
+        got = until(lambda: phase() in names, seconds, 0.05)
+        self.mark("/".join(names))
+        return bool(got)
+
+    def say(self, *sounds, after=0.35):
+        ok = self.wait("hearing")
+        time.sleep(after)
+        for sound in sounds:
+            mic(sound)
+            self.mark(sound)
+        until(lambda: phase() != "hearing", 12, 0.05)
+        return ok
+
+    def end(self, seconds=50, spare=1.2):
+        self.over = self.wait("waiting", "resting", "off", seconds=seconds)
+        time.sleep(spare)
+        self.x = self.rec.stop(self.name)
+        self.said = voices(self.x)
+        info(self.name, f"{self.marks} 폰이 한 말 {self.said} 서버 {[(round(c['t'] / 1000 - self.rec.first, 2), c['p'].replace('/api/voice', ''), c.get('bytes')) for c in log('voice', self.since)]}")
+        return self
+
+    def posts(self, part=""):
+        return [c for c in log("voice", self.since) if part in c["p"]]
+
+    def turns(self):
+        return [c for c in self.posts("/voice/turns") if "file" in c]
+
+    def replies(self):
+        return self.posts("/reply")
+
+    def after(self, name):
+        start = self.said.get(name, (0, 0))[0]
+        return [n for n, hit in self.said.items() if hit[0] > start + 0.3]
+
+
+def scene(work):
+    began = time.time()
+    print(f"\n-- {work.__name__}", flush=True)
+    try:
+        work()
+    except Exception:
+        check(f"{work.__name__} 시험이 중간에 멈춤", False, traceback.format_exc()[-700:].replace("\n", " / "))
+    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500)
+    shell("cmd statusbar collapse")
+    if not settled(45):
+        info("아직 안 끝남", words())
+    home()
+    time.sleep(1)
+    info("걸린 시간", f"{work.__name__} {round(time.time() - began)}초")
+    return work
+
+
+def errors():
+    info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in|AndroidRuntime: |HonestVoice' | tail -20"))

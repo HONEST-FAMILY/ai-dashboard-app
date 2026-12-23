@@ -145,7 +145,7 @@ async function voice(req, res, p) {
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, match: f.match, match_ms: f.match_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
+  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, match: f.match, match_ms: f.match_ms, joined_match: f.joined_match, joined_ms: f.joined_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
   const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
   const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
   await wait(plan.delay ?? delay);
@@ -165,6 +165,10 @@ async function api(req, res) {
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
   if (p === "/log") return send(res, 200, log);
+  if (p === "/make") {
+    const c = JSON.parse((await body(req)).toString()); const change = c.kinds.some((k) => ["changed", "declined", "unsure", "unsure2", "moved"].includes(k)) ? makeChange() : null;
+    return send(res, 200, c.kinds.map((kind) => makeTurn(kind, {}, change).id));
+  }
   if (p === "/state") return send(res, 200, { turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
   if (p === "/note") { note(JSON.parse((await body(req)).toString())); return send(res, 200, {}); }
   if (p === "/run") { const c = JSON.parse((await body(req)).toString()); commands.push(c); return send(res, 200, {}); }
@@ -177,5 +181,5 @@ async function api(req, res) {
   return send(res, 200, { success: true, data: [] });
 }
 const safe = (work) => (req, res) => work(req, res).catch((e) => { note({ kind: "broken", p: req.url, why: String(e.stack || e).slice(0, 400) }); if (!res.headersSent) send(res, 500, {}); else res.destroy(); });
-http.createServer(safe(api)).listen(18939, "127.0.0.1", () => console.log("api 18939"));
-http.createServer(safe(async (req, res) => { await body(req); send(res, 200, page, "text/html; charset=utf-8"); })).listen(3919, "127.0.0.1", () => console.log("page 3919"));
+http.createServer(safe(api)).listen(Number(process.env.API_PORT || 18939), "127.0.0.1", () => console.log("api"));
+http.createServer(safe(async (req, res) => { await body(req); send(res, 200, page, "text/html; charset=utf-8"); })).listen(Number(process.env.WEB_PORT || 3919), "127.0.0.1", () => console.log("page"));

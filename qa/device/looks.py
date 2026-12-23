@@ -1,11 +1,14 @@
-from lib import *
+from chat import *
 
 VIEWS = [
     ("cover", 1080, 2520, 420, False, 1.0),
     ("inner", 1968, 2184, 420, False, 1.0),
     ("dark", 1080, 2520, 420, True, 1.0),
-    ("big", 1080, 2520, 420, False, 1.3),
+    ("small", 1080, 2340, 480, False, 1.0),
+    ("big", 1080, 2340, 480, False, 1.3),
+    ("huge", 1080, 2340, 480, True, 2.0),
 ]
+CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added")
 
 
 def dress(width, height, density, night, font):
@@ -19,75 +22,77 @@ def down():
     time.sleep(1)
 
 
-def talk_card(name):
-    shell(f"am start -n {APP}/.voice.VoiceTalkActivity")
+def box(node):
+    return list(map(int, re.findall(r"\d+", node["bounds"])))
 
 
-def open_app():
-    shell(f"am start -n {APP}/.MainActivity")
-    time.sleep(2)
+def judge(name, width, height):
+    seen = {n.get("resource-id", "").split("/")[-1]: box(n) for n in nodes() if n.get("resource-id")}
+    parts = [k for k in ("text_voice_title", "voice_scroll", "button_voice_first", "button_voice_second", "button_voice_close") if k in seen]
+    out = [k for k in parts if seen[k][0] < 0 or seen[k][1] < 0 or seen[k][2] > width or seen[k][3] > height or seen[k][3] - seen[k][1] < 24]
+    pair = [seen[k] for k in ("button_voice_first", "button_voice_second") if k in seen]
+    over = len(pair) == 2 and min(pair[0][2], pair[1][2]) > max(pair[0][0], pair[1][0]) and min(pair[0][3], pair[1][3]) > max(pair[0][1], pair[1][1])
+    return not out and not over and "text_voice_title" in seen, {k: seen[k] for k in parts}
 
 
-check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
-info("설치", adb("install", "-r", "-g", "app.apk", timeout=180))
+begin()
 adb("root")
 time.sleep(2)
 boot_wait()
-korean()
-open_app()
-until(lambda: log("page"), 60)
-time.sleep(3)
-shell("input keyevent 3")
-time.sleep(1)
-open_app()
-shell("input keyevent 4")
-time.sleep(1)
-js("AndroidApp.openVoiceSettings()")
-time.sleep(2)
-shot("l00_settings_off")
-tap(find(rid="button_on"))
-check("켬", until(lambda: "기다리고 있어요" in (find(rid="text_voice_state") or {}).get("text", ""), 15))
-watch = "WatchInstallActivity" in shell(f"dumpsys package {APP} | grep -i WatchInstallActivity")
-info("워치 설치 화면", watch)
+ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added"]})
+more = call("/make", {"kinds": ["unsure"]})
+done = call("/make", {"kinds": ["changed"]})
+turns = dict(zip(["answer", "list", "change", "money", "created", "added"], ids), unsure=more[0], changed=done[0])
 
 for name, width, height, density, night, font in VIEWS:
     dress(width, height, density, night, font)
-    shell("input keyevent 3")
-    open_app()
-    shell(f"am start -n {APP}/.voice.VoiceOfferActivity")
+    home()
+    shell(f"am start -n {APP}/.MainActivity")
     time.sleep(2)
-    shot(f"l_{name}_0_offer")
-    shell("input keyevent 4")
-    time.sleep(1)
+    if name in ("cover", "big", "huge"):
+        shell(f"am start -n {APP}/.voice.VoiceOfferActivity")
+        time.sleep(1.5)
+        shot(f"l_{name}_0_offer")
+        back()
+        time.sleep(1)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
     shot(f"l_{name}_1_settings")
     down()
     down()
-    shot(f"l_{name}_2_settings_down")
     tap(find(rid="button_more"))
     time.sleep(1)
     down()
+    shot(f"l_{name}_2_more")
     down()
-    shot(f"l_{name}_3_settings_more")
-    ctl(script=["created"])
-    talk_card(name)
-    time.sleep(2.4)
-    shot(f"l_{name}_4_talk")
-    mic("order")
-    time.sleep(2.6)
-    shot(f"l_{name}_4_thinking")
-    time.sleep(3.4)
-    shot(f"l_{name}_5_result")
-    time.sleep(12)
-    shell("input keyevent 4")
-    if watch:
-        shell(f"am start -n {APP}/.watch.WatchInstallActivity")
-        time.sleep(3)
-        shot(f"l_{name}_6_watch")
-        down()
-        shot(f"l_{name}_7_watch_down")
-        shell("input keyevent 4")
+    down()
+    shot(f"l_{name}_3_end")
+    back()
+    bad = []
+    for kind in CARDS:
+        open_card(turns[kind])
+        time.sleep(0.8)
+        shot(f"l_{name}_4_{kind}")
+        ok, where = judge(kind, width, height)
+        if not ok:
+            bad.append((kind, where))
+        back()
+        time.sleep(0.5)
+    check(f"{name}: 글과 단추가 화면 안에 있고 겹치지 않음", not bad, bad)
+    if name in ("cover", "huge"):
+        t = Chat(f"l_{name}_talk", "change")
+        shell(f"am start -n {CARD}")
+        t.wait("hearing")
+        time.sleep(0.5)
+        shot(f"l_{name}_5_hearing")
+        mic("move")
+        t.wait("thinking", seconds=6)
+        shot(f"l_{name}_6_thinking")
+        t.wait("hearing")
+        time.sleep(0.5)
+        shot(f"l_{name}_7_reply")
+        t.end()
+        back()
     check(f"{name} 화면을 찍음", shell(f"pidof {APP}") != "")
 shell("wm size reset; wm density reset; settings put system font_scale 1.0; cmd uimode night no")
 info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in' | tail -20"))
