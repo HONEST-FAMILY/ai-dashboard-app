@@ -26,6 +26,7 @@ class Around(
 ) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val outlets = Outlets(context)
     private var mediaAt = LONG_AGO
     private var workoutAt = LONG_AGO
 
@@ -92,7 +93,7 @@ class Around(
 
     fun look(own: Set<Int>): Surroundings {
         val now = SystemClock.elapsedRealtime()
-        if (mediaPlaying()) mediaAt = now
+        if (!speaking && sounding()) mediaAt = now
         if (TimerService.running != null) workoutAt = now
         val name = if (VoicePrefs.earphone(context)) earphone.connected()?.let { EarphoneMic.nameOf(it) } else null
         return Surroundings(
@@ -106,17 +107,32 @@ class Around(
         )
     }
 
+    fun playing(ours: Boolean = speaking): Playing {
+        val volume = (100 * outlets.volume(AudioManager.STREAM_MUSIC)).toInt()
+        val kind = when {
+            ours -> null
+            sounding() -> "media"
+            audio.isMusicActive -> "music"
+            else -> null
+        }
+        val outlet = when {
+            kind == null -> Outlet.NONE
+            outlets.onlyMine(MEDIA_SOUND) -> Outlet.EARPHONE
+            else -> Outlet.SPEAKER
+        }
+        return Playing(kind, outlet, volume)
+    }
+
+    fun sounding(): Boolean = audio.activePlaybackConfigurations.any { it.audioAttributes.usage in MEDIA }
+
     private fun others(config: AudioRecordingConfiguration, own: Set<Int>): Boolean =
         config.clientAudioSessionId !in own && config.clientAudioSource !in ALWAYS_ON &&
             !(Build.VERSION.SDK_INT >= 29 && config.isClientSilenced)
 
-    private fun mediaPlaying(): Boolean = !speaking && audio.activePlaybackConfigurations.any {
-        it.audioAttributes.usage in MEDIA
-    }
-
     companion object {
         private const val LONG_AGO = -24 * 60 * 60 * 1000L
         private val ALWAYS_ON = setOf(MediaRecorder.AudioSource.REMOTE_SUBMIX, 1997, 1998, 1999, 2000)
+        private val MEDIA_SOUND = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
         private val MEDIA = setOf(
             AudioAttributes.USAGE_MEDIA,
             AudioAttributes.USAGE_GAME,

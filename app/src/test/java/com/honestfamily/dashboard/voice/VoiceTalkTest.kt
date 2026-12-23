@@ -42,6 +42,10 @@ class VoiceTalkTest {
             if (!stopped) log.add(clip)
         }
 
+        override fun vanish() {
+            log.add("vanish")
+        }
+
         override fun send(recording: Recording): Answer {
             log.add("send ${recording.clientId}")
             return answers.removeFirst()
@@ -126,8 +130,8 @@ class VoiceTalkTest {
     private val question = turn("change", "옮길까요?", listen = 8_000, change = "asked")
     private val made = turn("order", clip = "created", listen = 5_000, order = order("created"))
 
-    private fun run(host: FakeHost): List<String> {
-        VoiceTalk(host).run()
+    private fun run(host: FakeHost, woken: Boolean = false): List<String> {
+        VoiceTalk(host, woken).run()
         return host.log
     }
 
@@ -314,6 +318,63 @@ class VoiceTalkTest {
                 run(FakeHost(listOf(true, true), listOf(it, it)))
             )
         }
+    }
+
+    @Test
+    fun `called by a sound and nothing said, it ends without a word`() {
+        val host = FakeHost(listOf(false), emptyList())
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(listOf("ready", "listen called 5000", "vanish"), host.log)
+        assertTrue(talk.quiet)
+        assertEquals("nothing", talk.result)
+    }
+
+    @Test
+    fun `called by a sound and no words for us, it ends without a word`() {
+        listOf(turn("empty"), turn("ignored")).forEach {
+            val host = FakeHost(listOf(true), listOf(it))
+            val talk = VoiceTalk(host, true)
+            talk.run()
+            assertEquals(listOf("ready", "listen called 5000", "send c1", "drop c1", "vanish"), host.log)
+            assertTrue(talk.quiet)
+            assertEquals("misheard", talk.result)
+        }
+    }
+
+    @Test
+    fun `words the server could not read are asked once more after a call`() {
+        val unread = Answer(null, unreadable = true)
+        assertEquals(
+            listOf("ready", "listen called 5000", "send c1", "drop c1", "again", "listen called 5000", "send c2", "drop c2", "vanish"),
+            run(FakeHost(listOf(true, true), listOf(unread, unread)), true)
+        )
+        assertEquals(
+            listOf("again", "listen called 5000", "vanish"),
+            run(FakeHost(listOf(true, false), listOf(unread)), true).takeLast(3)
+        )
+    }
+
+    @Test
+    fun `after a call the talk itself is the same`() {
+        val host = FakeHost(listOf(true, true, false), listOf(question, turn("changed", "옮겼어요.", listen = 5_000, change = "done")))
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(
+            listOf("ready", "listen called 5000", "send c1", "drop c1", "show change", "speak 옮길까요?", "listen reply 8000", "reply 9 c2"),
+            host.log.take(8)
+        )
+        assertEquals("listen more 5000", host.log.last())
+        assertFalse(talk.quiet)
+    }
+
+    @Test
+    fun `called again while the first words are recorded, nothing is counted as quiet`() {
+        val host = FakeHost(listOf(true), emptyList(), againAt = 1)
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(listOf("ready", "listen called 5000"), host.log)
+        assertFalse(talk.quiet)
     }
 
     @Test

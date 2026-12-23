@@ -192,6 +192,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private fun toggle(on: Boolean) {
         if (!on) {
             VoicePrefs.setOn(this, false)
+            ListenLog.add(this, "stop", "why" to "switch")
             VoiceService.running?.settleSoon()
             render()
             return
@@ -341,6 +342,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
         extra.removeAllViews()
         val on = VoicePrefs.on(this) && VoiceCenter.micAllowed(this)
         val free = Battery.free(this)
+        val learned = VoiceProfile.learned(this)
         val notices = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (free) {
@@ -348,9 +350,14 @@ class VoiceSettingsActivity : AppCompatActivity() {
         } else {
             row(checks, "배터리 제한 풀기", "안 풀면 폰이 몇 시간 뒤에 듣기를 꺼요", "풀기") { openBattery() }
         }
+        if (learned) {
+            row(checks, getString(R.string.voice_learned), getString(R.string.voice_learned_hint), null) { openLearn() }
+        } else {
+            row(checks, getString(R.string.voice_learn_title), "익혀 두면 말로도 허락할 수 있어요. 옆 사람이 “응” 해도 바뀌지 않아요", "익히기") { openLearn() }
+        }
         if (!notices) row(checks, "알림 켜기", "듣기가 꺼지거나 늦게 찾은 답이 있으면 알려 드려요", "켜기") { openNoticeSettings() }
         if (!mayLightUp()) row(checks, "꺼진 화면에 대답 띄우기", "화면이 꺼져 있을 때 불러도 화면에 보여 드려요", "켜기") { openLightUp() }
-        mustTitle.setText(if (free && notices) R.string.voice_checks_done else R.string.voice_checks_title)
+        mustTitle.setText(if (free && learned && notices && mayLightUp()) R.string.voice_checks_done else R.string.voice_checks_title)
         must.visibility = if (on) View.VISIBLE else View.GONE
         val chosen = Assistant.chosen(this)
         row(
@@ -376,6 +383,10 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     private fun openAssistant() {
         if (!tryStart(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) tryStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+    }
+
+    private fun openLearn() {
+        startActivity(Intent(this, VoiceLearnActivity::class.java))
     }
 
     private fun openNoticeSettings() {

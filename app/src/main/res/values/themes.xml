@@ -65,6 +65,13 @@
         <item name="android:textColor">@color/widget_rose</item>
     </style>
 
+    <style name="Widget.HFDashboard.VoiceButton.Text">
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/voice_text_accent</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:maxLines">2</item>
+    </style>
+
     <style name="Widget.HFDashboard.VoiceSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
         <item name="android:thumb">@drawable/switch_voice_thumb</item>
         <item name="track">@drawable/switch_voice_track</item>

@@ -68,7 +68,13 @@ class SpeechEndTest {
 
     @Test
     fun `it stops at the longest length`() {
-        listOf(Listening.REPLY to 10_000L, Listening.MORE to 60_000L, Listening.FIRST to 180_000L).forEach { (how, most) ->
+        listOf(
+            Listening.REPLY to 10_000L,
+            Listening.MORE to 60_000L,
+            Listening.FIRST to 180_000L,
+            Listening.CALLED to 180_000L,
+            Listening.READ to 20_000L,
+        ).forEach { (how, most) ->
             val end = SpeechEnd(how, 8_000)
             end.feed(5_000, 0.02f)
             assertEquals(SpeechEnd.Step.SPEAKING, end.feed(most, 0.95f))
@@ -129,7 +135,7 @@ class SpeechEndTest {
 
     @Test
     fun `a television from the start ends at the short limit`() {
-        listOf(Listening.FIRST to 30_000L, Listening.MORE to 15_000L).forEach { (how, most) ->
+        listOf(Listening.FIRST to 30_000L, Listening.CALLED to 8_000L, Listening.MORE to 15_000L).forEach { (how, most) ->
             val talk = Talk(SpeechEnd(how, 8_000, CALL))
             talk.speak(60_000, CALL * lower(15))
             assertTrue("$how ${talk.doneAt}", talk.doneAt in most..most + 500)
@@ -149,6 +155,43 @@ class SpeechEndTest {
         val talk = Talk(SpeechEnd(Listening.FIRST, 8_000))
         talk.speak(60_000, 200.0)
         assertEquals(-1, talk.doneAt)
+    }
+
+    @Test
+    fun `a doubtful call is not held by speech that never pauses`() {
+        val talk = Talk(SpeechEnd(Listening.CALLED, 5_000, CALL, stray = { true }))
+        talk.speak(60_000, CALL)
+        assertTrue("${talk.doneAt}", talk.doneAt in 12_000..12_500)
+        assertTrue(talk.end.capped)
+    }
+
+    @Test
+    fun `a clear call may talk as long as it likes`() {
+        var asked = 0
+        val talk = Talk(SpeechEnd(Listening.CALLED, 5_000, CALL, stray = { asked++ > 0 }))
+        talk.speak(60_000, CALL)
+        assertEquals(-1, talk.doneAt)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `a doubtful call with a normal request ends at its pause`() {
+        val talk = Talk(SpeechEnd(Listening.CALLED, 5_000, CALL, stray = { true }))
+        talk.speak(3_000, CALL)
+        talk.quiet(5_000)
+        assertTrue("${talk.doneAt}", talk.doneAt in 4_400..4_800)
+        assertFalse(talk.end.capped)
+    }
+
+    @Test
+    fun `a full stop inside a sentence read aloud does not end it`() {
+        val end = SpeechEnd(Listening.READ, 15_000)
+        end.feed(1_100, 0.95f)
+        assertEquals(SpeechEnd.Step.SPEAKING, end.feed(1_900, 0.03f))
+        end.feed(2_400, 0.95f)
+        assertEquals(SpeechEnd.Step.SPEAKING, end.feed(1_200, 0.03f))
+        assertEquals(SpeechEnd.Step.DONE, end.feed(300, 0.03f))
+        assertFalse(end.capped)
     }
 
     @Test

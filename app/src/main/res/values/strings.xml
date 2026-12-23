@@ -53,8 +53,8 @@
     <string name="voice_switch">부르면 대답하기</string>
     <string name="voice_talk_now">지금 말하기</string>
     <string name="voice_practice">부르기 연습</string>
-    <string name="voice_checks_title">계속 들으려면 꼭 해 주세요</string>
-    <string name="voice_checks_done">계속 듣기</string>
+    <string name="voice_checks_title">먼저 해 주세요</string>
+    <string name="voice_checks_done">준비가 끝났어요</string>
     <string name="voice_earphone_title">버즈·이어폰</string>
     <string name="voice_earphone_switch">이어폰 마이크로도 듣기</string>
     <string name="voice_earphone_hint">이어폰을 낀 채 부르면 돼요. 음악·영상·운동 타이머를 쓰는 중이거나 폰 화면이 켜져 있으면 폰에 대고 불러 주세요.</string>
@@ -79,10 +79,10 @@
     <string name="voice_cancel">등록 취소</string>
     <string name="voice_open_issue">이슈 보기</string>
     <string name="voice_on">켜기</string>
-    <string name="voice_know_change">일정이나 할 일을 바꾸거나 지울 때는 무엇을 바꾸는지 먼저 말하고 물어봐요. “응”이라고 하거나 화면 단추를 눌러야 바뀌어요.</string>
+    <string name="voice_know_change">일정이나 할 일을 바꾸거나 지울 때는 무엇을 바꾸는지 먼저 말하고 물어봐요. 화면 단추를 눌러야 바뀌고, 목소리를 익혀 두면 “응, 그렇게 해 줘”라고 말해도 돼요.</string>
     <string name="voice_know_money">돈 이야기는 이어폰을 꼈을 때만 소리로 말하고, 아니면 화면에만 보여 드려요.</string>
     <string name="voice_know_after">이슈를 등록한 뒤 조금 더 들어요. “취소해”라고 하면 취소되고, 조용하면 바로 일을 시작해요. 시작한 뒤에는 알림에서 취소하세요.</string>
-    <string name="voice_know_anyone">누가 불러도 대답해요. 바꾸거나 지우는 일은 시킨 사람의 목소리인지도 확인해요.</string>
+    <string name="voice_know_anyone">누가 불러도 대답해요. 하지만 바꾸거나 지우는 일을 말로 허락하는 건 익혀 둔 내 목소리만 돼요.</string>
     <string name="voice_know_private">부르기 전에 들리는 소리는 폰 밖으로 보내거나 저장하지 않아요.</string>
     <string name="voice_know_battery">늘 듣고 있어서 폰과 이어폰 배터리를 더 써요. 안 쓸 때는 위에서 꺼 두세요.</string>
     <string name="voice_know_mark">듣는 동안 화면 맨 위에 마이크 표시나 초록 점이 보여요.</string>
@@ -97,6 +97,33 @@
     <string name="voice_unlock">잠금 풀고 보기</string>
     <string name="voice_private">돈 이야기라서 화면에 적어 뒀어요</string>
     <string name="voice_locked">잠금을 풀면 보여요</string>
-    <string name="voice_more_reply">“응” 또는 “아니”라고 말하거나\n아래 단추를 눌러 주세요</string>
+    <string name="voice_more_reply">“응, 그렇게 해 줘” 또는 “아니”라고\n말하거나 아래 단추를 눌러 주세요</string>
+    <string name="voice_more_press">아래 단추를 눌러 주세요</string>
     <string name="voice_more_turn">이어서 말씀하셔도 돼요</string>
+    <string name="voice_learn_title">내 목소리 익히기</string>
+    <string name="voice_learn_intro">문장 6개를 소리 내어 읽어 주세요. 40초쯤 걸려요.\n“응, 그렇게 해 줘”라고 말로 허락하실 때 내 목소리인지 확인하는 데만 써요.</string>
+    <string name="voice_learn_private">목소리는 이 폰 안에만 남아요. 밖으로 보내지 않고, 언제든 지울 수 있어요.</string>
+    <string name="voice_learn_start">시작</string>
+    <string name="voice_learn_next">다 읽으면 저절로 넘어가요</string>
+    <string name="voice_learn_short">조금 짧게 들렸어요. 한 번 더 읽어 주세요.</string>
+    <string name="voice_learn_mixed">다른 소리가 섞였어요. 조용한 곳에서 한 번 더 읽어 주세요.</string>
+    <string name="voice_learn_silent">말소리가 안 들렸어요. 소리 내어 읽어 주세요.</string>
+    <string name="voice_learn_stopped">다 읽지 못해서 멈췄어요. 처음부터 다시 읽어 주세요.</string>
+    <string name="voice_learn_measuring">목소리를 확인하고 있어요</string>
+    <string name="voice_learn_done">목소리를 익혔어요</string>
+    <string name="voice_learn_done_hint">이제 물어보면 “응, 그렇게 해 줘”라고 말로 답하셔도 돼요.</string>
+    <string name="voice_learned">내 목소리를 익혔어요</string>
+    <string name="voice_learned_hint">말로 허락할 때 내 목소리인지 확인해요</string>
+    <string name="voice_learn_again">다시 익히기</string>
+    <string name="voice_learn_erase">지우기</string>
+    <string name="voice_learn_erased">익힌 목소리를 지웠어요</string>
+    <string name="voice_learn_from_card">말로도 허락하려면 목소리 익히기</string>
+    <string-array name="voice_learn_lines">
+        <item>오늘 일정 중에서 마감이 급한 것부터 차례대로 알려 줘.</item>
+        <item>치과 예약 시간을 모레 오후 세 시로 옮겨 주고, 제목도 고쳐 줘.</item>
+        <item>이번 달에 들어올 돈이 모두 얼마인지 하나씩 말해 줘.</item>
+        <item>응, 그렇게 해 줘. 그리고 방금 바꾼 거 다시 한번 읽어 줘.</item>
+        <item>오늘 할 운동이 뭔지, 몇 킬로로 몇 번씩 하는지 알려 줘.</item>
+        <item>응, 그렇게 해 줘. 고마워, 나머지는 이따가 다시 물어볼게.</item>
+    </string-array>
 </resources>

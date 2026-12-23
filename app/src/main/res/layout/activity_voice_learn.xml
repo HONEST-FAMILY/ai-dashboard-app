@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/collector_bg"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/voice_side"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/voice_side"
+        android:paddingBottom="24dp">
+
+        <ImageView
+            android:id="@+id/button_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-14dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/voice_back"
+            android:padding="10dp"
+            android:src="@drawable/ic_chevron_left"
+            android:tint="@color/collector_text" />
+
+        <TextView
+            android:id="@+id/text_learn_title"
+            style="@style/Widget.HFDashboard.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/voice_learn_title"
+            android:textColor="@color/collector_text"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/text_learn_note"
+            style="@style/Widget.HFDashboard.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:accessibilityLiveRegion="polite"
+            android:lineSpacingExtra="3dp"
+            android:textColor="@color/voice_text_accent"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/text_learn_body"
+            style="@style/Widget.HFDashboard.VoiceHint"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="4dp"
+            android:text="@string/voice_learn_intro"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/text_learn_promise"
+            style="@style/Widget.HFDashboard.VoiceHint"
+            android:layout_marginTop="14dp"
+            android:text="@string/voice_learn_private" />
+
+        <TextView
+            android:id="@+id/text_learn_line"
+            style="@style/Widget.HFDashboard.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:lineSpacingExtra="8dp"
+            android:textColor="@color/collector_text"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <com.honestfamily.dashboard.voice.VoiceWave
+            android:id="@+id/wave_learn"
+            android:layout_width="150dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="28dp"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/text_learn_next"
+            style="@style/Widget.HFDashboard.VoiceHint"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:text="@string/voice_learn_next"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/button_learn_first"
+            style="@style/Widget.HFDashboard.VoiceButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/voice_learn_start"
+            android:textSize="17sp" />
+
+        <Button
+            android:id="@+id/button_learn_second"
+            style="@style/Widget.HFDashboard.VoiceButton.Plain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:minHeight="56dp"
+            android:textSize="17sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

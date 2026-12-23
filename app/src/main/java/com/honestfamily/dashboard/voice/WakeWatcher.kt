@@ -26,6 +26,18 @@ class WakeWatcher(
     var loudness = 0.0
         private set
 
+    @Volatile
+    var missed = 0f
+        private set
+
+    var strict: Boolean
+        get() = decider.strict
+        set(value) {
+            decider.strict = value
+        }
+
+    val level: Float get() = decider.level
+
     val awake: Boolean get() = awakeSamples > 0
 
     @Synchronized
@@ -36,15 +48,17 @@ class WakeWatcher(
         val wasAwake = awake
         if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
         var heard = false
+        missed = 0f
         val take: (Float) -> Unit = {
             score = maxOf(score * FALL, it)
             if (decider.push(it)) heard = true
+            missed = maxOf(missed, decider.missed)
         }
         when {
             awake && !wasAwake -> {
                 scorer.reset()
                 decider.reset()
-                val before = remembered()
+                val before = remembered(REPLAY)
                 scorer.accept(before, before.size, take)
                 scorer.accept(pcm, length, take)
             }
@@ -54,6 +68,9 @@ class WakeWatcher(
         remember(pcm, length)
         return heard
     }
+
+    @Synchronized
+    fun lately(): ShortArray = remembered(PAST)
 
     @Synchronized
     fun loudestSecond(): Double = sqrt(powers.loudest(SECOND_BLOCKS))
@@ -85,14 +102,16 @@ class WakeWatcher(
         pastSize = minOf(past.size, pastSize + length)
     }
 
-    private fun remembered(): ShortArray {
-        val start = (pastAt - pastSize + past.size) % past.size
-        return ShortArray(pastSize) { past[(start + it) % past.size] }
+    private fun remembered(most: Int): ShortArray {
+        val size = minOf(most, pastSize)
+        val start = (pastAt - size + past.size) % past.size
+        return ShortArray(size) { past[(start + it) % past.size] }
     }
 
     companion object {
         const val GATE = 40.0
-        private const val PAST = 16000 * 2
+        private const val PAST = 16000 * 3
+        private const val REPLAY = 16000 * 2
         private const val STAY_AWAKE = 16000 * 3
         private const val FALL = 0.85f
         private const val CALL_BLOCKS = 25

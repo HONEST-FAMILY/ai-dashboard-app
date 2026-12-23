@@ -16,6 +16,7 @@ interface TalkHost {
     val called: Boolean
     fun listen(how: Listening, waitMs: Long): Recording?
     fun play(clip: String)
+    fun vanish()
     fun send(recording: Recording): Answer
     fun reply(change: VoiceChange, recording: Recording): Answer
     fun show(turn: VoiceTurn)
@@ -31,12 +32,15 @@ interface TalkHost {
     fun forget(recording: Recording)
 }
 
-class VoiceTalk(private val host: TalkHost) {
+class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) {
     private var order: VoiceOrder? = null
     private var cut = false
     private var sure = true
 
     var result = "nothing"
+        private set
+
+    var quiet = false
         private set
 
     fun run() {
@@ -49,9 +53,9 @@ class VoiceTalk(private val host: TalkHost) {
     private fun open(): VoiceTurn? {
         for (time in 0..1) {
             if (host.stopped) return null
-            val recording = host.listen(Listening.FIRST, FIRST_WAIT_MS)
+            val recording = if (woken) host.listen(Listening.CALLED, CALLED_WAIT_MS) else host.listen(Listening.FIRST, FIRST_WAIT_MS)
             if (recording == null) {
-                if (!host.stopped) host.play(NOTHING)
+                giveUp()
                 return null
             }
             val answer = host.send(recording)
@@ -65,7 +69,11 @@ class VoiceTalk(private val host: TalkHost) {
                 answer.unreadable || turn?.misheard == true -> {
                     result = "misheard"
                     host.drop(recording)
-                    host.play(if (time == 0) AGAIN else NOTHING)
+                    if (time > 0 || (woken && turn != null)) {
+                        giveUp()
+                        return null
+                    }
+                    host.play(AGAIN)
                 }
                 turn != null -> {
                     host.drop(recording)
@@ -93,6 +101,12 @@ class VoiceTalk(private val host: TalkHost) {
             }
         }
         return null
+    }
+
+    private fun giveUp() {
+        if (host.stopped) return
+        quiet = woken
+        if (woken) host.vanish() else host.play(NOTHING)
     }
 
     private fun goOn(first: VoiceTurn) {
@@ -197,6 +211,7 @@ class VoiceTalk(private val host: TalkHost) {
         private const val NEED_PROJECT = "need_project"
         private val OPEN = setOf("created", NEED_PROJECT)
         private const val FIRST_WAIT_MS = 8_000L
+        private const val CALLED_WAIT_MS = 5_000L
         private const val MAX_TURNS = 12
     }
 }
