@@ -1,13 +1,16 @@
 package com.honestfamily.dashboard.voice
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -38,6 +41,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     private lateinit var madeText: TextView
     private lateinit var scroll: ScrollView
     private lateinit var rows: LinearLayout
+    private lateinit var changes: LinearLayout
     private lateinit var rest: TextView
     private lateinit var buttons: LinearLayout
     private lateinit var firstButton: Button
@@ -51,8 +55,15 @@ class VoiceTalkActivity : AppCompatActivity() {
     private var kept: VoiceTurn? = null
     private var trouble: String? = null
     private var working = false
+    private var leaving = false
     private var drawn: Any? = null
     private val changed: () -> Unit = { runOnUiThread { render() } }
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF && secret()) finish() else render()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +80,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         madeText = findViewById(R.id.text_voice_made)
         scroll = findViewById(R.id.voice_scroll)
         rows = findViewById(R.id.list_voice_rows)
+        changes = findViewById(R.id.list_voice_changes)
         rest = findViewById(R.id.text_voice_rest)
         buttons = findViewById(R.id.voice_buttons)
         firstButton = findViewById(R.id.button_voice_first)
@@ -79,11 +91,18 @@ class VoiceTalkActivity : AppCompatActivity() {
         learnButton.setOnClickListener { unlocked { learn() } }
         onBackPressedDispatcher.addCallback(this) { close() }
         findViewById<View>(R.id.voice_card).setOnClickListener { }
+        title.revealOnFocusHint = false
         if (resources.configuration.fontScale >= BIG_TEXT) stack()
         madeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, MADE_SIZE * minOf(resources.configuration.fontScale, MADE_MOST))
         asked = savedInstanceState != null || intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)
         openKept(savedInstanceState?.getLong(EXTRA_TURN) ?: intent.getLongExtra(EXTRA_TURN, 0))
         VoiceCenter.listen(changed)
+        ContextCompat.registerReceiver(
+            this,
+            screen,
+            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun onResume() {
@@ -98,7 +117,10 @@ class VoiceTalkActivity : AppCompatActivity() {
                 return
             }
             val by = if (intent.action == null) VoiceService.BUTTON else VoiceService.ASSIST
-            if (!VoiceCenter.talking) VoiceService.talk(this, by)
+            if (!VoiceCenter.talking) {
+                VoiceCenter.change { it.copy(turn = null, clip = null, note = null) }
+                VoiceService.talk(this, by)
+            }
         }
         render()
     }
@@ -114,7 +136,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         overLock(intent)
         touched = false
         trouble = null
-        handler.removeCallbacksAndMessages(null)
+        stay()
         val id = intent.getLongExtra(EXTRA_TURN, 0)
         openKept(id)
         if (id == 0L && !intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)) asked = false
@@ -128,17 +150,32 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         VoiceCenter.unlisten(changed)
-        handler.removeCallbacksAndMessages(null)
+        unregisterReceiver(screen)
+        stay()
         super.onDestroy()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             touched = true
-            handler.removeCallbacksAndMessages(null)
+            stay()
+            if (secret()) closeIn(SECRET_MS)
         }
         return super.dispatchTouchEvent(event)
     }
+
+    private fun closeIn(ms: Long) {
+        if (leaving) return
+        leaving = true
+        handler.postDelayed({ finish() }, ms)
+    }
+
+    private fun stay() {
+        leaving = false
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun secret(): Boolean = !VoiceCenter.talking && (if (keptId == 0L) VoiceCenter.state.turn else kept)?.private == true
 
     private fun overLock(intent: Intent) {
         val watching = intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)
@@ -177,13 +214,14 @@ class VoiceTalkActivity : AppCompatActivity() {
         if (keptId != 0L && !VoiceCenter.talking) {
             still()
             show(kept)
+            if (kept?.private == true) closeIn(SECRET_MS)
             return
         }
         keptId = 0
         if (VoiceCenter.talking || state.note != null) trouble = state.note
         if (VoiceCenter.talking) {
             talked = true
-            handler.removeCallbacksAndMessages(null)
+            stay()
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -223,9 +261,11 @@ class VoiceTalkActivity : AppCompatActivity() {
                 else -> say(getString(R.string.voice_ready), "")
             }
         }
-        if (talked && !VoiceCenter.talking && !touched) {
-            handler.removeCallbacksAndMessages(null)
-            handler.postDelayed({ finish() }, if (turn == null && state.note != null) CLOSE_NOTE_MS else stayMs(turn))
+        if (!talked || VoiceCenter.talking) return
+        when {
+            turn?.private == true && !lit() -> finish()
+            !touched -> closeIn(if (turn == null && state.note != null) CLOSE_NOTE_MS else stayMs(turn))
+            turn?.private == true -> closeIn(SECRET_MS)
         }
     }
 
@@ -243,8 +283,10 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun clear() {
         drawn = null
+        title.setTextIsSelectable(false)
         heard.visibility = View.GONE
         rows.visibility = View.GONE
+        changes.visibility = View.GONE
         rest.visibility = View.GONE
         buttons.visibility = View.GONE
         learnButton.visibility = View.GONE
@@ -261,14 +303,16 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         val hidden = turn.private && locked()
+        title.setTextIsSelectable(!locked())
         val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this))
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
         drawn = now
+        if (fresh && !touched) stay()
         val order = turn.order.takeIf { turn.question == null }
         val change = turn.change
         val made = order?.made == true && !order.cancelled && order.status != "need_project"
-        val done = turn.kind == "changed" || turn.kind == "added"
+        val done = (turn.kind == "changed" || turn.kind == "added") && !turn.aside
         madeMark.visibility = if (!hidden && (made || done)) View.VISIBLE else View.GONE
         madeText.setText(if (made) R.string.voice_made else R.string.voice_done)
         wave.visibility = if (madeMark.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
@@ -278,8 +322,8 @@ class VoiceTalkActivity : AppCompatActivity() {
             order != null && order.status == "need_project" -> "어느 프로젝트인지 말씀해 주세요"
             made -> order.title.orEmpty()
             turn.failed -> "지금은 못 했어요"
-            turn.question != null && turn.kind != "unsure" -> turn.question?.ask ?: turn.say.orEmpty()
-            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip].orEmpty()
+            turn.kind == "change" && turn.question != null -> turn.question?.ask ?: turn.say.orEmpty()
+            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask.orEmpty()
         }
         val under = when {
             trouble != null -> trouble.orEmpty()
@@ -301,19 +345,18 @@ class VoiceTalkActivity : AppCompatActivity() {
         title.textSize = if (long) 19f else 22f
         detail.gravity = title.gravity
         say(words, under)
-        draw(if (hidden) null else turn, change)
+        draw(turn.takeIf { !hidden })
         act(turn, hidden)
         if (fresh) scroll.scrollTo(0, 0)
     }
 
-    private fun draw(turn: VoiceTurn?, change: VoiceChange?) {
+    private fun draw(turn: VoiceTurn?) {
+        val change = turn?.change?.takeIf { it.asked || turn.kind == "changed" }
         rows.removeAllViews()
-        if (turn != null && change != null && (change.asked || turn.kind == "changed")) {
-            change.rows.forEach { row -> rows.addView(changeRow(row)) }
-        } else {
-            turn?.items.orEmpty().forEach { item -> rows.addView(itemRow(item)) }
-        }
-        rows.visibility = if (rows.childCount > 0) View.VISIBLE else View.GONE
+        changes.removeAllViews()
+        if (change == null || turn.aside) turn?.items.orEmpty().forEach { item -> rows.addView(itemRow(item)) }
+        change?.rows.orEmpty().forEach { row -> changes.addView(changeRow(row)) }
+        listOf(rows, changes).forEach { it.visibility = if (it.childCount > 0) View.VISIBLE else View.GONE }
         val left = turn?.more ?: 0
         rest.text = "이 밖에 ${left}개가 더 있어요"
         rest.visibility = if (left > 0) View.VISIBLE else View.GONE
@@ -339,7 +382,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     }
 
     private fun changeRow(row: ChangeRow): View {
-        val view = LayoutInflater.from(this).inflate(R.layout.item_voice_change, rows, false)
+        val view = LayoutInflater.from(this).inflate(R.layout.item_voice_change, changes, false)
         view.findViewById<TextView>(R.id.text_change_title).text = row.title
         view.findViewById<TextView>(R.id.text_change_before).apply {
             text = row.before
@@ -357,7 +400,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         val question = turn.question
         val change = turn.change
         when {
-            hidden -> pair(null, getString(R.string.voice_unlock) to { unlocked { } })
+            hidden -> pair(null, getString(R.string.voice_unlock) to { unlocked { render() } })
             question != null -> pair(
                 question.no to { press(Press.Act.NO, question) },
                 question.yes to { press(Press.Act.YES, question) },
@@ -367,7 +410,7 @@ class VoiceTalkActivity : AppCompatActivity() {
                 getString(R.string.voice_ok) to { close() },
             )
             order != null && order.cancelMs(System.currentTimeMillis()) > 0 -> pair(
-                getString(R.string.voice_cancel) to { unlocked { cancelOrder(order) } },
+                getString(R.string.voice_cancel) to { withdraw(order) },
                 getString(R.string.voice_open_issue) to { unlocked { open(order.issueUrl) } },
             )
             order != null && order.made && !order.cancelled ->
@@ -417,6 +460,8 @@ class VoiceTalkActivity : AppCompatActivity() {
         detail.visibility = if (second.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    private fun lit(): Boolean = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+
     private fun locked(): Boolean = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     private fun unlocked(work: () -> Unit) {
@@ -455,11 +500,14 @@ class VoiceTalkActivity : AppCompatActivity() {
         if (act == Press.Act.NO) carry(press, live) else unlocked { carry(press, live) }
     }
 
+    private fun joined(press: Press, live: Boolean): Boolean {
+        if (!live || keptId != 0L || !VoiceCenter.talking || VoiceService.running?.press(press) != true) return false
+        touched = false
+        return true
+    }
+
     private fun carry(press: Press, live: Boolean) {
-        if (live && keptId == 0L && VoiceCenter.talking && VoiceService.running?.press(press) == true) {
-            touched = false
-            return
-        }
+        if (joined(press, live)) return
         if (VoiceCenter.talking) VoiceService.running?.hush()
         touched = true
         working = true
@@ -484,8 +532,14 @@ class VoiceTalkActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun cancelOrder(order: VoiceOrder) {
+    private fun withdraw(order: VoiceOrder) {
+        val live = !locked()
+        unlocked { cancelOrder(order, live) }
+    }
+
+    private fun cancelOrder(order: VoiceOrder, live: Boolean) {
         VoiceService.running?.leaveOut(order.id)
+        if (joined(Press(Press.Act.CANCEL, order.id), live)) return
         working = true
         render()
         val app = applicationContext
@@ -497,7 +551,7 @@ class VoiceTalkActivity : AppCompatActivity() {
                     OrderReceiver.afterCancel(app, after)
                     kept = kept?.after(after)
                 } else {
-                    trouble = "연결이 안 돼서 취소를 못 했어요. 이슈 화면에서 취소해 주세요"
+                    trouble = getString(R.string.voice_not_cancelled)
                 }
                 render()
             }
@@ -516,6 +570,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         private const val CLOSE_ANSWER_MS = 6_000L
         private const val CLOSE_QUESTION_MS = 30_000L
         private const val CLOSE_NOTE_MS = 10_000L
+        private const val SECRET_MS = 60_000L
         private const val READ_LETTER_MS = 60L
         private const val READ_ROW_MS = 1_500L
         private val SHORT = mapOf("changed" to "바꿨어요", "added" to "적어 뒀어요", "cancelled" to "취소했어요")

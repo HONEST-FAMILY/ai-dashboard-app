@@ -5,8 +5,8 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 
-class Press(val act: Act, val change: Long, val code: String? = null) {
-    enum class Act(val path: String) { YES("approve"), NO("decline"), UNDO("undo") }
+class Press(val act: Act, val id: Long, val code: String? = null) {
+    enum class Act(val path: String) { YES("approve"), NO("decline"), UNDO("undo"), CANCEL("cancel") }
 
     companion object {
         fun needsUnlock(context: Context): Boolean {

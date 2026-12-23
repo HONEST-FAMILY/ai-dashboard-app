@@ -105,6 +105,60 @@ class VoiceTurnTest {
         assertNull(both.told)
     }
 
+    @Test
+    fun `an answer that asks the open question again keeps its own words and list`() {
+        val again = turn(
+            """{"id":41,"status":"done","kind":"answer","trigger":"reply","say":"내일은 하나예요. 아까 그 일정을 옮길까요?","listen_ms":8000,"reply_to":"change",
+            "items":[{"ref":"s3","type":"schedule","title":"도서관에 책 돌려주기"}],
+            "change":{"id":9,"status":"asked","ask":"옮길까요?","yes":"옮기기","no":"안 하기","rows":[{"title":"치과 예약","before":"24일","after":"26일"}]}}"""
+        )!!
+        assertTrue(again.aside)
+        assertEquals("내일은 하나예요. 아까 그 일정을 옮길까요?", again.words)
+        assertEquals("도서관에 책 돌려주기", again.items.single().title)
+        assertEquals("옮기기", again.question!!.yes)
+        assertFalse(turn("""{"id":42,"status":"done","kind":"change","change":{"id":9,"status":"asked"}}""")!!.aside)
+        assertFalse(turn("""{"id":43,"status":"done","kind":"unsure","change":{"id":9,"status":"asked"}}""")!!.aside)
+        assertFalse(turn("""{"id":44,"status":"done","kind":"answer","change":{"id":9,"status":"done"}}""")!!.aside)
+    }
+
+    @Test
+    fun `kinds of lines the app does not know are shown by their words`() {
+        val turn = turn(
+            """{"id":45,"status":"done","kind":"answer","trigger":"press","say":"세 줄이에요.","new_field":{"a":1},"items":[
+            {"ref":"k7","type":"contract","title":"홈페이지 계약"},{"ref":"b3","type":"build","title":"우리회사 홈페이지","state":"시안"},
+            {"type":"leave","title":"연차","sub":"12월 28일 하루","state":"승인됨","tone":"new_tone"}]}"""
+        )!!
+        assertEquals(listOf("홈페이지 계약", "우리회사 홈페이지", "연차"), turn.items.map { it.title })
+        assertEquals("", turn.items.last().ref)
+        assertNull(turn.items.last().url)
+        assertEquals("승인됨", turn.items.last().state)
+    }
+
+    @Test
+    fun `an unknown project can be asked in its own words`() {
+        val asked = turn(
+            """{"id":46,"status":"done","kind":"order","clip":null,"say":"이슈로 적어 뒀는데 '가나다'는 프로젝트 목록에 없어요. 어느 프로젝트에 넣을까요?","listen_ms":8000,
+            "reply_to":"turn","order":{"id":7,"status":"need_project","clip":null,"say":"이슈로 적어 뒀는데 '가나다'는 프로젝트 목록에 없어요. 어느 프로젝트에 넣을까요?","issue":{"id":4}}}"""
+        )!!
+        assertTrue(asked.told!!.startsWith("이슈로 적어 뒀는데"))
+        assertNull(asked.clip)
+        assertEquals(8_000L, asked.listenMs)
+    }
+
+    @Test
+    fun `an issue taken back by the button is told in the words of the issue`() {
+        val made = turn(
+            """{"id":47,"status":"done","kind":"order","clip":"created","say":"제목은 로그인 고치기.","listen_ms":5000,
+            "order":{"id":7,"status":"created","clip":"created","say":"제목은 로그인 고치기.","title":"로그인 고치기","issue":{"id":4}}}"""
+        )!!
+        assertFalse(made.ofOrder)
+        val gone = made.withdrawn(order("""{"id":7,"status":"cancelled","clip":"cancelled","say":null,"title":"로그인 고치기","issue":{"id":4}}"""), 5_000)
+        assertEquals(listOf("cancelled", "cancelled", null, 5_000L, "turn"), listOf(gone.kind, gone.clip, gone.say, gone.listenMs, gone.replyTo))
+        val late = made.withdrawn(order("""{"id":7,"status":"ended","clip":null,"say":"벌써 시작한 이슈라 그대로 뒀어요.","issue":{"id":4}}"""), 0)
+        assertEquals(listOf("order", null, "벌써 시작한 이슈라 그대로 뒀어요.", 0L), listOf(late.kind, late.clip, late.say, late.listenMs))
+        assertTrue(late.ofOrder)
+    }
+
     private fun order(text: String) = VoiceOrder.parse(JSONObject(text))!!
 
     private val noon = 1_798_081_200_000L

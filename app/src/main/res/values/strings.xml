@@ -99,6 +99,7 @@
     <string name="voice_locked">잠금을 풀면 보여요</string>
     <string name="voice_with_earphones">돈 이야기예요. 이어폰을 끼면 말로 알려 드려요.</string>
     <string name="voice_not_done">연결이 안 돼서 못 했어요. 다시 눌러 주세요</string>
+    <string name="voice_not_cancelled">연결이 안 돼서 취소를 못 했어요. 이슈 화면에서 취소해 주세요</string>
     <string name="voice_more_reply">“응, 그렇게 해 줘” 또는 “아니”라고\n말하거나 아래 단추를 눌러 주세요</string>
     <string name="voice_more_press">아래 단추를 눌러 주세요</string>
     <string name="voice_more_turn">이어서 말씀하셔도 돼요</string>

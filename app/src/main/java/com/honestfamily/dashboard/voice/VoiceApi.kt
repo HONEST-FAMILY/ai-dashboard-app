@@ -103,7 +103,7 @@ object VoiceApi {
     fun press(context: Context, press: Press, listen: Boolean): Reply {
         val body = JSONObject().put("code", press.code)
         if (listen) body.put("listen", 1)
-        return turnOf(post(context, "$CHANGES/${press.change}/${press.act.path}", body, BUTTON_READ_MS))
+        return turnOf(post(context, "$CHANGES/${press.id}/${press.act.path}", body, BUTTON_READ_MS))
     }
 
     fun start(context: Context, order: Long): VoiceOrder? =
