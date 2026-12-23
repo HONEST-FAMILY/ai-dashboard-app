@@ -24,6 +24,7 @@ class VoiceTalkTest {
         override var stopped = false
         override var dropped = false
         override var called = false
+        override var doubtful = false
 
         override fun listen(how: Listening, waitMs: Long): Recording? {
             log.add("listen ${how.name.lowercase()} $waitMs")
@@ -353,6 +354,12 @@ class VoiceTalkTest {
             listOf("again", "listen called 5000", "vanish"),
             run(FakeHost(listOf(true, false), listOf(unread)), true).takeLast(3)
         )
+    }
+
+    @Test
+    fun `after a doubtful call unreadable words end it at once`() {
+        val host = FakeHost(listOf(true), listOf(Answer(null, unreadable = true))).apply { doubtful = true }
+        assertEquals(listOf("ready", "listen called 5000", "send c1", "drop c1", "vanish"), run(host, true))
     }
 
     @Test

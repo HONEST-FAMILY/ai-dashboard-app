@@ -175,6 +175,15 @@ class SpeechEndTest {
     }
 
     @Test
+    fun `it goes on while it is not known yet whose speech it is`() {
+        var asked = 0
+        val talk = Talk(SpeechEnd(Listening.CALLED, 5_000, CALL, stray = { if (++asked < 20) null else true }))
+        talk.speak(60_000, CALL)
+        assertEquals(20, asked)
+        assertTrue("${talk.doneAt}", talk.doneAt in 12_500..13_200)
+    }
+
+    @Test
     fun `a doubtful call with a normal request ends at its pause`() {
         val talk = Talk(SpeechEnd(Listening.CALLED, 5_000, CALL, stray = { true }))
         talk.speak(3_000, CALL)

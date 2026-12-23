@@ -14,6 +14,7 @@ interface TalkHost {
     val stopped: Boolean
     val dropped: Boolean
     val called: Boolean
+    val doubtful: Boolean
     fun listen(how: Listening, waitMs: Long): Recording?
     fun play(clip: String)
     fun vanish()
@@ -69,7 +70,7 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
                 answer.unreadable || turn?.misheard == true -> {
                     result = "misheard"
                     host.drop(recording)
-                    if (time > 0 || (woken && turn != null)) {
+                    if (time > 0 || (woken && (turn != null || host.doubtful))) {
                         giveUp()
                         return null
                     }

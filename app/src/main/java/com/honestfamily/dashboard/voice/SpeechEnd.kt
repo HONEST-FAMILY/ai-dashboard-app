@@ -25,7 +25,7 @@ class SpeechEnd(
     private val waitMs: Long,
     call: Double = 0.0,
     private val frameMs: Long = SpeechDetector.FRAME_MS,
-    private val stray: (() -> Boolean)? = null,
+    private val stray: (() -> Boolean?)? = null,
 ) {
     enum class Step { WAITING, SPEAKING, DONE, NOTHING }
 
@@ -81,8 +81,9 @@ class SpeechEnd(
 
     private fun tooLong(ms: Long): Boolean {
         if (!looked && ms >= STRAY_MS && stray != null) {
-            looked = true
-            if (stray.invoke()) return true
+            val found = stray.invoke()
+            looked = found != null
+            if (found == true) return true
         }
         return ms >= if (reached || how.farMs == 0L) how.mostMs else how.farMs
     }

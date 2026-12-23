@@ -63,6 +63,8 @@ class VoiceService : Service(), TalkHost {
         @Volatile var match: Likeness? = null
         @Volatile var still = false
         @Volatile var met = false
+        @Volatile var unseen = false
+        @Volatile var voice: Float? = null
     }
 
     private class Tally {
@@ -143,7 +145,7 @@ class VoiceService : Service(), TalkHost {
 
     private val learning: Boolean get() = VoiceCenter.learning?.going == true
 
-    private val doubtful: Boolean get() = !trace.met && woken?.sure == false
+    override val doubtful: Boolean get() = !trace.met && woken?.sure == false
 
     override fun onCreate() {
         super.onCreate()
@@ -871,6 +873,7 @@ class VoiceService : Service(), TalkHost {
                 "locked" to locked,
                 "card" to VoiceCenter.cardOpen,
                 "learned" to VoiceProfile.learned(this),
+                "voice" to percent(trace.voice),
                 "match" to percent(trace.match?.match),
                 "match_ms" to trace.match?.ms,
                 "asker" to percent(trace.match?.asker),
@@ -890,12 +893,24 @@ class VoiceService : Service(), TalkHost {
         }
         if (!lit && mics.switch.ready) return
         val lightUp = !lit || locked()
+        if (lightUp && doubtful) {
+            val now = trace
+            now.unseen = true
+            main.postDelayed({ if (trace === now && busy.get() && !doubtful) seen(now) }, SURE_MS)
+            return
+        }
         if (!Assistant.chosen(this)) {
             notices.talking(lightUp)
             return
         }
         main.post { VoiceTalkActivity.open(this, true) }
         main.postDelayed({ if (busy.get() && !VoiceCenter.cardOpen) notices.talking(lightUp) }, CARD_MS)
+    }
+
+    private fun seen(now: Trace) {
+        if (!now.unseen) return
+        now.unseen = false
+        appear(false)
     }
 
     private fun locked(): Boolean = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
@@ -924,8 +939,9 @@ class VoiceService : Service(), TalkHost {
         val at = System.currentTimeMillis()
         val sound = OrderStore.soundFile(this, id)
         talkBy = chosen()
-        val stray = if (how == Listening.CALLED) ({ doubtful || around.sounding() }) else null
-        val taking = Capture(sound, detector, SpeechEnd(how, waitMs, woken?.loudness(talkBy) ?: 0.0, stray = stray))
+        lateinit var taking: Capture
+        val stray = if (how == Listening.CALLED) stray { taking.voiced } else null
+        taking = Capture(sound, detector, SpeechEnd(how, waitMs, woken?.loudness(talkBy) ?: 0.0, stray = stray))
         first?.reset()
         second?.reset()
         VoiceCenter.change { it.copy(phase = Phase.HEARING, asking = how == Listening.REPLY) }
@@ -952,6 +968,31 @@ class VoiceService : Service(), TalkHost {
         sayings[id] = Saying(stored, taking.voiced, talkBy, reply)
         if (how.opening) OrderStore.keep(this, stored)
         return Recording(id, taking.spokenMs, cut) to taking.loudest
+    }
+
+    private fun stray(said: () -> VoicedSound): () -> Boolean? {
+        val trace = trace
+        val mine = VoiceProfile.of(this)?.voice
+        var print: Future<FloatArray?>? = null
+        return look@{
+            val same = if (mine == null) {
+                null
+            } else {
+                val measured = print ?: match.later(said()).also { print = it }
+                if (!measured.isDone) return@look null
+                try {
+                    measured.get()?.let { VoicePrint.alike(it, mine) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            trace.voice = same
+            when {
+                same == null -> doubtful || around.sounding()
+                same >= MINE -> false
+                else -> same < NOT_MINE || doubtful || around.sounding()
+            }
+        }
     }
 
     override fun play(clip: String) {
@@ -1018,6 +1059,7 @@ class VoiceService : Service(), TalkHost {
     override fun show(turn: VoiceTurn) {
         VoiceCenter.remember(turn)
         trace.met = true
+        seen(trace)
         prefetch(turn)
         VoiceCenter.change { it.copy(turn = turn, clip = null, note = null, phase = Phase.ANSWERING, asking = false) }
         notices.turn(turn, true)
@@ -1255,6 +1297,9 @@ class VoiceService : Service(), TalkHost {
         private const val DEAF = 2.0
         private const val BOTH_HEAR_MS = 1_200L
         private const val CARD_MS = 800L
+        private const val SURE_MS = 400L
+        private const val MINE = 0.5f
+        private const val NOT_MINE = 0.3f
         private const val PRACTICE_GAP_MS = 1_500L
         private const val BRING_MS = 6_500L
         private const val TEST_LINK_MS = 9_000L

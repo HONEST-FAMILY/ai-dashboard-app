@@ -228,7 +228,7 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun stayMs(turn: VoiceTurn?): Long = when {
         turn == null -> CLOSE_MS
-        turn.question != null -> CLOSE_QUESTION_MS
+        turn.question != null || (turn.private && locked()) -> CLOSE_QUESTION_MS
         else -> CLOSE_ANSWER_MS + (turn.say?.length ?: 0) * READ_LETTER_MS + turn.items.size * READ_ROW_MS
     }
 
