@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.voice
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -30,9 +31,10 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         paint.strokeWidth = gap * 0.42f
         paint.color = ContextCompat.getColor(context, if (mode == Mode.STILL) R.color.voice_wave_still else R.color.voice_fill)
         val time = SystemClock.uptimeMillis() / 1000f
+        val still = !ValueAnimator.areAnimatorsEnabled()
         if (mode == Mode.THINKING) {
             dots(canvas, time)
-            postInvalidateOnAnimation()
+            again(still)
             return
         }
         val voice = (ln(1 + VoiceCenter.loudness.toFloat() / 60f) / 4.2f).coerceIn(0f, 1f)
@@ -45,13 +47,15 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 Mode.THINKING -> 0.12f
                 Mode.SPEAKING -> 0.12f + shape * (0.2f + 0.5f * wobble)
             }
-            heights[i] += (target - heights[i]) * 0.25f
+            heights[i] += (target - heights[i]) * if (still) 0.6f else 0.25f
             val x = gap * (i + 0.5f)
             val half = (height - paint.strokeWidth) * heights[i] / 2f
             canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
         }
-        if (mode != Mode.STILL || heights.any { it > 0.13f }) postInvalidateOnAnimation()
+        if (mode != Mode.STILL || heights.any { it > 0.13f }) again(still)
     }
+
+    private fun again(still: Boolean) = if (still) postInvalidateDelayed(STILL_MS) else postInvalidateOnAnimation()
 
     private fun dots(canvas: Canvas, time: Float) {
         val unit = resources.displayMetrics.density
@@ -65,5 +69,6 @@ class VoiceWave @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     companion object {
         private const val BARS = 15
         private const val DOT_GAP = 22f
+        private const val STILL_MS = 250L
     }
 }

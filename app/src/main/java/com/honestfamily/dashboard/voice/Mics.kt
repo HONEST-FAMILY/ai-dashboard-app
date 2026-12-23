@@ -11,8 +11,8 @@ class Mics(
     changed: () -> Unit,
 ) : MicHands {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val phoneEar = Ear("voice-ear") { pcm, length -> heard(Mic.PHONE, pcm, length) }
-    private val earphoneEar = Ear("voice-ear-2") { pcm, length -> heard(Mic.EARPHONE, pcm, length) }
+    private val phoneEar = Ear("voice-ear", true) { pcm, length -> heard(Mic.PHONE, pcm, length) }
+    private val earphoneEar = Ear("voice-ear-2", false) { pcm, length -> heard(Mic.EARPHONE, pcm, length) }
     private var absentAt = 0L
     private var present = false
 
@@ -30,6 +30,8 @@ class Mics(
     val earphoneBlocks: Long get() = earphoneEar.blocks
 
     val hollow: Long get() = phoneEar.hollow + earphoneEar.hollow
+
+    val revived: Long get() = phoneEar.revived
 
     val silenced: Boolean
         get() = when {

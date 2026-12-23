@@ -118,6 +118,7 @@ class VoiceService : Service(), TalkHost {
     private var countedPhone = 0L
     private var countedEarphone = 0L
     private var countedHollow = 0L
+    private var countedRevived = 0L
     private var countedSleep = 0L
     private var deafSaidAt = 0L
     private var checkedAt = 0L
@@ -778,6 +779,7 @@ class VoiceService : Service(), TalkHost {
             "phone" to 100 * Ear.BLOCK_MS * (phone - countedPhone) / span,
             "earphone" to 100 * Ear.BLOCK_MS * (earphone - countedEarphone) / span,
             "hollow" to 100 * (mics.hollow - countedHollow) / blocks,
+            "revived" to (mics.revived - countedRevived).takeIf { it > 0 },
             "slept" to (now - SystemClock.uptimeMillis() - countedSleep) / 1_000,
             "silenced" to state.silenced.takeIf { it },
             "up_min" to (now - bornAt) / 60_000,
@@ -791,6 +793,7 @@ class VoiceService : Service(), TalkHost {
         countedPhone = mics.phoneBlocks
         countedEarphone = mics.earphoneBlocks
         countedHollow = mics.hollow
+        countedRevived = mics.revived
         countedSleep = countedAt - SystemClock.uptimeMillis()
     }
 
@@ -1169,6 +1172,7 @@ class VoiceService : Service(), TalkHost {
     }
 
     private fun carry(press: Press, listen: Boolean): VoiceTurn? {
+        if (press.act == Press.Act.CANCEL) return withdraw(press.id, listen)
         val reply = VoiceApi.press(applicationContext, press, listen)
         val turn = reply.turn
         if (turn == null) {
@@ -1179,6 +1183,14 @@ class VoiceService : Service(), TalkHost {
         VoiceNotices(applicationContext).turn(turn, true)
         VoiceCenter.change { it.copy(turn = turn, note = null, pressing = false) }
         return turn
+    }
+
+    private fun withdraw(order: Long, listen: Boolean): VoiceTurn? {
+        val after = VoiceApi.cancel(applicationContext, order)
+        if (after != null) OrderReceiver.placed(applicationContext, after)
+        VoiceCenter.change { it.copy(note = if (after == null) getString(R.string.voice_not_cancelled) else null, pressing = false) }
+        val turn = VoiceCenter.state.turn?.takeIf { it.order?.id == order } ?: return null
+        return after?.let { turn.withdrawn(it, if (listen) WITHDRAWN_MS else 0) }
     }
 
     override fun show(turn: VoiceTurn) {
@@ -1192,7 +1204,7 @@ class VoiceService : Service(), TalkHost {
 
     private fun prefetch(turn: VoiceTurn): SpeechFeed? {
         feed = null
-        if (turn.say == null || stopped || (turn.private && !speaker.onlyMine())) return null
+        if (turn.say == null || turn.ofOrder || stopped || (turn.private && !speaker.onlyMine())) return null
         val app = applicationContext
         val into = SpeechFeed()
         feed = into
@@ -1205,6 +1217,10 @@ class VoiceService : Service(), TalkHost {
         turn.clip?.let { play(it) }
         val say = turn.say ?: return !stopped
         if (stopped) return false
+        if (turn.ofOrder && turn.order != null) {
+            aloud(turn.order.id, say)
+            return !stopped
+        }
         if (turn.private && !speaker.onlyMine()) {
             keepSecret()
             return false
@@ -1257,8 +1273,11 @@ class VoiceService : Service(), TalkHost {
         VoiceCenter.change { it.copy(turn = it.turn?.after(order), clip = null, phase = Phase.ANSWERING) }
         VoiceCenter.state.turn?.let { notices.turn(it, true) }
         val say = order.say ?: return
-        if (stopped) return
-        val sound = VoiceApi.spoken(applicationContext, order.id)?.let { Sound.wav(it) }
+        if (!stopped) aloud(order.id, say)
+    }
+
+    private fun aloud(order: Long, say: String) {
+        val sound = VoiceApi.spoken(applicationContext, order)?.let { Sound.wav(it) }
         speaking { if (sound != null) speaker.play(sound) else speaker.readAloud(say) }
     }
 
@@ -1441,6 +1460,7 @@ class VoiceService : Service(), TalkHost {
         private const val FIRST_SOUND_MS = 4_000L
         private const val SETTLED_MS = 3 * 60_000L
         private const val ANSWER_MAX_MS = 30_000L
+        private const val WITHDRAWN_MS = 5_000L
         private const val ANSWER_CHECK_MS = 60L
         private const val WORTH_KEEPING_MS = 1_000L
         private const val DEAF = 2.0

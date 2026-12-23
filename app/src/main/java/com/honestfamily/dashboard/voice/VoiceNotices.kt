@@ -99,9 +99,7 @@ class VoiceNotices(private val context: Context) {
 
     private fun answer(turn: VoiceTurn, spoken: Boolean) {
         val words = turn.words ?: turn.items.firstOrNull()?.title ?: "다 했어요"
-        val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
-        val left = turn.items.size + turn.more - list.size
-        val lines = listOf(words) + list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
+        val lines = listOf(words) + listed(turn)
         val notice = base(RESULT)
             .setContentTitle(if (turn.private) "돈 이야기라서 화면에 적어 뒀어요" else turn.heard ?: "헤이 어니스트")
             .setContentText(if (turn.private) context.getString(R.string.voice_locked) else words)
@@ -116,22 +114,35 @@ class VoiceNotices(private val context: Context) {
         notify(ANSWER_ID, notice.build())
     }
 
+    private fun listed(turn: VoiceTurn): List<String> {
+        val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
+        val left = turn.items.size + turn.more - list.size
+        return list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
+    }
+
     private fun question(turn: VoiceTurn, change: VoiceChange, spoken: Boolean) {
         val ask = change.ask ?: turn.say ?: return
-        val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.after?.let { to -> "→ $to" }).joinToString(" ") }
-        val yes = NotificationCompat.Action.Builder(0, change.yes, change(ChangeReceiver.YES, change, 24))
-            .setAuthenticationRequired(true)
-            .build()
         val notice = base(RESULT)
-            .setContentTitle(ask)
-            .setContentText("단추를 눌러야 바뀌어요")
-            .setStyle(NotificationCompat.BigTextStyle().bigText((rows + "단추를 눌러야 바뀌어요").joinToString("\n")))
             .setAutoCancel(true)
             .setSilent(spoken)
             .setTimeoutAfter(maxOf(change.openMs - SPARE_MS, SPARE_MS))
             .setContentIntent(card(turn, 19))
-            .addAction(yes)
-            .addAction(0, change.no, change(ChangeReceiver.NO, change, 25))
+        if (turn.private) {
+            notice.setContentTitle(context.getString(R.string.voice_private)).setContentText(context.getString(R.string.voice_locked))
+        } else {
+            val press = "단추를 눌러야 바뀌어요"
+            val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.after?.let { to -> "→ $to" }).joinToString(" ") }
+            val answer = if (turn.aside) turn.words else null
+            val lines = listOfNotNull(answer) + (if (turn.aside) listed(turn) else emptyList()) + rows + press
+            val yes = NotificationCompat.Action.Builder(0, change.yes, change(ChangeReceiver.YES, change, 24))
+                .setAuthenticationRequired(true)
+                .build()
+            notice.setContentTitle(if (answer == null) ask else turn.heard ?: "헤이 어니스트")
+                .setContentText(answer ?: press)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+                .addAction(yes)
+                .addAction(0, change.no, change(ChangeReceiver.NO, change, 25))
+        }
         manager.cancel(ANSWER_ID)
         notify(QUESTION_ID, notice.build())
     }

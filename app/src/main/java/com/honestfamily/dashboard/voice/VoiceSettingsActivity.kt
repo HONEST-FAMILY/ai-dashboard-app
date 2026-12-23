@@ -58,6 +58,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private val levels = LinkedHashMap<Sensitivity, Button>()
     private val handler = Handler(Looper.getMainLooper())
     private var rendering = false
+    private var unsure: String? = null
     private var practised = false
     private var opened = false
     private var afterPermission: Wish? = null
@@ -141,7 +142,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
             }
         }
         earphoneAdd.setOnClickListener {
-            EarphoneMic(this).unknown()?.let { VoicePrefs.addEarphone(this, it) }
+            unsure?.let { VoicePrefs.addEarphone(this, it) }
             VoiceService.running?.forgiveEarphone()
             render()
         }
@@ -259,13 +260,15 @@ class VoiceSettingsActivity : AppCompatActivity() {
         levels.forEach { (level, button) -> button.isSelected = level == chosen }
         val finder = EarphoneMic(this)
         val known = finder.connected()?.let { EarphoneMic.nameOf(it) }
-        val unknown = if (known == null) finder.unknown() else null
+        val name = if (known == null) finder.unknown() else known.takeIf { !VoicePrefs.onlyMine(this, it) }
+        unsure = name
         earphoneText.text = when {
+            known != null && name != null -> "지금 연결됨: $known\n스피커일 수도 있어서 돈 이야기는 화면에만 보여 드려요"
             known != null -> "지금 연결됨: $known"
-            unknown != null -> "‘$unknown’는 차인지 이어폰인지 몰라서 폰 마이크로 들어요"
+            name != null -> "‘$name’는 차인지 이어폰인지 몰라서 폰 마이크로 들어요"
             else -> "지금 연결된 이어폰이 없어요"
         }
-        earphoneAdd.visibility = if (unknown != null) View.VISIBLE else View.GONE
+        earphoneAdd.visibility = if (name != null) View.VISIBLE else View.GONE
         testButton.visibility = if (known != null) View.VISIBLE else View.GONE
         renderChecks()
         renderState()

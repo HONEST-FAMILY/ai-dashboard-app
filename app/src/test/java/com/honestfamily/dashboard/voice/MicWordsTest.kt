@@ -6,7 +6,7 @@ import org.junit.Test
 
 class MicWordsTest {
     private val now = 5_000_000L
-    private val waiting = VoiceState(phase = Phase.WAITING, mic = Mic.PHONE, earphoneName = "형준의 Buds3 Pro")
+    private val waiting = VoiceState(phase = Phase.WAITING, mic = Mic.PHONE, earphoneName = "민수의 Buds3 Pro")
 
     private fun words(state: VoiceState) = MicWords.of(state, now)
 

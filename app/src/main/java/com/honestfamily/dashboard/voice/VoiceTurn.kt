@@ -56,6 +56,7 @@ data class VoiceTurn(
     val listenMs: Long,
     val replyTo: String?,
     val createdAt: String?,
+    val ofOrder: Boolean = false,
 ) {
     val thinking: Boolean get() = status == "thinking"
 
@@ -67,10 +68,15 @@ data class VoiceTurn(
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
 
+    val aside: Boolean get() = question != null && kind != "change" && kind != "unsure"
+
     val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
     fun after(order: VoiceOrder): VoiceTurn =
-        if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say) else this
+        if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say, ofOrder = true) else this
+
+    fun withdrawn(order: VoiceOrder, listenMs: Long): VoiceTurn =
+        after(order).copy(kind = if (order.cancelled) "cancelled" else "order", listenMs = listenMs, replyTo = "turn")
 
     val words: String?
         get() = say ?: change?.told ?: when (kind) {
