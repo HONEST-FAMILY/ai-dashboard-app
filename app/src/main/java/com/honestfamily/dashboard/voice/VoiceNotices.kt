@@ -222,6 +222,7 @@ class VoiceNotices(private val context: Context) {
         val cancel = context.getString(R.string.voice_cancel)
         val left = shown.actions.orEmpty().filter { it.title.toString() != cancel }
         if (left.size == shown.actions.orEmpty().size) return
+        shown.actions = null
         notify(RESULT_ID, Notification.Builder.recoverBuilder(context, shown).setActions(*left.toTypedArray()).setOnlyAlertOnce(true).build())
     }
 
