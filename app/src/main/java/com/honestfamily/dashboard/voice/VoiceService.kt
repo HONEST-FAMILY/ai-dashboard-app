@@ -118,6 +118,7 @@ class VoiceService : Service(), TalkHost {
     private var countedPhone = 0L
     private var countedEarphone = 0L
     private var countedHollow = 0L
+    private var countedRevived = 0L
     private var countedSleep = 0L
     private var deafSaidAt = 0L
     private var checkedAt = 0L
@@ -778,6 +779,7 @@ class VoiceService : Service(), TalkHost {
             "phone" to 100 * Ear.BLOCK_MS * (phone - countedPhone) / span,
             "earphone" to 100 * Ear.BLOCK_MS * (earphone - countedEarphone) / span,
             "hollow" to 100 * (mics.hollow - countedHollow) / blocks,
+            "revived" to (mics.revived - countedRevived).takeIf { it > 0 },
             "slept" to (now - SystemClock.uptimeMillis() - countedSleep) / 1_000,
             "silenced" to state.silenced.takeIf { it },
             "up_min" to (now - bornAt) / 60_000,
@@ -791,6 +793,7 @@ class VoiceService : Service(), TalkHost {
         countedPhone = mics.phoneBlocks
         countedEarphone = mics.earphoneBlocks
         countedHollow = mics.hollow
+        countedRevived = mics.revived
         countedSleep = countedAt - SystemClock.uptimeMillis()
     }
 

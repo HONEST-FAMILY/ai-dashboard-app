@@ -10,10 +10,11 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 
-class Ear(private val name: String, private val hear: (ShortArray, Int) -> Unit) : MicLine {
+class Ear(private val name: String, private val revive: Boolean, private val hear: (ShortArray, Int) -> Unit) : MicLine {
     @Volatile private var thread: Thread? = null
     @Volatile private var device: AudioDeviceInfo? = null
     @Volatile private var turn = 0
+    private val pulse = LinePulse()
     private var tries = 0
 
     @Volatile
@@ -54,6 +55,10 @@ class Ear(private val name: String, private val hear: (ShortArray, Int) -> Unit)
 
     @Volatile
     var hollow = 0L
+        private set
+
+    @Volatile
+    var revived = 0L
         private set
 
     @Volatile
@@ -108,6 +113,7 @@ class Ear(private val name: String, private val hear: (ShortArray, Int) -> Unit)
             }
             refused = false
             startedAt = SystemClock.elapsedRealtime()
+            pulse.opened(startedAt)
             var count = 0
             while (thread === me && turn == mine) {
                 val length = fill(record, block, me, mine)
@@ -118,6 +124,10 @@ class Ear(private val name: String, private val hear: (ShortArray, Int) -> Unit)
                     hear(block, length)
                 } catch (e: Exception) {
                     Log.w(TAG, "voice sound", e)
+                }
+                if (revive && pulse.gone(loudness > 0.0 || silenced, blockAt)) {
+                    revived++
+                    break
                 }
             }
             try {
