@@ -31,6 +31,21 @@ object ListenLog {
     fun add(context: Context, event: String, vararg detail: Pair<String, Any?>) =
         put(context, UUID.randomUUID().toString(), System.currentTimeMillis(), event, detail.toMap())
 
+    fun late(context: Context, by: String, reply: VoiceApi.Reply?, tookMs: Long) = add(
+        context,
+        "talk",
+        "result" to when {
+            reply == null || reply.offline -> "offline"
+            reply.unreadable -> "misheard"
+            reply.limit != null -> "limit"
+            else -> reply.turn?.takeIf { !it.failed && !it.thinking }?.kind ?: "refused"
+        },
+        "by" to by,
+        "answer_ms" to tookMs,
+        "net" to Net.kind(context),
+        "idle" to Net.idle(context).takeIf { it },
+    )
+
     fun put(context: Context, key: String, at: Long, event: String, detail: Map<String, Any?>) {
         val app = context.applicationContext
         writer.execute {

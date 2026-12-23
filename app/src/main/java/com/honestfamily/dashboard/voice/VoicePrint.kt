@@ -14,31 +14,47 @@ class VoicePrint(model: ByteArray) {
     }
 
     fun of(pcm: ShortArray, length: Int = pcm.size): FloatArray? {
-        if (length < LEAST) return null
-        val sound = FloatArray(length) { pcm[it] / 32768f }
-        OnnxTensor.createTensor(Onnx.environment, FloatBuffer.wrap(sound), longArrayOf(1, length.toLong())).use { input ->
-            session.run(mapOf(session.inputNames.first() to input)).use { result ->
-                val buffer = (result.get(0) as OnnxTensor).floatBuffer
-                return FloatArray(buffer.remaining()).also { buffer.get(it) }
-            }
+        if (length < LEAST || (0 until length).all { pcm[it].toInt() == 0 }) return null
+        val count = (length + MOST - 1) / MOST
+        val size = length / count
+        val total = FloatArray(SIZE)
+        for (i in 0 until count) {
+            val piece = unit(measure(pcm, i * size, size)) ?: return null
+            for (k in total.indices) total[k] += piece[k]
         }
+        return unit(total)
     }
 
     fun close() = session.close()
 
+    private fun measure(pcm: ShortArray, from: Int, size: Int): FloatArray {
+        val sound = FloatBuffer.allocate(size)
+        for (i in 0 until size) sound.put(i, pcm[from + i] / 32768f)
+        OnnxTensor.createTensor(Onnx.environment, sound, longArrayOf(1, size.toLong())).use { input ->
+            session.run(mapOf("pcm" to input)).use { result ->
+                return FloatArray(SIZE).also { (result.get(0) as OnnxTensor).floatBuffer.get(it) }
+            }
+        }
+    }
+
     companion object {
-        private const val LEAST = 1_600
+        private const val SIZE = 192
+        private const val LEAST = 2_048
+        private const val MOST = 96_000
 
         fun alike(a: FloatArray, b: FloatArray): Float {
-            var dot = 0.0
-            var left = 0.0
-            var right = 0.0
-            for (i in a.indices) {
-                dot += a[i] * b[i]
-                left += a[i] * a[i]
-                right += b[i] * b[i]
-            }
-            return (dot / sqrt(left * right).coerceAtLeast(1e-9)).toFloat()
+            val left = unit(a) ?: return 0f
+            val right = unit(b) ?: return 0f
+            var sum = 0f
+            for (i in left.indices) sum += left[i] * right[i]
+            return sum.coerceIn(-1f, 1f)
+        }
+
+        private fun unit(values: FloatArray): FloatArray? {
+            var sum = 0.0
+            for (v in values) sum += v.toDouble() * v
+            val size = sqrt(sum).toFloat()
+            return if (size.isFinite() && size > 0f) FloatArray(values.size) { values[it] / size } else null
         }
     }
 }

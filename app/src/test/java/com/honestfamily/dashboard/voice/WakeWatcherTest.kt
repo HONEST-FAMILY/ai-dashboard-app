@@ -67,4 +67,16 @@ class WakeWatcherTest {
         val heard = (0 until 20).count { watcher.accept(loud, loud.size) }
         assertEquals(1, heard)
     }
+
+    @Test
+    fun `it remembers how loud the call was`() {
+        val watcher = WakeWatcher(FakeScorer(), WakeDecider(0.7f))
+        repeat(30) { watcher.accept(quiet, quiet.size) }
+        assertTrue(watcher.loudestSecond() < 10)
+        repeat(12) { watcher.accept(loud, loud.size) }
+        repeat(10) { watcher.accept(quiet, quiet.size) }
+        assertTrue("${watcher.loudestSecond()}", watcher.loudestSecond() in 2_000.0..2_200.0)
+        repeat(25) { watcher.accept(quiet, quiet.size) }
+        assertTrue(watcher.loudestSecond() < 10)
+    }
 }

@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,5 +74,102 @@ class SpeechEndTest {
             assertEquals(SpeechEnd.Step.SPEAKING, end.feed(most, 0.95f))
             assertEquals(SpeechEnd.Step.DONE, end.feed(300, 0.95f))
         }
+    }
+
+    private val syllables = doubleArrayOf(1.0, 0.9, 0.5, 0.25, 0.7, 1.1, 0.4, 0.15, 0.8, 1.2, 0.6, 0.1)
+        .let { shape -> DoubleArray(shape.size) { shape[it] / Math.sqrt(shape.map { v -> v * v }.average()) } }
+
+    private class Talk(val end: SpeechEnd) {
+        var ms = 0L
+        var doneAt = -1L
+
+        fun frame(chance: Float, loudness: Double) {
+            if (doneAt >= 0) return
+            ms += SpeechDetector.FRAME_MS
+            if (end.push(chance, loudness) == SpeechEnd.Step.DONE) doneAt = ms
+        }
+    }
+
+    private fun Talk.speak(ms: Long, loudness: Double) =
+        repeat((ms / SpeechDetector.FRAME_MS).toInt()) { frame(0.9f, loudness * syllables[it % syllables.size]) }
+
+    private fun Talk.quiet(ms: Long) = repeat((ms / SpeechDetector.FRAME_MS).toInt()) { frame(0.03f, 8.0) }
+
+    private fun lower(db: Int): Double = Math.pow(10.0, -db / 20.0)
+
+    @Test
+    fun `a minute of one voice with normal pauses is kept whole`() {
+        val talk = Talk(SpeechEnd(Listening.FIRST, 8_000, CALL))
+        val pauses = longArrayOf(400, 900, 1_900, 600, 2_100, 1_300)
+        var at = 0
+        while (talk.ms < 60_000) {
+            val soft = lower(at % 3 * 3)
+            talk.speak(3_000, CALL * soft)
+            talk.speak(900, CALL * soft * lower(8))
+            talk.quiet(pauses[at++ % pauses.size])
+            assertEquals(-1, talk.doneAt)
+        }
+        talk.speak(2_000, CALL)
+        val last = talk.ms
+        talk.quiet(5_000)
+        assertTrue("${talk.doneAt - last}", talk.doneAt - last in 2_200..2_500)
+        assertFalse(talk.end.capped)
+    }
+
+    @Test
+    fun `a television in the room does not hold the recording`() {
+        listOf(15, 18, 24).forEach { db ->
+            val talk = Talk(SpeechEnd(Listening.FIRST, 8_000, CALL))
+            talk.speak(5_000, CALL * lower(3))
+            talk.speak(20_000, CALL * lower(3 + db))
+            assertTrue("$db dB: ${talk.doneAt}", talk.doneAt in 7_000..8_000)
+            assertFalse(talk.end.capped)
+        }
+    }
+
+    @Test
+    fun `a television from the start ends at the short limit`() {
+        listOf(Listening.FIRST to 30_000L, Listening.MORE to 15_000L).forEach { (how, most) ->
+            val talk = Talk(SpeechEnd(how, 8_000, CALL))
+            talk.speak(60_000, CALL * lower(15))
+            assertTrue("$how ${talk.doneAt}", talk.doneAt in most..most + 500)
+            assertTrue(talk.end.capped)
+        }
+    }
+
+    @Test
+    fun `the short limit is not for a caller who speaks softer than the call`() {
+        val talk = Talk(SpeechEnd(Listening.FIRST, 8_000, CALL))
+        talk.speak(60_000, CALL * lower(8))
+        assertEquals(-1, talk.doneAt)
+    }
+
+    @Test
+    fun `without a call to compare with there is no short limit`() {
+        val talk = Talk(SpeechEnd(Listening.FIRST, 8_000))
+        talk.speak(60_000, 200.0)
+        assertEquals(-1, talk.doneAt)
+    }
+
+    @Test
+    fun `one loud cough does not make the caller sound far away`() {
+        val talk = Talk(SpeechEnd(Listening.FIRST, 8_000, CALL))
+        talk.speak(300, CALL * 4)
+        talk.speak(8_000, CALL * lower(3))
+        assertEquals(-1, talk.doneAt)
+    }
+
+    @Test
+    fun `a soft yes after a loud request still counts`() {
+        val talk = Talk(SpeechEnd(Listening.REPLY, 8_000, CALL))
+        talk.quiet(500)
+        talk.speak(200, CALL * lower(20))
+        talk.quiet(2_000)
+        assertTrue(talk.doneAt > 0)
+        assertFalse(talk.end.capped)
+    }
+
+    companion object {
+        private const val CALL = 2_000.0
     }
 }
