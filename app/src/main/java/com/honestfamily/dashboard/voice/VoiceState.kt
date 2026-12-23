@@ -2,6 +2,12 @@ package com.honestfamily.dashboard.voice
 
 enum class Phase { OFF, WAITING, RESTING, ANSWERING, HEARING, THINKING }
 
+class Learning(val step: Step, val line: Int = 0, val note: Lesson.Note = Lesson.Note.NONE) {
+    enum class Step { OPENING, READING, MEASURING, DONE, STOPPED }
+
+    val going: Boolean get() = step < Step.DONE
+}
+
 data class VoiceState(
     val phase: Phase = Phase.OFF,
     val mic: Mic = Mic.OFF,
@@ -15,4 +21,5 @@ data class VoiceState(
     val turn: VoiceTurn? = null,
     val clip: String? = null,
     val note: String? = null,
+    val gone: Boolean = false,
 )

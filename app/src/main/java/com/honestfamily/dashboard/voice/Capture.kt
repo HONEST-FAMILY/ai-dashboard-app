@@ -4,8 +4,8 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class Capture(file: File, private val detector: SpeechDetector, private val end: SpeechEnd) {
-    private val aac = AacFile(file)
+class Capture(file: File?, private val detector: SpeechDetector, private val end: SpeechEnd) {
+    private val aac = file?.let { AacFile(it) }
     private val over = CountDownLatch(1)
     private var closed = false
 
@@ -55,7 +55,7 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         level = WakeWatcher.loudnessOf(pcm, length)
         loudest = maxOf(loudest, level)
         try {
-            aac.write(pcm, length)
+            aac?.write(pcm, length)
             voiced.add(pcm, length, detector) { chance, loud -> end.push(chance, loud) }
         } catch (e: Exception) {
             broken = true
@@ -85,7 +85,7 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         if (closed) return
         closed = true
         try {
-            aac.close()
+            aac?.close()
         } catch (e: Exception) {
             broken = true
         }

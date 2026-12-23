@@ -27,6 +27,10 @@ object VoiceCenter {
         private set
 
     @Volatile
+    var learning: Learning? = null
+        private set
+
+    @Volatile
     var screenOpen = false
 
     @Volatile
@@ -84,6 +88,19 @@ object VoiceCenter {
 
     fun test(next: MicTest?) {
         testing = next
+        tell()
+    }
+
+    fun learn(next: Learning?) {
+        synchronized(this) { learning = next }
+        tell()
+    }
+
+    fun learnMore(next: Learning) {
+        synchronized(this) {
+            if (learning?.going != true) return
+            learning = next
+        }
         tell()
     }
 

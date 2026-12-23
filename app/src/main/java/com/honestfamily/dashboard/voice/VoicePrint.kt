@@ -5,7 +5,7 @@ import ai.onnxruntime.OrtSession
 import java.nio.FloatBuffer
 import kotlin.math.sqrt
 
-class VoicePrint(model: ByteArray) {
+class VoicePrint(model: ByteArray) : VoiceMeter {
     private val session: OrtSession = OrtSession.SessionOptions().use {
         it.setIntraOpNumThreads(1)
         it.setInterOpNumThreads(1)
@@ -13,7 +13,7 @@ class VoicePrint(model: ByteArray) {
         Onnx.environment.createSession(model, it)
     }
 
-    fun of(pcm: ShortArray, length: Int = pcm.size): FloatArray? {
+    override fun of(pcm: ShortArray, length: Int): FloatArray? {
         if (length < LEAST || (0 until length).all { pcm[it].toInt() == 0 }) return null
         val count = (length + MOST - 1) / MOST
         val size = length / count
@@ -25,7 +25,7 @@ class VoicePrint(model: ByteArray) {
         return unit(total)
     }
 
-    fun close() = session.close()
+    override fun close() = session.close()
 
     private fun measure(pcm: ShortArray, from: Int, size: Int): FloatArray {
         val sound = FloatBuffer.allocate(size)
@@ -38,7 +38,7 @@ class VoicePrint(model: ByteArray) {
     }
 
     companion object {
-        private const val SIZE = 192
+        const val SIZE = 192
         private const val LEAST = 2_048
         private const val MOST = 96_000
 
@@ -50,7 +50,9 @@ class VoicePrint(model: ByteArray) {
             return sum.coerceIn(-1f, 1f)
         }
 
-        private fun unit(values: FloatArray): FloatArray? {
+        fun sum(vararg voices: FloatArray): FloatArray = FloatArray(SIZE) { at -> voices.fold(0f) { all, one -> all + one[at] } }
+
+        fun unit(values: FloatArray): FloatArray? {
             var sum = 0.0
             for (v in values) sum += v.toDouble() * v
             val size = sqrt(sum).toFloat()

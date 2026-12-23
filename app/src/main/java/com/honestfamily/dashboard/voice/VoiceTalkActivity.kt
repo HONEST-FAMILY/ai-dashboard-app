@@ -41,6 +41,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     private lateinit var buttons: LinearLayout
     private lateinit var firstButton: Button
     private lateinit var secondButton: Button
+    private lateinit var learnButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private var talked = false
     private var asked = false
@@ -71,8 +72,10 @@ class VoiceTalkActivity : AppCompatActivity() {
         buttons = findViewById(R.id.voice_buttons)
         firstButton = findViewById(R.id.button_voice_first)
         secondButton = findViewById(R.id.button_voice_second)
+        learnButton = findViewById(R.id.button_voice_learn)
         findViewById<View>(R.id.voice_outside).setOnClickListener { if (!waitingForAnswer()) finish() }
         findViewById<View>(R.id.button_voice_close).setOnClickListener { close() }
+        learnButton.setOnClickListener { unlocked { learn() } }
         onBackPressedDispatcher.addCallback(this) { close() }
         findViewById<View>(R.id.voice_card).setOnClickListener { }
         if (resources.configuration.fontScale >= BIG_TEXT) stack()
@@ -164,6 +167,10 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun render() {
         val state = VoiceCenter.state
+        if (state.gone && keptId == 0L && (talked || intent.getBooleanExtra(EXTRA_WATCH_ONLY, false))) {
+            finish()
+            return
+        }
         if (keptId != 0L && !VoiceCenter.talking) {
             still()
             show(kept)
@@ -194,7 +201,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             moreWave.mode = if (listening) VoiceWave.Mode.HEARING else VoiceWave.Mode.STILL
             moreText.setText(
                 when {
-                    state.asking -> R.string.voice_more_reply
+                    state.asking -> if (VoiceProfile.learned(this)) R.string.voice_more_reply else R.string.voice_more_press
                     turn.order?.made == true -> R.string.voice_more
                     else -> R.string.voice_more_turn
                 }
@@ -221,7 +228,7 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun stayMs(turn: VoiceTurn?): Long = when {
         turn == null -> CLOSE_MS
-        turn.question != null -> CLOSE_QUESTION_MS
+        turn.question != null || (turn.private && locked()) -> CLOSE_QUESTION_MS
         else -> CLOSE_ANSWER_MS + (turn.say?.length ?: 0) * READ_LETTER_MS + turn.items.size * READ_ROW_MS
     }
 
@@ -237,6 +244,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         rows.visibility = View.GONE
         rest.visibility = View.GONE
         buttons.visibility = View.GONE
+        learnButton.visibility = View.GONE
         madeMark.visibility = View.GONE
         wave.visibility = View.VISIBLE
         title.gravity = Gravity.CENTER
@@ -250,7 +258,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         val hidden = turn.private && locked()
-        val now = listOf(turn, hidden, trouble, working)
+        val now = listOf(turn, hidden, trouble, working, VoiceProfile.learned(this))
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
         drawn = now
@@ -363,6 +371,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             else -> pair(null, null)
         }
         secondButton.setTextColor(ContextCompat.getColor(this, if (question == null) R.color.widget_rose else R.color.collector_text))
+        learnButton.visibility = if (question != null && !hidden && !VoiceProfile.learned(this)) View.VISIBLE else View.GONE
     }
 
     private fun pair(second: Pair<String, () -> Unit>?, first: Pair<String, () -> Unit>?) {
@@ -417,6 +426,11 @@ class VoiceTalkActivity : AppCompatActivity() {
                 work()
             }
         })
+    }
+
+    private fun learn() {
+        if (VoiceCenter.talking) VoiceService.running?.hush()
+        startActivity(Intent(this, VoiceLearnActivity::class.java))
     }
 
     private fun open(url: String?) {

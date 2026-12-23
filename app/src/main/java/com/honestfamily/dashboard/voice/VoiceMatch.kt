@@ -5,75 +5,91 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 import java.util.concurrent.RejectedExecutionException
 
+interface VoiceMeter {
+    fun of(pcm: ShortArray, length: Int = pcm.size): FloatArray?
+    fun close()
+}
+
 class Likeness(
     val match: Float?,
     val ms: Long,
-    val joined: Float? = null,
-    val joinedMs: Long? = null,
+    val asker: Float? = null,
+    val askerMs: Long? = null,
     val loud: Double? = null,
+    val learned: Boolean = false,
 )
 
-class VoiceMatch(private val worker: ExecutorService, private val load: () -> VoicePrint?) {
-    private var asked = VoicedSound()
+class VoiceMatch(
+    private val worker: ExecutorService,
+    private val owner: () -> FloatArray?,
+    private val load: () -> VoiceMeter?,
+) {
+    private var question: VoicedSound? = null
     private var mic = Mic.OFF
+    private var change = 0L
     private var known: Future<FloatArray?>? = null
-    private var print: VoicePrint? = null
-    private val replies = JoinedReplies()
+    private val measuring = Any()
+    private var meter: VoiceMeter? = null
 
-    fun learn(sound: VoicedSound, by: Mic) {
-        if (by != mic) asked = VoicedSound()
+    @Synchronized
+    fun asked(change: Long, sound: VoicedSound, by: Mic) {
+        if (change == this.change) return
+        this.change = change
+        question = sound
         mic = by
-        asked.join(sound)
-        known = null
+        known = if (sound.ms < LEAST_MS) null else later(sound)
     }
 
-    fun prepare() {
-        if (known != null || asked.ms < LEAST_MS) return
-        val sound = asked.pcm
-        known = worker.submit(Callable { print()?.of(sound) })
-    }
-
-    fun measure(change: Long, reply: VoicedSound, by: Mic): Likeness {
-        val all = replies.add(change, reply, by)
-        if (by != mic || asked.ms < LEAST_MS) return Likeness(null, reply.ms)
-        prepare()
-        val joined = all?.let { alike(it) }
+    @Synchronized
+    fun measure(reply: VoicedSound, by: Mic): Likeness {
+        val mine = owner()
+        val here = by == mic
+        val asker = known?.let { ready(it) }
+        val voice = if (here && asker != null) ready(later(reply)) else null
         return Likeness(
-            match = alike(reply),
+            match = if (voice == null || asker == null) null else alike(voice, if (mine == null) asker else VoicePrint.sum(mine, asker)),
             ms = reply.ms,
-            joined = joined,
-            joinedMs = if (joined == null) null else all?.ms,
-            loud = VoicedSound.louder(reply.loudness(), asked.loudness()),
+            asker = if (mine == null || asker == null) null else alike(asker, mine),
+            askerMs = question?.ms,
+            loud = question?.takeIf { here }?.let { VoicedSound.louder(reply.loudness(), it.loudness()) },
+            learned = mine != null,
         )
     }
 
+    fun later(sound: VoicedSound): Future<FloatArray?> {
+        val pcm = sound.pcm
+        return worker.submit(Callable { print(pcm) })
+    }
+
+    fun print(pcm: ShortArray): FloatArray? = synchronized(measuring) { (meter ?: load().also { meter = it })?.of(pcm) }
+
+    @Synchronized
     fun forget() {
-        asked = VoicedSound()
+        question = null
         mic = Mic.OFF
+        change = 0
         known = null
-        replies.forget()
         try {
-            worker.execute {
-                print?.close()
-                print = null
-            }
+            worker.execute { close() }
         } catch (e: RejectedExecutionException) {
-            print?.close()
+            close()
         }
     }
 
-    private fun alike(sound: VoicedSound): Float? = try {
-        val pcm = sound.pcm
-        val mine = known?.get()
-        val yours = if (mine == null) null else worker.submit(Callable { print()?.of(pcm) }).get()
-        if (mine == null || yours == null) null else VoicePrint.alike(mine, yours).takeIf { it.isFinite() }
+    private fun close() = synchronized(measuring) {
+        meter?.close()
+        meter = null
+    }
+
+    private fun ready(print: Future<FloatArray?>): FloatArray? = try {
+        print.get()
     } catch (e: Exception) {
         null
     }
 
-    private fun print(): VoicePrint? = print ?: load().also { print = it }
+    private fun alike(a: FloatArray, b: FloatArray): Float? = VoicePrint.alike(a, b).takeIf { it.isFinite() }
 
     companion object {
-        private const val LEAST_MS = 1_500L
+        private const val LEAST_MS = 1_000L
     }
 }

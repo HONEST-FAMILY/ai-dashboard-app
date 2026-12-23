@@ -359,6 +359,17 @@ class MicSwitchTest {
     }
 
     @Test
+    fun `a talk by button opens the phone microphone even when listening is off`() {
+        val world = World()
+        world.want(MicWish(Mic.OFF))
+        assertFalse(world.phone.open)
+        assertNull(world.switch.hold(world.now))
+        assertEquals(MicSwitch.Step.PHONE, world.switch.step)
+        assertTrue(world.phone.open)
+        assertTrue(world.failed.isEmpty())
+    }
+
+    @Test
     fun `earphones lost in the middle of a talk go back to the phone`() {
         val world = World().apply {
             earphoneGives = { if (phone.open) Gives.ZEROS else Gives.SOUND }

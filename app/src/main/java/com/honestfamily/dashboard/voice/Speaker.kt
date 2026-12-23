@@ -23,6 +23,7 @@ class Speaker(private val context: Context) {
     enum class Heard { ALL, PART, NONE, CUT, LEAKED }
 
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val outlets = Outlets(context)
     private val clips = HashMap<String, Sound?>()
     private val cue: Sound by lazy { Sound.cue(RATE) }
     private var focus: AudioFocusRequest? = null
@@ -209,12 +210,9 @@ class Speaker(private val context: Context) {
         }
     }
 
-    fun onlyMine(): Boolean {
-        val outs = outputs()
-        return outs.isNotEmpty() && outs.all { onEar(it) }
-    }
+    fun onlyMine(): Boolean = outlets.onlyMine(attributes())
 
-    fun outlet(): String = when (outputs().firstOrNull()?.type) {
+    fun outlet(): String = when (val type = outlets.of(attributes()).firstOrNull()?.type) {
         null -> "unknown"
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> "speaker"
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
@@ -222,36 +220,14 @@ class Speaker(private val context: Context) {
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "sco"
         AudioDeviceInfo.TYPE_BLE_HEADSET -> "ble"
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET -> "wired"
-        else -> "type_${outputs().first().type}"
+        else -> "type_$type"
     }
 
-    fun volume(): Int = (100 * loudness(if (usage() == AudioAttributes.USAGE_ASSISTANT) ASSISTANT else stream())).toInt()
+    fun volume(): Int = (100 * outlets.volume(if (usage() == AudioAttributes.USAGE_ASSISTANT) ASSISTANT else stream())).toInt()
 
     private fun stream(): Int = if (throughEarphoneMic) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
 
-    private fun leaking(track: AudioTrack): Boolean = noisy || track.routedDevice?.let { !onEar(it) } ?: false
-
-    private fun outputs(): List<AudioDeviceInfo> = try {
-        if (Build.VERSION.SDK_INT >= 33) {
-            audio.getAudioDevicesForAttributes(attributes())
-        } else {
-            val outs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
-            outs.filter { it.type in OUTSIDE }.ifEmpty { outs.filter { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } }
-        }
-    } catch (e: Exception) {
-        emptyList()
-    }
-
-    private fun onEar(device: AudioDeviceInfo): Boolean = when (device.type) {
-        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-        AudioDeviceInfo.TYPE_WIRED_HEADSET,
-        AudioDeviceInfo.TYPE_USB_HEADSET,
-        AudioDeviceInfo.TYPE_HEARING_AID -> true
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-        AudioDeviceInfo.TYPE_BLE_HEADSET -> VoicePrefs.isEarphone(context, EarphoneMic.nameOf(device))
-        else -> false
-    }
+    private fun leaking(track: AudioTrack): Boolean = noisy || track.routedDevice?.let { !outlets.onEar(it) } ?: false
 
     private fun track(rate: Int, mode: Int, bytes: Int): AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(attributes())
@@ -283,14 +259,8 @@ class Speaker(private val context: Context) {
 
     private fun usage(): Int = when {
         throughEarphoneMic -> AudioAttributes.USAGE_VOICE_COMMUNICATION
-        loudness(ASSISTANT) < QUIET && loudness(AudioManager.STREAM_MUSIC) > loudness(ASSISTANT) -> AudioAttributes.USAGE_MEDIA
+        outlets.volume(ASSISTANT) < QUIET && outlets.volume(AudioManager.STREAM_MUSIC) > outlets.volume(ASSISTANT) -> AudioAttributes.USAGE_MEDIA
         else -> AudioAttributes.USAGE_ASSISTANT
-    }
-
-    private fun loudness(stream: Int): Float = try {
-        audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream)
-    } catch (e: Exception) {
-        1f
     }
 
     companion object {
@@ -308,12 +278,5 @@ class Speaker(private val context: Context) {
         private const val BUFFER_MS = 400
         private const val STARVED_MS = 6_000L
         private val NOISY = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        private val OUTSIDE = setOf(
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-        )
     }
 }

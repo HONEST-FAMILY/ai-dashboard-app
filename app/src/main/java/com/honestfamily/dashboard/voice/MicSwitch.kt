@@ -80,7 +80,7 @@ class MicSwitch(private val hands: MicHands, private val failed: (MicFail) -> Un
     }
 
     fun hold(now: Long): Long? = when (step) {
-        Step.ASKING, Step.PROVING -> {
+        Step.OFF, Step.ASKING, Step.PROVING -> {
             phone(null, now)
             null
         }

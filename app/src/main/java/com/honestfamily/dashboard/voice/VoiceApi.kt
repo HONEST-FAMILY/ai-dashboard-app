@@ -46,6 +46,7 @@ object VoiceApi {
             "trigger" to stored.trigger,
             "cut" to if (stored.cut) "1" else "0",
             "late" to if (late) "1" else "0",
+            "learned" to if (VoiceProfile.learned(context)) "1" else "0",
         )
         return twice { upload(context, TURNS, stored.sound, fields) }
     }
@@ -57,8 +58,9 @@ object VoiceApi {
             "spoken_at" to stored.spokenAt,
             "match" to voice.match?.toString(),
             "match_ms" to voice.ms.toString(),
-            "joined_match" to voice.joined?.toString(),
-            "joined_ms" to voice.joinedMs?.toString(),
+            "learned" to if (voice.learned) "1" else "0",
+            "asker_match" to voice.asker?.toString(),
+            "asker_ms" to voice.askerMs?.toString(),
             "loud" to voice.loud?.toString(),
             "mic" to mic.key,
         )
@@ -90,8 +92,8 @@ object VoiceApi {
 
     fun orders(context: Context): List<VoiceOrder>? = list(context, ORDERS) { VoiceOrder.parse(it) }
 
-    fun forget(context: Context, clientId: String): Boolean =
-        post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS).code in 200..299
+    fun forget(context: Context, clientId: String): Reply =
+        turnOf(post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS))
 
     fun approve(context: Context, change: Long, code: String?): Reply =
         turnOf(post(context, "$CHANGES/$change/approve", JSONObject().put("code", code), BUTTON_READ_MS))

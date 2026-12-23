@@ -32,7 +32,7 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 turn != null && !turn.thinking && !turn.failed -> {
                     OrderStore.remove(app, stored.clientId)
                     VoiceCenter.remember(turn)
-                    VoiceNotices(app).late(turn, stored.cut)
+                    if (!turn.misheard || stored.trigger != VoiceService.WAKE) VoiceNotices(app).late(turn, stored.cut)
                 }
                 reply.unreadable -> {
                     OrderStore.remove(app, stored.clientId)

@@ -128,6 +128,7 @@ class VoiceNotices(private val context: Context) {
             .setContentIntent(card(turn, 19))
             .addAction(yes)
             .addAction(0, change.no, change(ChangeReceiver.NO, change, 25))
+        manager.cancel(ANSWER_ID)
         notify(QUESTION_ID, notice.build())
     }
 

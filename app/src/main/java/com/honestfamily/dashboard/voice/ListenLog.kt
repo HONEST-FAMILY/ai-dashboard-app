@@ -24,7 +24,7 @@ object ListenLog {
     private const val AT_ONCE = 200
     private const val SOON_SECONDS = 30L
     private const val LATER_SECONDS = 600L
-    private val urgent = setOf("exit", "error", "mic_fail", "talk", "stop", "mic_test")
+    private val urgent = setOf("exit", "error", "mic_fail", "talk", "stop", "mic_test", "learn")
     private val writer = Executors.newSingleThreadExecutor()
     private var book: LogBook? = null
 

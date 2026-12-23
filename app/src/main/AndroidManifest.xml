@@ -171,6 +171,13 @@
             android:theme="@style/Theme.HFDashboard.Collector" />
 
         <activity
+            android:name=".voice.VoiceLearnActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:label="@string/voice_learn_title"
+            android:theme="@style/Theme.HFDashboard.Collector" />
+
+        <activity
             android:name=".voice.VoiceOfferActivity"
             android:excludeFromRecents="true"
             android:exported="false"

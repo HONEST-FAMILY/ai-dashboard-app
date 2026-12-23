@@ -10,8 +10,12 @@ enum class Listening(
     val pauses: List<Pair<Long, Long>>,
 ) {
     FIRST(0.5f, 0.35f, 10, 6, 180_000, 30_000, listOf(1_200L to 1_900L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
+    CALLED(0.5f, 0.35f, 10, 6, 180_000, 8_000, listOf(1_200L to 1_900L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
     MORE(0.5f, 0.35f, 8, 4, 60_000, 15_000, listOf(1_200L to 1_300L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
-    REPLY(0.4f, 0.3f, 8, 3, 10_000, 0, listOf(1_200L to 800L, Long.MAX_VALUE to 1_100L));
+    REPLY(0.4f, 0.3f, 8, 3, 10_000, 0, listOf(1_200L to 800L, Long.MAX_VALUE to 1_100L)),
+    READ(0.5f, 0.35f, 10, 6, 20_000, 20_000, listOf(2_500L to 2_200L, Long.MAX_VALUE to 1_400L));
+
+    val opening: Boolean get() = this == FIRST || this == CALLED
 
     fun pauseMs(spokenMs: Long): Long = pauses.first { spokenMs < it.first }.second
 }
@@ -21,6 +25,7 @@ class SpeechEnd(
     private val waitMs: Long,
     call: Double = 0.0,
     private val frameMs: Long = SpeechDetector.FRAME_MS,
+    private val stray: (() -> Boolean?)? = null,
 ) {
     enum class Step { WAITING, SPEAKING, DONE, NOTHING }
 
@@ -43,6 +48,7 @@ class SpeechEnd(
     private val second = PowerWindow(SECOND)
     private var mine = 0.0
     private var reached = least <= 0
+    private var looked = false
 
     fun push(chance: Float, loudness: Double = 0.0): Step {
         if (step == Step.DONE || step == Step.NOTHING) return step
@@ -68,9 +74,18 @@ class SpeechEnd(
         } else {
             quietMs += frameMs
         }
-        capped = passedMs - startedMs >= if (reached || how.farMs == 0L) how.mostMs else how.farMs
+        capped = tooLong(passedMs - startedMs)
         if (capped || quietMs >= how.pauseMs(spokenMs)) step = Step.DONE
         return step
+    }
+
+    private fun tooLong(ms: Long): Boolean {
+        if (!looked && ms >= STRAY_MS && stray != null) {
+            val found = stray.invoke()
+            looked = found != null
+            if (found == true) return true
+        }
+        return ms >= if (reached || how.farMs == 0L) how.mostMs else how.farMs
     }
 
     private fun near(speech: Boolean, loudness: Double): Boolean {
@@ -83,6 +98,7 @@ class SpeechEnd(
     }
 
     companion object {
+        const val STRAY_MS = 12_000L
         private const val MOMENT = 10
         private const val SECOND = 31
         private const val FAR = 0.08
