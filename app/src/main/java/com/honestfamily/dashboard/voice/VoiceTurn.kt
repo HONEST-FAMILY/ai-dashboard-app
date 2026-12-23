@@ -2,6 +2,8 @@ package com.honestfamily.dashboard.voice
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 data class TurnItem(
     val ref: String,
@@ -25,8 +27,17 @@ data class VoiceChange(
     val code: String?,
     val rows: List<ChangeRow>,
     val undoable: Boolean,
+    val done: String? = null,
+    val error: String? = null,
+    val openMs: Long = OPEN_MS,
 ) {
     val asked: Boolean get() = status == "asked"
+
+    val told: String? get() = if (status == "done") done else error
+
+    companion object {
+        const val OPEN_MS = 10 * 60_000L
+    }
 }
 
 data class VoiceTurn(
@@ -53,6 +64,12 @@ data class VoiceTurn(
     val misheard: Boolean get() = kind == "empty" || kind == "ignored"
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
+
+    val words: String?
+        get() = say ?: change?.told ?: when (kind) {
+            "declined", "unsure" -> "그대로 뒀어요"
+            else -> null
+        }
 
     companion object {
         fun parse(json: JSONObject?): VoiceTurn? {
@@ -103,7 +120,17 @@ data class VoiceTurn(
                     row.text("title")?.let { ChangeRow(it, row.text("before"), row.text("after")) }
                 },
                 undoable = json.optBoolean("undoable"),
+                done = json.text("done"),
+                error = json.text("error"),
+                openMs = between(json.text("at"), json.text("expires_at")) ?: VoiceChange.OPEN_MS,
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
+        }
+
+        private fun between(from: String?, to: String?): Long? = try {
+            val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            (clock.parse(to!!)!!.time - clock.parse(from!!)!!.time).takeIf { it > 0 }
+        } catch (e: Exception) {
+            null
         }
 
         private fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =

@@ -149,14 +149,14 @@ class VoiceTalkActivity : AppCompatActivity() {
     private fun openKept(id: Long) {
         keptId = id
         kept = if (id == 0L) null else VoiceCenter.turn(id)
-        if (id == 0L || kept != null) return
+        if (id == 0L || kept?.question == null && kept != null) return
         val app = applicationContext
         Thread {
             val turn = VoiceApi.turn(app, id)
             runOnUiThread {
                 if (keptId != id) return@runOnUiThread
-                kept = turn
-                if (turn == null) trouble = "지금은 불러오지 못했어요" else VoiceCenter.remember(turn)
+                kept = turn ?: kept
+                if (turn != null) VoiceCenter.remember(turn) else if (kept == null) trouble = "지금은 불러오지 못했어요"
                 render()
             }
         }.start()
@@ -171,6 +171,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         }
         keptId = 0
         if (VoiceCenter.talking) {
+            trouble = state.note
             talked = true
             handler.removeCallbacksAndMessages(null)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -201,6 +202,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         } else {
             clear()
             when {
+                state.note != null -> say(state.note, if (state.clip == VoiceTalk.SAVED) "하신 말씀은 저장해 뒀어요. 한도가 풀리면 알림으로 알려 드릴게요" else "")
                 thinking -> say("알아보고 있어요", "")
                 listening -> say("듣고 있어요", "물어보거나 시켜 주세요")
                 state.clip == VoiceTalk.AGAIN -> say("잘 못 들었어요", "다시 말씀해 주세요")
@@ -213,7 +215,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         }
         if (talked && !VoiceCenter.talking && !touched) {
             handler.removeCallbacksAndMessages(null)
-            handler.postDelayed({ finish() }, stayMs(turn))
+            handler.postDelayed({ finish() }, if (turn == null && state.note != null) CLOSE_NOTE_MS else stayMs(turn))
         }
     }
 
@@ -263,18 +265,19 @@ class VoiceTalkActivity : AppCompatActivity() {
             hidden -> getString(R.string.voice_private)
             order != null && order.status == "cancelled" -> if (order.title == null) "취소할 것이 없어요" else "취소했어요"
             order != null && order.status == "need_project" -> "어느 프로젝트인지 말씀해 주세요"
-            made -> order?.title.orEmpty()
-            turn.question != null -> turn.question?.ask ?: turn.say.orEmpty()
+            made -> order.title.orEmpty()
             turn.failed -> "지금은 못 했어요"
-            else -> turn.say ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip].orEmpty()
+            turn.question != null && turn.kind != "unsure" -> turn.question?.ask ?: turn.say.orEmpty()
+            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip].orEmpty()
         }
         val under = when {
             trouble != null -> trouble.orEmpty()
             hidden -> getString(R.string.voice_locked)
             order != null && order.status == "cancelled" -> order.title.orEmpty()
-            made -> order?.project.orEmpty()
+            made -> order.project.orEmpty()
             order != null -> order.title.orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
+            turn.kind == "unsure" -> turn.question?.ask.orEmpty()
             else -> ""
         }
         val asked = if (hidden || order != null) null else turn.heard
@@ -485,11 +488,12 @@ class VoiceTalkActivity : AppCompatActivity() {
         private const val CLOSE_MS = 2_500L
         private const val CLOSE_ANSWER_MS = 6_000L
         private const val CLOSE_QUESTION_MS = 30_000L
+        private const val CLOSE_NOTE_MS = 10_000L
         private const val READ_LETTER_MS = 60L
         private const val READ_ROW_MS = 1_500L
         private val UNDOABLE = setOf("created", "need_project")
-        private val SHORT = mapOf("declined" to "네, 그대로 뒀어요", "unsure" to "그대로 뒀어요", "changed" to "바꿨어요", "added" to "적어 뒀어요")
-        private val SHORT_CLIPS = mapOf("added" to "이어서 적어 뒀어요", "cancelled" to "취소했어요", "kept" to "네, 그대로 뒀어요")
+        private val SHORT = mapOf("changed" to "바꿨어요", "added" to "적어 뒀어요", "cancelled" to "취소했어요")
+        private val SHORT_CLIPS = mapOf("added" to "이어서 적어 뒀어요")
 
         fun watching(context: Context, light: Boolean): Intent = Intent(context, VoiceTalkActivity::class.java)
             .putExtra(EXTRA_WATCH_ONLY, true)

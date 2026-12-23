@@ -436,7 +436,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
         }
         ordersEmpty.text = when {
             AppConfig.widgetToken(this) == null -> "앱에서 로그인하면 여기에 보여 드려요"
-            waiting > 0 -> "인터넷이 안 될 때 하신 말씀 ${waiting}개를 보내려고 기다리고 있어요"
+            waiting > 0 && OrderWorker.limited(this) > 0 -> "회사 AI 사용 한도가 차서 말씀 ${waiting}개가 기다리고 있어요. 한도가 풀리면 알려 드릴게요"
+            waiting > 0 -> "아직 못 보낸 말씀 ${waiting}개를 보내려고 기다리고 있어요"
             rows == null -> "지금은 불러오지 못했어요"
             rows.isEmpty() -> "아직 말로 시킨 것이 없어요"
             else -> ""

@@ -24,8 +24,9 @@ object VoiceApi {
     private const val SPEECH_READ_MS = 8_000
     private const val LOOK_AGAIN_MS = 1_500L
     private const val BOUNDARY = "hf-voice-order-7d3c1a"
+    private const val LIMITED = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요."
 
-    class Reply(val code: Int, val turn: VoiceTurn?) {
+    class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null) {
         val offline: Boolean get() = code == OFFLINE
         val unreadable: Boolean get() = code == UNREADABLE
     }
@@ -58,10 +59,10 @@ object VoiceApi {
     fun settled(context: Context, first: Reply, limitMs: Long): Reply {
         var reply = first
         val until = SystemClock.elapsedRealtime() + limitMs
-        while (reply.turn?.thinking == true && SystemClock.elapsedRealtime() < until) {
+        while (SystemClock.elapsedRealtime() < until) {
+            val waiting = reply.turn?.takeIf { it.thinking } ?: break
             SystemClock.sleep(LOOK_AGAIN_MS)
-            val next = turn(context, reply.turn!!.id)
-            if (next != null) reply = Reply(200, next)
+            turn(context, waiting.id)?.let { reply = Reply(200, it) }
         }
         return reply
     }
@@ -143,9 +144,9 @@ object VoiceApi {
         }
     }
 
-    private class Answer(val code: Int, val data: JSONObject?)
+    private class Answer(val code: Int, val data: JSONObject?, val limit: String? = null)
 
-    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data))
+    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data), answer.limit)
 
     private fun twice(work: () -> Reply): Reply {
         val first = work()
@@ -183,9 +184,16 @@ object VoiceApi {
 
     private fun answer(conn: HttpURLConnection): Answer {
         val code = conn.responseCode
-        if (code !in 200..299) return Answer(code, null)
+        if (code !in 200..299) return Answer(code, null, limitOf(conn))
         val text = conn.inputStream.bufferedReader().use { it.readText() }
         return Answer(code, JSONObject(text).optJSONObject("data"))
+    }
+
+    private fun limitOf(conn: HttpURLConnection): String? = try {
+        val body = JSONObject(conn.errorStream.bufferedReader().use { it.readText() })
+        if (body.text("reason") == "limit") body.text("message") ?: LIMITED else null
+    } catch (e: Exception) {
+        null
     }
 
     private fun upload(context: Context, path: String, sound: File, fields: Map<String, String?>): Reply {

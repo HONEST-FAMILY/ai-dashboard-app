@@ -85,7 +85,7 @@ class VoiceNotices(private val context: Context) {
         if (change != null && !change.asked) manager.cancel(QUESTION_ID)
         when {
             order != null -> order(order, spoken)
-            turn.kind == "cancelled" -> manager.cancel(RESULT_ID)
+            turn.kind == "cancelled" -> Unit
             turn.question != null -> question(turn, turn.question!!, spoken)
             turn.misheard -> if (!spoken && turn.kind == "empty") unreadable()
             turn.failed -> if (!spoken) refused()
@@ -94,10 +94,7 @@ class VoiceNotices(private val context: Context) {
     }
 
     private fun answer(turn: VoiceTurn, spoken: Boolean) {
-        val words = turn.say ?: when (turn.kind) {
-            "declined", "unsure" -> "그대로 뒀어요"
-            else -> turn.items.firstOrNull()?.title ?: "다 했어요"
-        }
+        val words = turn.words ?: turn.items.firstOrNull()?.title ?: "다 했어요"
         val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
         val left = turn.items.size + turn.more - list.size
         val lines = listOf(words) + list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
@@ -127,7 +124,7 @@ class VoiceNotices(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText((rows + "단추를 눌러야 바뀌어요").joinToString("\n")))
             .setAutoCancel(true)
             .setSilent(spoken)
-            .setTimeoutAfter(QUESTION_MS)
+            .setTimeoutAfter(maxOf(change.openMs - SPARE_MS, SPARE_MS))
             .setContentIntent(card(turn, 19))
             .addAction(yes)
             .addAction(0, change.no, change(ChangeReceiver.NO, change, 25))
@@ -254,7 +251,7 @@ class VoiceNotices(private val context: Context) {
         private const val STOPPED = "voice_stopped"
         private const val LINES = 4
         private const val TALKING_MS = 90_000L
-        private const val QUESTION_MS = 9 * 60_000L
+        private const val SPARE_MS = 30_000L
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }

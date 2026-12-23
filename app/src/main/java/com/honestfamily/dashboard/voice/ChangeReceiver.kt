@@ -35,9 +35,8 @@ class ChangeReceiver : BroadcastReceiver() {
             Handler(Looper.getMainLooper()).post {
                 val text = when {
                     turn == null -> "연결이 안 돼서 못 했어요. 다시 눌러 주세요"
-                    intent.action == NO -> "그대로 뒀어요"
                     turn.question != null -> null
-                    else -> turn.say ?: "다 했어요"
+                    else -> turn.words ?: "다 했어요"
                 }
                 if (text != null) Toast.makeText(app, text, Toast.LENGTH_LONG).show()
                 pending.finish()

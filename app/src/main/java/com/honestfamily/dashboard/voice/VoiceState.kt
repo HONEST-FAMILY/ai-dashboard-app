@@ -14,4 +14,5 @@ data class VoiceState(
     val asking: Boolean = false,
     val turn: VoiceTurn? = null,
     val clip: String? = null,
+    val note: String? = null,
 )

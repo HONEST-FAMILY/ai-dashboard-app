@@ -16,48 +16,42 @@ class MicRuleTest {
         otherRecording = false,
         mediaAt = long,
         workoutAt = long,
-        earphoneFailedAt = long,
     )
+
+    private fun phone(why: MicWhy? = null) = MicWish(Mic.PHONE, why)
 
     @Test
     fun `phone in the pocket and earphones in - listens with the earphones`() {
-        assertEquals(Mic.EARPHONE, MicRule.forWaiting(pocket, now))
+        assertEquals(MicWish(Mic.EARPHONE), MicRule.forWaiting(pocket, now))
         assertNull(MicRule.checkAgainIn(pocket, now))
     }
 
     @Test
-    fun `no earphones or screen on - listens with the phone`() {
-        assertEquals(Mic.PHONE, MicRule.forWaiting(pocket.copy(earphone = false), now))
-        assertEquals(Mic.PHONE, MicRule.forWaiting(pocket.copy(screenOn = true), now))
-        assertEquals(Mic.PHONE, MicRule.forWaiting(pocket.copy(otherRecording = true), now))
+    fun `no earphones or screen on - listens with the phone and says why`() {
+        assertEquals(phone(), MicRule.forWaiting(pocket.copy(earphone = false), now))
+        assertEquals(phone(MicWhy.SCREEN), MicRule.forWaiting(pocket.copy(screenOn = true), now))
+        assertEquals(phone(MicWhy.OTHER_APP), MicRule.forWaiting(pocket.copy(otherRecording = true), now))
     }
 
     @Test
     fun `while music or a workout timer plays the earphones stay free`() {
         val music = pocket.copy(mediaAt = now - 1_000)
-        assertEquals(Mic.PHONE, MicRule.forWaiting(music, now))
+        assertEquals(phone(MicWhy.MEDIA), MicRule.forWaiting(music, now))
         assertEquals(7_000L, MicRule.checkAgainIn(music, now))
-        assertEquals(Mic.PHONE, MicRule.forWaiting(pocket.copy(workoutAt = now - 60_000), now))
-        assertEquals(Mic.EARPHONE, MicRule.forWaiting(pocket.copy(workoutAt = now - 700_000), now))
+        assertEquals(phone(MicWhy.WORKOUT), MicRule.forWaiting(pocket.copy(workoutAt = now - 60_000), now))
+        assertEquals(MicWish(Mic.EARPHONE), MicRule.forWaiting(pocket.copy(workoutAt = now - 700_000), now))
     }
 
     @Test
-    fun `an order in the middle of music uses the earphones`() {
-        assertEquals(Mic.EARPHONE, MicRule.forTalking(pocket.copy(mediaAt = now), now))
-        assertEquals(Mic.PHONE, MicRule.forTalking(pocket.copy(screenOn = true), now))
+    fun `a talk in the middle of music uses the earphones`() {
+        assertEquals(MicWish(Mic.EARPHONE), MicRule.forTalking(pocket.copy(mediaAt = now)))
+        assertEquals(phone(MicWhy.SCREEN), MicRule.forTalking(pocket.copy(screenOn = true)))
     }
 
     @Test
     fun `a call always comes first`() {
-        assertEquals(Mic.OFF, MicRule.forWaiting(pocket.copy(inCall = true), now))
-        assertEquals(Mic.OFF, MicRule.forTalking(pocket.copy(inCall = true), now))
-    }
-
-    @Test
-    fun `after a failed connection it tries again later`() {
-        val failed = pocket.copy(earphoneFailedAt = now - 10_000)
-        assertEquals(Mic.PHONE, MicRule.forWaiting(failed, now))
-        assertEquals(MicRule.RETRY_MS - 10_000, MicRule.checkAgainIn(failed, now))
+        assertEquals(MicWish(Mic.OFF, MicWhy.CALL), MicRule.forWaiting(pocket.copy(inCall = true), now))
+        assertEquals(MicWish(Mic.OFF, MicWhy.CALL), MicRule.forTalking(pocket.copy(inCall = true)))
     }
 
     @Test

@@ -7,6 +7,7 @@ class Answer(
     val offline: Boolean = false,
     val unreadable: Boolean = false,
     val late: Boolean = false,
+    val limit: String? = null,
 )
 
 interface TalkHost {
@@ -23,6 +24,7 @@ interface TalkHost {
     fun tell(order: VoiceOrder)
     fun leave(order: VoiceOrder, cut: Boolean)
     fun unsent(change: VoiceChange)
+    fun refuse(why: String, kept: Boolean)
     fun keep(recording: Recording)
     fun follow(recording: Recording)
     fun drop(recording: Recording)
@@ -74,6 +76,12 @@ class VoiceTalk(private val host: TalkHost) {
                     result = "late"
                     host.play(LOOKING)
                     host.follow(recording)
+                    return null
+                }
+                answer.limit != null -> {
+                    result = "limit"
+                    host.keep(recording)
+                    host.refuse(answer.limit, true)
                     return null
                 }
                 else -> {
@@ -129,10 +137,17 @@ class VoiceTalk(private val host: TalkHost) {
                 host.play(LOOKING)
                 host.follow(more)
             }
+            answer.limit != null -> {
+                result = "limit"
+                sure = false
+                val keep = asked == null && order == null
+                if (keep) host.keep(more) else host.drop(more)
+                host.refuse(answer.limit, keep)
+            }
             asked != null -> {
                 host.drop(more)
                 host.play(NOT_SENT)
-                host.unsent(asked)
+                if (answer.offline) host.unsent(asked)
             }
             order != null -> {
                 sure = false
@@ -150,7 +165,7 @@ class VoiceTalk(private val host: TalkHost) {
 
     private fun take(turn: VoiceTurn) {
         result = if (turn.failed) "failed" else turn.kind
-        turn.order?.let { order = it.takeIf { made -> made.status != CANCELLED } }
+        turn.order?.let { order = it.takeIf { made -> made.status in OPEN } }
         if (turn.kind == CANCELLED) order = null
         if (turn.failed) sure = false
     }
@@ -180,6 +195,7 @@ class VoiceTalk(private val host: TalkHost) {
         const val CHANGE = "change"
         private const val CANCELLED = "cancelled"
         private const val NEED_PROJECT = "need_project"
+        private val OPEN = setOf("created", NEED_PROJECT)
         private const val FIRST_WAIT_MS = 8_000L
         private const val MAX_TURNS = 12
     }

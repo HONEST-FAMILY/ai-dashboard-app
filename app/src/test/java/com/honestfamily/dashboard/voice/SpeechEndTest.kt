@@ -11,41 +11,63 @@ class SpeechEndTest {
     }
 
     @Test
-    fun `silence ends without an order`() {
-        val end = SpeechEnd(8_000, 2_300)
-        assertEquals(SpeechEnd.Step.WAITING, end.feed(7_000, 0.02f))
-        assertEquals(SpeechEnd.Step.NOTHING, end.feed(1_500, 0.02f))
+    fun `silence ends without a word`() {
+        Listening.entries.forEach {
+            val end = SpeechEnd(it, 8_000)
+            assertEquals(SpeechEnd.Step.WAITING, end.feed(7_000, 0.02f))
+            assertEquals(SpeechEnd.Step.NOTHING, end.feed(1_500, 0.02f))
+        }
     }
 
     @Test
-    fun `a short noise does not count as speech`() {
-        val end = SpeechEnd(8_000, 2_300)
-        end.feed(1_000, 0.05f)
-        end.feed(96, 0.9f)
-        assertEquals(SpeechEnd.Step.WAITING, end.feed(1_000, 0.05f))
+    fun `a click does not count as speech`() {
+        Listening.entries.forEach {
+            val end = SpeechEnd(it, 8_000)
+            end.feed(1_000, 0.05f)
+            end.feed(64, 0.9f)
+            assertEquals(SpeechEnd.Step.WAITING, end.feed(1_000, 0.05f))
+        }
     }
 
     @Test
-    fun `a pause to think does not cut the order`() {
-        val end = SpeechEnd(8_000, 2_300)
-        end.feed(3_000, 0.95f)
+    fun `a pause to think does not cut the first words`() {
+        val end = SpeechEnd(Listening.FIRST, 8_000)
+        end.feed(5_000, 0.95f)
         assertEquals(SpeechEnd.Step.SPEAKING, end.feed(2_000, 0.03f))
         end.feed(2_000, 0.9f)
         assertEquals(SpeechEnd.Step.DONE, end.feed(2_400, 0.03f))
-        assertTrue(end.spokenMs in 4_900..5_100)
+        assertTrue(end.spokenMs in 6_900..7_100)
     }
 
     @Test
     fun `right after the first word it waits longer`() {
-        val end = SpeechEnd(8_000, 2_300)
+        val end = SpeechEnd(Listening.FIRST, 8_000)
         end.feed(500, 0.95f)
-        assertEquals(SpeechEnd.Step.SPEAKING, end.feed(2_600, 0.03f))
-        assertEquals(SpeechEnd.Step.DONE, end.feed(600, 0.03f))
+        assertEquals(SpeechEnd.Step.SPEAKING, end.feed(1_800, 0.03f))
+        assertEquals(SpeechEnd.Step.DONE, end.feed(200, 0.03f))
+    }
+
+    @Test
+    fun `a one syllable reply is caught and answered quickly`() {
+        val end = SpeechEnd(Listening.REPLY, 8_000)
+        end.feed(700, 0.03f)
+        end.feed(160, 0.6f)
+        assertEquals(SpeechEnd.Step.SPEAKING, end.step)
+        assertEquals(SpeechEnd.Step.SPEAKING, end.feed(700, 0.03f))
+        assertEquals(SpeechEnd.Step.DONE, end.feed(130, 0.03f))
+    }
+
+    @Test
+    fun `the same short word is too short for a first sentence`() {
+        val end = SpeechEnd(Listening.FIRST, 8_000)
+        end.feed(700, 0.03f)
+        end.feed(130, 0.6f)
+        assertEquals(SpeechEnd.Step.WAITING, end.feed(300, 0.03f))
     }
 
     @Test
     fun `it stops at the longest length`() {
-        val end = SpeechEnd(8_000, 2_300, maxMs = 10_000)
+        val end = SpeechEnd(Listening.FIRST, 8_000, maxMs = 10_000)
         assertEquals(SpeechEnd.Step.DONE, end.feed(11_000, 0.95f))
     }
 }

@@ -619,7 +619,7 @@ class VoiceService : Service(), TalkHost {
         quit = AtomicBoolean(false)
         talkId = UUID.randomUUID().toString()
         buzz()
-        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, asking = false) }
+        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, note = null, asking = false) }
         drive { it.hold(began) }
         if (trigger == WAKE) appear(lit)
         hold(began)
@@ -748,7 +748,8 @@ class VoiceService : Service(), TalkHost {
         while (!dropped) {
             try {
                 val reply = job.get(ANSWER_CHECK_MS, TimeUnit.MILLISECONDS)
-                return Answer(reply.turn, reply.offline, reply.unreadable)
+                if (reply.limit != null) OrderWorker.limit(this) else if (reply.turn != null) VoicePrefs.setLimitedUntil(this, 0)
+                return Answer(reply.turn, reply.offline, reply.unreadable, limit = reply.limit)
             } catch (e: TimeoutException) {
                 val passed = SystemClock.elapsedRealtime() - began
                 if (passed >= limitMs) return Answer(null, late = true)
@@ -768,7 +769,7 @@ class VoiceService : Service(), TalkHost {
         VoiceCenter.remember(turn)
         if (turn.question != null) match.prepare()
         prefetch(turn)
-        VoiceCenter.change { it.copy(turn = turn, clip = null, phase = Phase.ANSWERING, asking = false) }
+        VoiceCenter.change { it.copy(turn = turn, clip = null, note = null, phase = Phase.ANSWERING, asking = false) }
         notices.turn(turn, true)
     }
 
@@ -847,6 +848,14 @@ class VoiceService : Service(), TalkHost {
                 break
             }
         }
+    }
+
+    override fun refuse(why: String, kept: Boolean) {
+        VoiceCenter.change { it.copy(turn = it.turn?.takeIf { turn -> turn.question != null }, note = why, clip = if (kept) VoiceTalk.SAVED else null) }
+        if (stopped) return
+        var heard = Speaker.Heard.NONE
+        speaking { heard = speaker.readAloud(why) }
+        if (heard == Speaker.Heard.NONE) speaking { speaker.play(VoiceTalk.SAVED) }
     }
 
     override fun keep(recording: Recording) {

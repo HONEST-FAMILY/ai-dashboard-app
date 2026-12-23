@@ -14,6 +14,7 @@ object VoicePrefs {
     private const val KEY_BATTERY_ASKED = "battery_asked"
     private const val KEY_BATTERY_FREE = "battery_free"
     private const val KEY_EXIT_SEEN = "exit_seen"
+    private const val KEY_LIMITED = "limited_until"
 
     fun on(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
 
@@ -55,6 +56,10 @@ object VoicePrefs {
     fun exitSeen(context: Context): Long = prefs(context).getLong(KEY_EXIT_SEEN, 0)
 
     fun setExitSeen(context: Context, at: Long) = prefs(context).edit().putLong(KEY_EXIT_SEEN, at).apply()
+
+    fun limitedUntil(context: Context): Long = prefs(context).getLong(KEY_LIMITED, 0)
+
+    fun setLimitedUntil(context: Context, at: Long) = prefs(context).edit().putLong(KEY_LIMITED, at).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
