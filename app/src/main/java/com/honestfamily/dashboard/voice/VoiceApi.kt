@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import android.content.Context
+import android.os.SystemClock
 import com.honestfamily.dashboard.Api
 import com.honestfamily.dashboard.AppConfig
 import org.json.JSONArray
@@ -13,50 +14,100 @@ import java.net.URL
 object VoiceApi {
     const val OFFLINE = -1
     const val UNREADABLE = 422
-    private const val PATH = "/voice/orders"
+    private const val ORDERS = "/voice/orders"
+    private const val TURNS = "/voice/turns"
+    private const val CHANGES = "/voice/changes"
+    private const val LISTENING = "/voice/listening"
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 60_000
+    private const val BUTTON_READ_MS = 8_000
+    private const val SPEECH_READ_MS = 8_000
+    private const val LOOK_AGAIN_MS = 1_500L
+    private const val BOUNDARY = "hf-voice-order-7d3c1a"
 
-    class Reply(val code: Int, val order: VoiceOrder?)
+    class Reply(val code: Int, val turn: VoiceTurn?) {
+        val offline: Boolean get() = code == OFFLINE
+        val unreadable: Boolean get() = code == UNREADABLE
+    }
 
-    fun send(context: Context, stored: StoredOrder): Reply {
+    fun send(context: Context, stored: StoredOrder, late: Boolean = false): Reply {
         val fields = mapOf(
             "client_id" to stored.clientId,
+            "talk_id" to stored.talkId,
             "spoken_at" to stored.spokenAt,
             "trigger" to stored.trigger,
             "cut" to if (stored.cut) "1" else "0",
+            "late" to if (late) "1" else "0",
         )
-        val first = upload(context, PATH, stored.sound, fields)
-        if (first.code != OFFLINE) return first
-        Thread.sleep(1_200)
-        return upload(context, PATH, stored.sound, fields)
+        return twice { upload(context, TURNS, stored.sound, fields) }
     }
 
-    fun forget(context: Context, clientId: String): Boolean =
-        post(context, "$PATH/cancel", JSONObject().put("client_id", clientId)) != null
+    fun reply(context: Context, change: Long, stored: StoredOrder, voice: Likeness, mic: Mic): Reply {
+        val fields = mapOf(
+            "client_id" to stored.clientId,
+            "talk_id" to stored.talkId,
+            "spoken_at" to stored.spokenAt,
+            "match" to voice.match?.toString(),
+            "match_ms" to voice.ms.toString(),
+            "loud" to voice.loud?.toString(),
+            "mic" to mic.key,
+        )
+        return twice { upload(context, "$CHANGES/$change/reply", stored.sound, fields) }
+    }
 
-    fun follow(context: Context, id: Long, sound: File): Reply = upload(context, "$PATH/$id/follow", sound, emptyMap())
+    fun settled(context: Context, first: Reply, limitMs: Long): Reply {
+        var reply = first
+        val until = SystemClock.elapsedRealtime() + limitMs
+        while (reply.turn?.thinking == true && SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(LOOK_AGAIN_MS)
+            val next = turn(context, reply.turn!!.id)
+            if (next != null) reply = Reply(200, next)
+        }
+        return reply
+    }
 
-    fun start(context: Context, id: Long): VoiceOrder? = post(context, "$PATH/$id/start")
-
-    fun cancel(context: Context, id: Long): VoiceOrder? = post(context, "$PATH/$id/cancel")
-
-    fun recent(context: Context): List<VoiceOrder>? {
+    fun turn(context: Context, id: Long): VoiceTurn? {
         val token = AppConfig.widgetToken(context) ?: return null
-        val body = Api.get(PATH, token) ?: return null
+        val body = Api.get("$TURNS/$id", token) ?: return null
         return try {
-            val rows = JSONObject(body).optJSONArray("data") ?: JSONArray()
-            (0 until rows.length()).mapNotNull { VoiceOrder.parse(rows.optJSONObject(it)) }
+            VoiceTurn.parse(JSONObject(body).optJSONObject("data"))
         } catch (e: Exception) {
             null
         }
     }
 
-    fun speech(context: Context, id: Long): ByteArray? {
+    fun turns(context: Context): List<VoiceTurn>? = list(context, TURNS) { VoiceTurn.parse(it) }
+
+    fun orders(context: Context): List<VoiceOrder>? = list(context, ORDERS) { VoiceOrder.parse(it) }
+
+    fun forget(context: Context, clientId: String): Boolean =
+        post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS).code in 200..299
+
+    fun approve(context: Context, change: Long, code: String?): Reply =
+        turnOf(post(context, "$CHANGES/$change/approve", JSONObject().put("code", code), BUTTON_READ_MS))
+
+    fun decline(context: Context, change: Long): Reply =
+        turnOf(post(context, "$CHANGES/$change/decline", JSONObject(), BUTTON_READ_MS))
+
+    fun undo(context: Context, change: Long): Reply =
+        turnOf(post(context, "$CHANGES/$change/undo", JSONObject(), BUTTON_READ_MS))
+
+    fun start(context: Context, order: Long): VoiceOrder? =
+        VoiceOrder.parse(post(context, "$ORDERS/$order/start", JSONObject(), READ_MS).data)
+
+    fun cancel(context: Context, order: Long): VoiceOrder? =
+        VoiceOrder.parse(post(context, "$ORDERS/$order/cancel", JSONObject(), READ_MS).data)
+
+    fun listening(context: Context, body: JSONObject): Boolean {
+        val code = post(context, LISTENING, body, READ_MS).code
+        return code in 200..299 || code == UNREADABLE
+    }
+
+    fun spoken(context: Context, order: Long): ByteArray? {
         val token = AppConfig.widgetToken(context) ?: return null
         var conn: HttpURLConnection? = null
         return try {
-            conn = open("$PATH/$id/speech", token, "GET", SPEECH_READ_MS)
+            conn = open("$ORDERS/$order/speech", token, "GET", SPEECH_READ_MS)
             if (conn.responseCode == 200) conn.inputStream.use { it.readBytes() } else null
         } catch (e: Exception) {
             null
@@ -65,29 +116,79 @@ object VoiceApi {
         }
     }
 
-    private fun post(context: Context, path: String, body: JSONObject = JSONObject()): VoiceOrder? {
+    fun speech(context: Context, turn: Long, feed: SpeechFeed, stopped: () -> Boolean) {
+        val token = AppConfig.widgetToken(context)
+        var conn: HttpURLConnection? = null
+        var whole = false
+        try {
+            if (token == null) return
+            conn = open("$TURNS/$turn/speech", token, "GET", SPEECH_READ_MS)
+            conn.setRequestProperty("Accept", "audio/l16")
+            if (conn.responseCode != 200) return
+            conn.inputStream.use { sound ->
+                val part = ByteArray(4_096)
+                while (!stopped()) {
+                    val count = sound.read(part)
+                    if (count < 0) {
+                        whole = true
+                        break
+                    }
+                    feed.put(part, count)
+                }
+            }
+        } catch (e: Exception) {
+        } finally {
+            feed.end(whole)
+            conn?.disconnect()
+        }
+    }
+
+    private class Answer(val code: Int, val data: JSONObject?)
+
+    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data))
+
+    private fun twice(work: () -> Reply): Reply {
+        val first = work()
+        if (!first.offline) return first
+        SystemClock.sleep(1_200)
+        return work()
+    }
+
+    private fun <T> list(context: Context, path: String, read: (JSONObject?) -> T?): List<T>? {
         val token = AppConfig.widgetToken(context) ?: return null
+        val body = Api.get(path, token) ?: return null
+        return try {
+            val rows = JSONObject(body).optJSONArray("data") ?: JSONArray()
+            (0 until rows.length()).mapNotNull { read(rows.optJSONObject(it)) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun post(context: Context, path: String, body: JSONObject, readMs: Int): Answer {
+        val token = AppConfig.widgetToken(context) ?: return Answer(401, null)
         var conn: HttpURLConnection? = null
         return try {
-            conn = open(path, token, "POST", READ_MS)
+            conn = open(path, token, "POST", readMs)
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             answer(conn)
         } catch (e: Exception) {
-            null
+            Answer(OFFLINE, null)
         } finally {
             conn?.disconnect()
         }
     }
 
-    private fun answer(conn: HttpURLConnection): VoiceOrder? {
-        if (conn.responseCode !in 200..299) return null
+    private fun answer(conn: HttpURLConnection): Answer {
+        val code = conn.responseCode
+        if (code !in 200..299) return Answer(code, null)
         val text = conn.inputStream.bufferedReader().use { it.readText() }
-        return VoiceOrder.parse(JSONObject(text).optJSONObject("data"))
+        return Answer(code, JSONObject(text).optJSONObject("data"))
     }
 
-    private fun upload(context: Context, path: String, sound: File, fields: Map<String, String>): Reply {
+    private fun upload(context: Context, path: String, sound: File, fields: Map<String, String?>): Reply {
         val token = AppConfig.widgetToken(context) ?: return Reply(401, null)
         var conn: HttpURLConnection? = null
         return try {
@@ -96,7 +197,9 @@ object VoiceApi {
             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$BOUNDARY")
             val head = StringBuilder()
             fields.forEach { (name, value) ->
-                head.append("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+                if (value != null) {
+                    head.append("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+                }
             }
             head.append("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"${sound.name}\"\r\nContent-Type: audio/aac\r\n\r\n")
             val start = head.toString().toByteArray(Charsets.UTF_8)
@@ -107,7 +210,7 @@ object VoiceApi {
                 sound.inputStream().use { it.copyTo(out) }
                 out.write(end)
             }
-            Reply(conn.responseCode, answer(conn))
+            turnOf(answer(conn))
         } catch (e: Exception) {
             Reply(OFFLINE, null)
         } finally {
@@ -123,7 +226,4 @@ object VoiceApi {
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
         }
-
-    private const val SPEECH_READ_MS = 7_000
-    private const val BOUNDARY = "hf-voice-order-7d3c1a"
 }

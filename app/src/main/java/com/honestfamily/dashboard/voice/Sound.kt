@@ -1,9 +1,24 @@
 package com.honestfamily.dashboard.voice
 
+import kotlin.math.PI
+import kotlin.math.sin
+
 class Sound(val rate: Int, val samples: ShortArray) {
     val ms: Long get() = samples.size * 1000L / rate
 
     companion object {
+        fun cue(rate: Int): Sound {
+            val length = rate * CUE_MS / 1_000
+            val samples = ShortArray(length * CUE_HZ.size)
+            CUE_HZ.forEachIndexed { step, hz ->
+                for (i in 0 until length) {
+                    val fade = sin(PI * i / length)
+                    samples[step * length + i] = (sin(2 * PI * hz * i / rate) * fade * CUE_LEVEL).toInt().toShort()
+                }
+            }
+            return Sound(rate, samples)
+        }
+
         fun wav(bytes: ByteArray): Sound? {
             if (bytes.size < 44 || word(bytes, 0) != "RIFF" || word(bytes, 8) != "WAVE") return null
             var at = 12
@@ -31,6 +46,10 @@ class Sound(val rate: Int, val samples: ShortArray) {
             }
             return null
         }
+
+        private const val CUE_MS = 70
+        private const val CUE_LEVEL = 5_200
+        private val CUE_HZ = doubleArrayOf(784.0, 1_046.5)
 
         private fun word(bytes: ByteArray, at: Int): String = String(bytes, at, 4, Charsets.US_ASCII)
 

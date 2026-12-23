@@ -2,125 +2,185 @@ package com.honestfamily.dashboard.voice
 
 class Recording(val clientId: String, val spokenMs: Long, val cut: Boolean = false)
 
-class Answer(val order: VoiceOrder?, val offline: Boolean = false, val unreadable: Boolean = false)
+class Answer(
+    val turn: VoiceTurn?,
+    val offline: Boolean = false,
+    val unreadable: Boolean = false,
+    val late: Boolean = false,
+)
 
 interface TalkHost {
     val stopped: Boolean
     val dropped: Boolean
     val called: Boolean
-    fun listen(waitMs: Long, pauseMs: Long, keep: Boolean): Recording?
+    fun listen(how: Listening, waitMs: Long): Recording?
     fun play(clip: String)
-    fun playWhile(clip: String, work: () -> Answer): Answer
-    fun read(order: VoiceOrder)
-    fun send(recording: Recording, trigger: String): Answer
-    fun follow(order: VoiceOrder, recording: Recording): Answer
+    fun send(recording: Recording): Answer
+    fun reply(change: VoiceChange, recording: Recording): Answer
+    fun show(turn: VoiceTurn)
+    fun speak(turn: VoiceTurn): Boolean
     fun start(order: VoiceOrder): VoiceOrder?
-    fun later(recording: Recording)
+    fun tell(order: VoiceOrder)
+    fun leave(order: VoiceOrder, cut: Boolean)
+    fun unsent(change: VoiceChange)
+    fun keep(recording: Recording)
+    fun follow(recording: Recording)
     fun drop(recording: Recording)
     fun forget(recording: Recording)
-    fun show(order: VoiceOrder)
-    fun unheard(order: VoiceOrder, cut: Boolean)
 }
 
 class VoiceTalk(private val host: TalkHost) {
+    private var order: VoiceOrder? = null
+    private var cut = false
+    private var sure = true
 
-    fun run(trigger: String) {
+    var result = "nothing"
+        private set
+
+    fun run() {
         host.play(READY)
-        for (turn in 0..1) {
-            if (host.stopped) return
-            val recording = host.listen(FIRST_WAIT_MS, ORDER_PAUSE_MS, true)
+        val first = open() ?: return
+        goOn(first)
+        close()
+    }
+
+    private fun open(): VoiceTurn? {
+        for (time in 0..1) {
+            if (host.stopped) return null
+            val recording = host.listen(Listening.FIRST, FIRST_WAIT_MS)
             if (recording == null) {
                 if (!host.stopped) host.play(NOTHING)
-                return
+                return null
             }
-            val answer = host.playWhile(WORKING) { host.send(recording, trigger) }
-            val order = answer.order
+            val answer = host.send(recording)
+            val turn = answer.turn
             if (host.dropped) {
+                result = "dropped"
                 host.forget(recording)
-                return
+                return null
             }
             when {
-                answer.unreadable || order?.status == EMPTY -> {
+                answer.unreadable || turn?.misheard == true -> {
+                    result = "misheard"
                     host.drop(recording)
-                    host.play(if (turn == 0) AGAIN else NOTHING)
+                    host.play(if (time == 0) AGAIN else NOTHING)
                 }
-                order == null -> {
-                    host.later(recording)
-                    host.play(if (answer.offline) SAVED_OFFLINE else FAILED)
-                    return
+                turn != null -> {
+                    host.drop(recording)
+                    cut = recording.cut
+                    return turn
+                }
+                answer.late -> {
+                    result = "late"
+                    host.play(LOOKING)
+                    host.follow(recording)
+                    return null
                 }
                 else -> {
-                    host.drop(recording)
-                    host.show(order)
-                    follow(order, recording.cut)
-                    return
+                    result = if (answer.offline) "offline" else "refused"
+                    host.keep(recording)
+                    host.play(if (answer.offline) SAVED_OFFLINE else SAVED)
+                    return null
                 }
             }
         }
+        return null
     }
 
-    private fun follow(first: VoiceOrder, cut: Boolean) {
-        var order = first
-        var missed = false
-        for (turn in 0 until MAX_TURNS) {
-            order.clip?.let { host.play(it) }
-            if (order.say != null) host.read(order)
-            if (order.listenMs <= 0 && !host.called) return
-            val more = if (host.stopped) null else host.listen(order.listenMs, SHORT_PAUSE_MS, false)
-            if (host.called) {
-                more?.let { host.drop(it) }
-                host.unheard(order, cut)
-                return
-            }
+    private fun goOn(first: VoiceTurn) {
+        var turn = first
+        for (time in 0 until MAX_TURNS) {
+            take(turn)
+            host.show(turn)
+            val told = host.speak(turn)
+            if (turn.listenMs <= 0 || host.stopped) return
+            val asked = turn.question?.takeIf { turn.replyTo == CHANGE }
+            if (asked != null && !told) return
+            val more = host.listen(if (asked != null) Listening.REPLY else Listening.MORE, turn.listenMs)
             if (more == null) {
-                if (!missed) finish(order)
+                if (asked != null && !host.stopped) host.play(KEPT)
                 return
             }
-            val before = order
-            val answer = host.playWhile(WORKING) { host.follow(before, more) }
-            host.drop(more)
-            val next = answer.order
-            if (next != null) {
-                missed = false
-                order = next
-                host.show(order)
-                if (order.status == ENDED && order.clip == null && order.say == null) return
-            } else if (host.called) {
-                host.unheard(order, cut)
+            if (host.called) {
+                sure = false
+                host.drop(more)
                 return
-            } else if (answer.offline || missed) {
+            }
+            val answer = if (asked != null) host.reply(asked, more) else host.send(more)
+            turn = next(answer, asked, more) ?: return
+        }
+    }
+
+    private fun next(answer: Answer, asked: VoiceChange?, more: Recording): VoiceTurn? {
+        val turn = answer.turn
+        when {
+            host.dropped -> {
+                sure = false
+                host.forget(more)
+                asked?.let { host.unsent(it) }
+            }
+            turn != null -> {
+                host.drop(more)
+                if (!turn.misheard) return turn
+                if (asked != null) host.play(KEPT)
+            }
+            answer.late -> {
+                sure = false
+                host.play(LOOKING)
+                host.follow(more)
+            }
+            asked != null -> {
+                host.drop(more)
+                host.play(NOT_SENT)
+                host.unsent(asked)
+            }
+            order != null -> {
+                sure = false
+                host.drop(more)
                 host.play(MORE_FAILED)
-                return
-            } else {
-                missed = true
-                order = before.copy(clip = AGAIN, say = null, listenMs = FIRST_WAIT_MS)
+            }
+            answer.unreadable -> host.drop(more)
+            else -> {
+                host.keep(more)
+                host.play(if (answer.offline) SAVED_OFFLINE else SAVED)
             }
         }
-        host.start(order)
+        return null
     }
 
-    private fun finish(order: VoiceOrder) {
-        val after = host.start(order)
-        if (order.status != NEED_PROJECT || after == null) return
-        host.show(after)
-        after.clip?.let { host.play(it) }
-        if (after.say != null) host.read(after)
+    private fun take(turn: VoiceTurn) {
+        result = if (turn.failed) "failed" else turn.kind
+        turn.order?.let { order = it.takeIf { made -> made.status != CANCELLED } }
+        if (turn.kind == CANCELLED) order = null
+        if (turn.failed) sure = false
+    }
+
+    private fun close() {
+        val made = order ?: return
+        if (host.called || !sure) {
+            host.leave(made, cut)
+            return
+        }
+        val after = host.start(made)
+        if (made.status == NEED_PROJECT && after != null) host.tell(after)
     }
 
     companion object {
         const val READY = "ready"
         const val AGAIN = "again"
-        const val WORKING = "working"
-        const val FAILED = "failed"
+        const val NOTHING = "nothing"
+        const val MOMENT = "moment"
+        const val LOOKING = "looking"
+        const val KEPT = "kept"
+        const val NOT_SENT = "not_sent"
+        const val PRIVATE_SCREEN = "private_screen"
+        const val SAVED = "saved"
         const val SAVED_OFFLINE = "saved_offline"
         const val MORE_FAILED = "more_failed"
-        const val NOTHING = "nothing"
-        private const val EMPTY = "empty"
-        private const val ENDED = "ended"
+        const val CHANGE = "change"
+        private const val CANCELLED = "cancelled"
         private const val NEED_PROJECT = "need_project"
         private const val FIRST_WAIT_MS = 8_000L
-        private const val ORDER_PAUSE_MS = 2_300L
-        private const val SHORT_PAUSE_MS = 1_500L
-        private const val MAX_TURNS = 5
+        private const val MAX_TURNS = 12
     }
 }

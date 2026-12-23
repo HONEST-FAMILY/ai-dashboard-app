@@ -1,8 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.role.RoleManager
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,7 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -39,6 +38,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private lateinit var practiceText: TextView
     private lateinit var practiceWave: VoiceWave
     private lateinit var must: View
+    private lateinit var mustTitle: TextView
     private lateinit var checks: ViewGroup
     private lateinit var using: View
     private lateinit var moreButton: View
@@ -49,6 +49,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private lateinit var earphoneSwitch: SwitchCompat
     private lateinit var earphoneText: TextView
     private lateinit var earphoneAdd: Button
+    private lateinit var testButton: Button
+    private lateinit var testText: TextView
+    private lateinit var testWave: VoiceWave
     private lateinit var orders: ViewGroup
     private lateinit var ordersEmpty: TextView
     private val levels = LinkedHashMap<Sensitivity, Button>()
@@ -62,8 +65,14 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             renderPractice()
+            sayState()
             handler.postDelayed(this, if (VoiceCenter.practising) 80 else 1_000)
         }
+    }
+
+    private val battery = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        Battery.note(this)
+        render()
     }
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -90,6 +99,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
         onButton = findViewById(R.id.button_on)
         actions = findViewById(R.id.box_actions)
         must = findViewById(R.id.box_must)
+        mustTitle = findViewById(R.id.text_must)
         checks = findViewById(R.id.list_checks)
         using = findViewById(R.id.box_using)
         moreButton = findViewById(R.id.button_more)
@@ -100,6 +110,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
         earphoneSwitch = findViewById(R.id.switch_earphone)
         earphoneText = findViewById(R.id.text_earphone)
         earphoneAdd = findViewById(R.id.button_earphone_add)
+        testButton = findViewById(R.id.button_test)
+        testText = findViewById(R.id.text_test)
+        testWave = findViewById(R.id.wave_test)
         orders = findViewById(R.id.list_orders)
         ordersEmpty = findViewById(R.id.text_orders_empty)
         levels[Sensitivity.LOW] = findViewById(R.id.button_level_low)
@@ -118,15 +131,16 @@ class VoiceSettingsActivity : AppCompatActivity() {
         earphoneSwitch.setOnCheckedChangeListener { _, checked ->
             if (!rendering) {
                 VoicePrefs.setEarphone(this, checked)
-                VoiceService.running?.settleSoon()
+                VoiceService.running?.forgiveEarphone()
                 render()
             }
         }
         earphoneAdd.setOnClickListener {
             EarphoneMic(this).unknown()?.let { VoicePrefs.addEarphone(this, it) }
-            VoiceService.running?.settleSoon()
+            VoiceService.running?.forgiveEarphone()
             render()
         }
+        testButton.setOnClickListener { VoiceService.running?.testEarphone() }
         levels.forEach { (level, button) ->
             button.setOnClickListener {
                 VoicePrefs.setSensitivity(this, level)
@@ -141,6 +155,13 @@ class VoiceSettingsActivity : AppCompatActivity() {
             notes.addView(view)
         }
         VoiceCenter.listen(changed)
+        if (savedInstanceState == null) askedFor(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        askedFor(intent)
     }
 
     override fun onResume() {
@@ -179,12 +200,17 @@ class VoiceSettingsActivity : AppCompatActivity() {
         render()
     }
 
+    private fun askedFor(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_BATTERY, false) && !Battery.free(this)) openBattery()
+    }
+
     private fun grant(wish: Wish) {
         when (wish) {
             Wish.LISTEN -> {
                 VoicePrefs.setOn(this, true)
                 VoiceService.wakeUp(this)
                 render()
+                if (!Battery.free(this)) openBattery()
             }
             Wish.TALK -> startActivity(Intent(this, VoiceTalkActivity::class.java))
             Wish.PRACTISE -> startPractice()
@@ -234,6 +260,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
             else -> "지금 연결된 이어폰이 없어요"
         }
         earphoneAdd.visibility = if (unknown != null) View.VISIBLE else View.GONE
+        testButton.visibility = if (known != null) View.VISIBLE else View.GONE
         renderChecks()
         renderState()
         renderPractice()
@@ -250,17 +277,41 @@ class VoiceSettingsActivity : AppCompatActivity() {
         moreIcon.rotation = if (opened) 180f else 0f
         ViewCompat.setStateDescription(moreButton, if (opened) "펼쳐짐" else "접힘")
         know.visibility = if (!on || opened) View.VISIBLE else View.GONE
+        sayState()
+        renderTest()
+    }
+
+    private fun sayState() {
+        val on = VoicePrefs.on(this) && VoiceCenter.micAllowed(this)
         stateText.setTextColor(ContextCompat.getColor(this, if (on) R.color.voice_text_accent else R.color.voice_text_sub))
-        stateText.text = when {
-            !on -> "꺼져 있어요"
-            state.phase == Phase.OFF -> "켜는 중이에요"
-            state.phase == Phase.RESTING -> "통화가 끝나면 다시 들어요"
-            state.phase == Phase.HEARING || state.phase == Phase.ANSWERING -> "말씀하세요, 듣고 있어요"
-            state.phase == Phase.THINKING -> "정리하고 있어요"
-            state.silenced -> "다른 앱이 마이크를 쓰는 동안 쉬어요"
-            state.mic == Mic.EARPHONE -> "부르길 기다리고 있어요 · ${state.earphoneName ?: "이어폰"}"
-            else -> "부르길 기다리고 있어요 · 폰 마이크"
+        val words = if (on) MicWords.of(VoiceCenter.state, SystemClock.elapsedRealtime()) else "꺼져 있어요"
+        if (stateText.text.toString() != words) stateText.text = words
+    }
+
+    private fun renderTest() {
+        val test = VoiceCenter.testing
+        val running = test?.running == true
+        testButton.isEnabled = !running
+        testButton.setText(if (running) R.string.voice_test_running else R.string.voice_test)
+        testWave.visibility = if (running) View.VISIBLE else View.GONE
+        testWave.mode = when (test) {
+            MicTest.SPEAK, MicTest.SPEAK_PHONE -> VoiceWave.Mode.HEARING
+            MicTest.LINKING -> VoiceWave.Mode.THINKING
+            else -> VoiceWave.Mode.STILL
         }
+        testText.visibility = if (test == null) View.GONE else View.VISIBLE
+        testText.text = when (test) {
+            null -> ""
+            MicTest.LINKING -> "버즈 마이크를 켜고 있어요"
+            MicTest.SPEAK -> "지금 아무 말이나 해 주세요 (6초)"
+            MicTest.SPEAK_PHONE -> "한 번 더 말해 주세요 (6초). 이번에는 폰 마이크예요"
+            MicTest.GOOD -> "버즈 마이크가 잘 들려요"
+            MicTest.WEAK -> "버즈는 이어졌는데 목소리가 거의 안 들어와요. 버즈 마이크가 고장 났을 수 있어요"
+            MicTest.NO_LINK -> "버즈 마이크가 열리지 않았어요. 버즈를 케이스에 넣었다 꺼낸 뒤 다시 해 보세요"
+            MicTest.NO_SOUND -> "버즈 마이크는 열렸는데 소리가 안 와요. 케이스에 넣었다 꺼내도 그러면 고장일 수 있어요"
+            MicTest.NOTHING_SAID -> "말소리가 안 들렸어요. 다시 눌러서 말해 주세요"
+        }
+        testText.setTextColor(ContextCompat.getColor(this, if (test == MicTest.GOOD || running) R.color.voice_text_accent else R.color.collector_text))
     }
 
     private fun renderPractice() {
@@ -289,19 +340,23 @@ class VoiceSettingsActivity : AppCompatActivity() {
         checks.removeAllViews()
         extra.removeAllViews()
         val on = VoicePrefs.on(this) && VoiceCenter.micAllowed(this)
-        val free = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
-        if (!free) row(checks, "배터리 제한 풀기", "안 풀면 몇 시간 뒤에 듣기가 꺼질 수 있어요", "풀기") { openBattery() }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            row(checks, "알림 켜기", "듣기가 꺼지거나 이슈가 등록되면 알려 드려요", "켜기") { openNoticeSettings() }
+        val free = Battery.free(this)
+        val notices = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (free) {
+            row(checks, "배터리 제한 없음", "화면을 꺼 두어도 계속 들어요", null) { openBatteryList() }
+        } else {
+            row(checks, "배터리 제한 풀기", "안 풀면 폰이 몇 시간 뒤에 듣기를 꺼요", "풀기") { openBattery() }
         }
-        must.visibility = if (on && checks.childCount > 0) View.VISIBLE else View.GONE
-        val chosen = assistant()
+        if (!notices) row(checks, "알림 켜기", "듣기가 꺼지거나 늦게 찾은 답이 있으면 알려 드려요", "켜기") { openNoticeSettings() }
+        if (!mayLightUp()) row(checks, "꺼진 화면에 대답 띄우기", "화면이 꺼져 있을 때 불러도 화면에 보여 드려요", "켜기") { openLightUp() }
+        mustTitle.setText(if (free && notices) R.string.voice_checks_done else R.string.voice_checks_title)
+        must.visibility = if (on) View.VISIBLE else View.GONE
+        val chosen = Assistant.chosen(this)
         row(
             extra,
-            if (chosen) "‘AI 대시보드’로 정해 두었어요" else "‘AI 대시보드’로 정하기",
-            "· 폰을 껐다 켜도 계속 들어요\n· 옆 버튼을 길게 눌러 말해요\n· 대신 구글·빅스비는 안 나와요",
+            if (chosen) "기본 어시스턴트로 정해 두었어요" else "기본 어시스턴트로 정하기",
+            "· 폰이 듣기를 꺼도 스스로 다시 켜져요\n· 옆 버튼을 길게 누르면 빅스비·제미나이 대신 이 앱이 나와요\n· 안 정해도 부르면 대답해요",
             if (chosen) null else "바꾸기"
         ) { openAssistant() }
     }
@@ -319,12 +374,6 @@ class VoiceSettingsActivity : AppCompatActivity() {
         into.addView(view)
     }
 
-    private fun assistant(): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
-        val roles = getSystemService(RoleManager::class.java) ?: return false
-        return roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)
-    }
-
     private fun openAssistant() {
         if (!tryStart(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) tryStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
     }
@@ -333,10 +382,24 @@ class VoiceSettingsActivity : AppCompatActivity() {
         tryStart(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
 
-    @SuppressLint("BatteryLife")
     private fun openBattery() {
-        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))
-        if (!tryStart(direct)) tryStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        VoicePrefs.setBatteryAsked(this)
+        try {
+            battery.launch(Battery.ask(this))
+        } catch (e: Exception) {
+            openBatteryList()
+        }
+    }
+
+    private fun openBatteryList() {
+        tryStart(Battery.list())
+    }
+
+    private fun mayLightUp(): Boolean =
+        Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+    private fun openLightUp() {
+        tryStart(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", packageName, null)))
     }
 
     private fun tryStart(intent: Intent): Boolean = try {
@@ -349,7 +412,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private fun loadOrders() {
         val app = applicationContext
         Thread {
-            val rows = VoiceApi.recent(app)?.filter { it.made }?.take(5)
+            val rows = VoiceApi.orders(app)?.filter { it.made }?.take(5)
             val waiting = OrderStore.waiting(app).size
             runOnUiThread { showOrders(rows, waiting) }
         }.start()
@@ -390,9 +453,12 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private enum class Wish { LISTEN, TALK, PRACTISE }
 
     companion object {
+        const val EXTRA_BATTERY = "battery"
         private const val KEY_WISH = "wish"
         private const val PRACTICE_TIMES = 3
         private val NOTES = listOf(
+            R.string.voice_know_change,
+            R.string.voice_know_money,
             R.string.voice_know_after,
             R.string.voice_know_anyone,
             R.string.voice_know_private,

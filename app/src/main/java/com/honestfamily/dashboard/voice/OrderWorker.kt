@@ -17,25 +17,29 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         if (VoiceCenter.talking) return Result.retry()
         var again = false
         OrderStore.waiting(applicationContext).forEach { stored ->
-            val reply = VoiceApi.send(applicationContext, stored)
-            val order = reply.order
+            if (!OrderStore.begin(stored.clientId)) return@forEach
+            val reply = VoiceApi.settled(applicationContext, VoiceApi.send(applicationContext, stored, true), WAIT_MS)
+            val turn = reply.turn
             when {
-                order != null -> {
+                turn != null && !turn.thinking -> {
                     OrderStore.remove(applicationContext, stored.clientId)
-                    VoiceNotices(applicationContext).late(order, stored.cut)
+                    VoiceCenter.remember(turn)
+                    VoiceNotices(applicationContext).late(turn, stored.cut)
                 }
-                reply.code == VoiceApi.UNREADABLE -> {
+                reply.unreadable -> {
                     OrderStore.remove(applicationContext, stored.clientId)
                     VoiceNotices(applicationContext).unreadable()
                 }
                 else -> again = true
             }
+            OrderStore.end(stored.clientId)
         }
         return if (again) Result.retry() else Result.success()
     }
 
     companion object {
         private const val NAME = "voice-orders"
+        private const val WAIT_MS = 2 * 60_000L
 
         fun schedule(context: Context) {
             val request = OneTimeWorkRequestBuilder<OrderWorker>()

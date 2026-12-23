@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.AppConfig
@@ -23,44 +24,135 @@ class VoiceNotices(private val context: Context) {
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(RESULT, "말로 시킨 이슈", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "말로 시킨 것이 이슈로 등록되면 알려 줍니다"
+            NotificationChannel(RESULT, "대답과 말로 시킨 이슈", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "늦게 찾은 대답, 허락이 필요한 일, 말로 시킨 이슈를 알려 줍니다"
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(TALKING, "부르면 화면에 보여 주기", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "부르면 화면이 꺼져 있거나 잠겨 있어도 대답을 화면에 보여 줍니다"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             }
         )
         manager.createNotificationChannel(
             NotificationChannel(STOPPED, "헤이 어니스트가 꺼졌을 때", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "폰을 껐다 켜서 듣기가 멈추면 알려 줍니다"
+                description = "폰을 껐다 켜거나 폰이 앱을 꺼서 듣기가 멈추면 알려 줍니다"
                 setSound(null, null)
                 setShowBadge(false)
             }
         )
     }
 
-    fun listening(state: VoiceState): Notification = base(LISTENING)
-        .setContentTitle("헤이 어니스트")
-        .setContentText(words(state))
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .setSilent(true)
-        .setContentIntent(screen(VoiceSettingsActivity::class.java, 11))
-        .addAction(0, "말하기", screen(VoiceTalkActivity::class.java, 12))
-        .addAction(0, "끄기", service(VoiceService.ACTION_OFF, 13))
-        .build()
+    fun listening(state: VoiceState): Notification {
+        val words = MicWords.of(state, SystemClock.elapsedRealtime())
+        return base(LISTENING)
+            .setContentTitle("헤이 어니스트")
+            .setContentText(words)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(words))
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(screen(VoiceSettingsActivity::class.java, 11))
+            .addAction(0, "말하기", screen(VoiceTalkActivity::class.java, 12))
+            .addAction(0, "끄기", service(VoiceService.ACTION_OFF, 13))
+            .build()
+    }
 
     fun update(state: VoiceState) = notify(LISTENING_ID, listening(state))
 
-    fun result(order: VoiceOrder) = show(order, true)
-
-    fun late(order: VoiceOrder, cut: Boolean = false) {
-        if (order.status == "empty") unreadable() else show(order, false, cut)
+    fun talking(lightUp: Boolean) {
+        val card = PendingIntent.getActivity(context, 17, VoiceTalkActivity.watching(context, lightUp), FLAGS)
+        val notice = base(TALKING)
+            .setContentTitle(context.getString(R.string.voice_ready))
+            .setContentText("누르면 화면에서 볼 수 있어요")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setTimeoutAfter(TALKING_MS)
+            .setContentIntent(card)
+        if (lightUp) notice.setFullScreenIntent(card, true)
+        notify(TALKING_ID, notice.build())
     }
 
-    fun unreadable() {
+    fun hideTalking() = manager.cancel(TALKING_ID)
+
+    fun turn(turn: VoiceTurn, spoken: Boolean) {
+        val order = turn.order
+        val change = turn.change
+        if (change != null && !change.asked) manager.cancel(QUESTION_ID)
+        when {
+            order != null -> order(order, spoken)
+            turn.kind == "cancelled" -> manager.cancel(RESULT_ID)
+            turn.question != null -> question(turn, turn.question!!, spoken)
+            turn.misheard -> if (!spoken && turn.kind == "empty") unreadable()
+            turn.failed -> if (!spoken) refused()
+            turn.say != null || turn.items.isNotEmpty() || change != null -> answer(turn, spoken)
+        }
+    }
+
+    private fun answer(turn: VoiceTurn, spoken: Boolean) {
+        val words = turn.say ?: when (turn.kind) {
+            "declined", "unsure" -> "그대로 뒀어요"
+            else -> turn.items.firstOrNull()?.title ?: "다 했어요"
+        }
+        val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
+        val left = turn.items.size + turn.more - list.size
+        val lines = listOf(words) + list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
         val notice = base(RESULT)
-            .setContentTitle("말씀을 알아듣지 못했어요")
-            .setContentText("저장해 둔 말을 글로 옮기지 못했어요. 누르면 다시 말할 수 있어요")
+            .setContentTitle(if (turn.private) "돈 이야기라서 화면에 적어 뒀어요" else turn.heard ?: "헤이 어니스트")
+            .setContentText(if (turn.private) context.getString(R.string.voice_locked) else words)
+            .setAutoCancel(true)
+            .setSilent(spoken)
+            .setContentIntent(card(turn, 18))
+        if (!turn.private) notice.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+        val change = turn.change
+        if (change != null && change.undoable && change.status == "done") {
+            notice.addAction(0, context.getString(R.string.voice_undo), change(ChangeReceiver.UNDO, change, 23))
+        }
+        notify(ANSWER_ID, notice.build())
+    }
+
+    private fun question(turn: VoiceTurn, change: VoiceChange, spoken: Boolean) {
+        val ask = change.ask ?: turn.say ?: return
+        val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.after?.let { to -> "→ $to" }).joinToString(" ") }
+        val yes = NotificationCompat.Action.Builder(0, change.yes, change(ChangeReceiver.YES, change, 24))
+            .setAuthenticationRequired(true)
+            .build()
+        val notice = base(RESULT)
+            .setContentTitle(ask)
+            .setContentText("단추를 눌러야 바뀌어요")
+            .setStyle(NotificationCompat.BigTextStyle().bigText((rows + "단추를 눌러야 바뀌어요").joinToString("\n")))
+            .setAutoCancel(true)
+            .setSilent(spoken)
+            .setTimeoutAfter(QUESTION_MS)
+            .setContentIntent(card(turn, 19))
+            .addAction(yes)
+            .addAction(0, change.no, change(ChangeReceiver.NO, change, 25))
+        notify(QUESTION_ID, notice.build())
+    }
+
+    fun hideQuestion() = manager.cancel(QUESTION_ID)
+
+    fun hideAnswer() = manager.cancel(ANSWER_ID)
+
+    fun leave(order: VoiceOrder, cut: Boolean) = order(order, false, cut)
+
+    fun late(turn: VoiceTurn, cut: Boolean = false) {
+        val order = turn.order
+        if (order != null) order(order, false, cut) else turn(turn, false)
+    }
+
+    fun unreadable() = again("말씀을 알아듣지 못했어요", "저장해 둔 말을 글로 옮기지 못했어요. 누르면 다시 말할 수 있어요")
+
+    private fun refused() = again("하신 말씀을 처리하지 못했어요", "누르면 다시 말할 수 있어요")
+
+    private fun again(title: String, text: String) {
+        val notice = base(RESULT)
+            .setContentTitle(title)
+            .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(screen(VoiceTalkActivity::class.java, 16))
             .build()
@@ -74,6 +166,7 @@ class VoiceNotices(private val context: Context) {
             .setContentTitle("헤이 어니스트가 꺼졌어요")
             .setContentText(listOfNotNull(why, "누르면 다시 켜져요").joinToString(" "))
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(screen(VoiceWakeUpActivity::class.java, 14))
             .build()
         notify(OFF_ID, notice)
@@ -81,7 +174,7 @@ class VoiceNotices(private val context: Context) {
 
     fun clearOff() = manager.cancel(OFF_ID)
 
-    private fun show(order: VoiceOrder, spoken: Boolean, cut: Boolean = false) {
+    private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false) {
         val builder = base(RESULT).setAutoCancel(true).setSilent(spoken)
         when {
             order.status == "cancelled" -> {
@@ -103,17 +196,6 @@ class VoiceNotices(private val context: Context) {
             else -> return
         }
         notify(RESULT_ID, builder.build())
-    }
-
-    private fun words(state: VoiceState): String = when (state.phase) {
-        Phase.ANSWERING, Phase.HEARING -> "말씀하세요, 듣고 있어요"
-        Phase.THINKING -> "정리하고 있어요"
-        Phase.RESTING -> "통화가 끝나면 다시 들어요"
-        else -> when {
-            state.silenced -> "다른 앱이 마이크를 쓰는 동안 쉬어요"
-            state.mic == Mic.EARPHONE -> "부르면 대답해요 · 이어폰으로 듣는 중"
-            else -> "부르면 대답해요"
-        }
     }
 
     private fun base(channel: String): NotificationCompat.Builder = NotificationCompat.Builder(context, channel)
@@ -142,6 +224,9 @@ class VoiceNotices(private val context: Context) {
         FLAGS
     )
 
+    private fun card(turn: VoiceTurn, code: Int): PendingIntent =
+        PendingIntent.getActivity(context, code, VoiceTalkActivity.kept(context, turn.id), FLAGS)
+
     private fun service(action: String, code: Int): PendingIntent =
         PendingIntent.getService(context, code, Intent(context, VoiceService::class.java).setAction(action), FLAGS)
 
@@ -152,14 +237,24 @@ class VoiceNotices(private val context: Context) {
         FLAGS
     )
 
+    private fun change(action: String, change: VoiceChange, code: Int): PendingIntent =
+        PendingIntent.getBroadcast(context, code, ChangeReceiver.intent(context, action, change), FLAGS)
+
     companion object {
         const val LISTENING_ID = 2930
         private const val RESULT_ID = 2931
         private const val OFF_ID = 2932
         private const val UNREADABLE_ID = 2933
+        private const val TALKING_ID = 2934
+        private const val ANSWER_ID = 2935
+        private const val QUESTION_ID = 2936
         private const val LISTENING = "voice_listening"
         private const val RESULT = "voice_result"
+        private const val TALKING = "voice_talking"
         private const val STOPPED = "voice_stopped"
+        private const val LINES = 4
+        private const val TALKING_MS = 90_000L
+        private const val QUESTION_MS = 9 * 60_000L
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }

@@ -141,6 +141,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/text_must"
                 style="@style/Widget.HFDashboard.VoiceHeading"
                 android:text="@string/voice_checks_title" />
 
@@ -211,6 +212,45 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/voice_earphone_add"
                 android:visibility="gone" />
+
+            <Button
+                android:id="@+id/button_test"
+                style="@style/Widget.HFDashboard.VoiceButton.Plain"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="@string/voice_test"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/text_test"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/collector_text"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <com.honestfamily.dashboard.voice.VoiceWave
+                android:id="@+id/wave_test"
+                android:layout_width="150dp"
+                android:layout_height="40dp"
+                android:layout_marginTop="12dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/voice_assistant_title" />
+
+            <LinearLayout
+                android:id="@+id/list_extra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
             <LinearLayout
                 android:id="@+id/button_more"
@@ -289,16 +329,6 @@
                     android:layout_weight="1"
                     android:text="@string/voice_level_high" />
             </LinearLayout>
-
-            <TextView
-                style="@style/Widget.HFDashboard.VoiceHeading"
-                android:text="@string/voice_assistant_title" />
-
-            <LinearLayout
-                android:id="@+id/list_extra"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
         </LinearLayout>
 
         <LinearLayout

@@ -37,8 +37,5 @@ data class VoiceOrder(
                 createdAt = json.text("created_at"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
-
-        private fun JSONObject.text(name: String): String? =
-            if (isNull(name)) null else optString(name).trim().ifEmpty { null }
     }
 }

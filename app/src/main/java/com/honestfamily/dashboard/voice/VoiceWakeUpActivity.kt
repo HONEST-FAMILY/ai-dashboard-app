@@ -6,7 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 class VoiceWakeUpActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
-        VoiceService.wakeUp(this)
+        VoiceService.wakeUp(this, "notice")
         finish()
         overridePendingTransition(0, 0)
     }
