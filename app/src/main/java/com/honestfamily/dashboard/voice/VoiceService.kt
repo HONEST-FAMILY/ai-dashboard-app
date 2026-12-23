@@ -19,6 +19,8 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.R
+import com.honestfamily.dashboard.ReminderScheduler
+import com.honestfamily.dashboard.ReminderWorker
 import com.honestfamily.dashboard.timer.TimerCenter
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -105,6 +107,7 @@ class VoiceService : Service(), TalkHost {
     private val followed = ConcurrentHashMap.newKeySet<String>()
     private var words: String? = null
     private var feedAt = 0L
+    private var feedOverheard = false
     private var trigger = WAKE
     private var talkId = ""
     @Volatile private var leftOut = 0L
@@ -173,6 +176,7 @@ class VoiceService : Service(), TalkHost {
         VoiceCenter.listen(stateChanged)
         OrderStore.clean(this)
         LastExit.look(this)
+        ReminderWorker.keep(this)
         sendStored()
         countSounds()
         route.post { prepare() }
@@ -770,11 +774,13 @@ class VoiceService : Service(), TalkHost {
             "hollow" to 100 * (mics.hollow - countedHollow) / blocks,
             "revived" to (mics.revived - countedRevived).takeIf { it > 0 },
             "turned_down" to turnedDown,
+            "rings" to ReminderScheduler.rings(this),
             "slept" to (now - SystemClock.uptimeMillis() - countedSleep) / 1_000,
             "silenced" to state.silenced.takeIf { it },
             "up_min" to (now - bornAt) / 60_000,
         )
         countSounds()
+        ReminderScheduler.sync(this)
         route.postDelayed(aliveNow, ALIVE_MS)
     }
 
@@ -1193,14 +1199,17 @@ class VoiceService : Service(), TalkHost {
         notices.turn(turn, true)
     }
 
-    private fun prefetch(turn: VoiceTurn): SpeechFeed? {
+    private fun overheard(turn: VoiceTurn): Boolean = turn.private && !speaker.onlyMine()
+
+    private fun prefetch(turn: VoiceTurn, overheard: Boolean = overheard(turn)): SpeechFeed? {
         feed = null
-        if (turn.say == null || turn.ofOrder || stopped || (turn.private && !speaker.onlyMine())) return null
+        if ((if (overheard) turn.aloud else turn.say) == null || turn.ofOrder || stopped) return null
         val app = applicationContext
         val into = SpeechFeed()
         feed = into
+        feedOverheard = overheard
         feedAt = SystemClock.elapsedRealtime()
-        network.execute { VoiceApi.speech(app, turn.id, into) { stopped || feed !== into } }
+        network.execute { VoiceApi.speech(app, turn.id, into, if (overheard) ALOUD else null) { stopped || feed !== into } }
         return into
     }
 
@@ -1212,18 +1221,26 @@ class VoiceService : Service(), TalkHost {
             aloud(turn.order.id, say)
             return !stopped
         }
-        if (turn.private && !speaker.onlyMine()) {
-            keepSecret()
+        if (overheard(turn)) {
+            turn.aloud?.let { read(turn, it, true) }
+            if (!stopped) keepSecret()
             return false
         }
-        var heard = Speaker.Heard.NONE
-        speaking {
-            (feed ?: prefetch(turn))?.let { heard = speaker.play(it, feedAt + FIRST_SOUND_MS - SystemClock.elapsedRealtime(), turn.private) }
-            if (heard == Speaker.Heard.NONE || heard == Speaker.Heard.PART) heard = speaker.readAloud(say, turn.private)
-        }
-        feed = null
+        val heard = read(turn, say, false)
         if (heard == Speaker.Heard.LEAKED) keepSecret()
         return heard == Speaker.Heard.ALL
+    }
+
+    private fun read(turn: VoiceTurn, words: String, overheard: Boolean): Speaker.Heard {
+        val secret = turn.private && !overheard
+        var heard = Speaker.Heard.NONE
+        speaking {
+            val ready = feed?.takeIf { feedOverheard == overheard } ?: prefetch(turn, overheard)
+            ready?.let { heard = speaker.play(it, feedAt + FIRST_SOUND_MS - SystemClock.elapsedRealtime(), secret) }
+            if (heard == Speaker.Heard.NONE || heard == Speaker.Heard.PART) heard = speaker.readAloud(words, secret)
+        }
+        feed = null
+        return heard
     }
 
     private fun keepSecret() {
@@ -1452,6 +1469,7 @@ class VoiceService : Service(), TalkHost {
         private const val SETTLED_MS = 3 * 60_000L
         private const val ANSWER_MAX_MS = 30_000L
         private const val WITHDRAWN_MS = 5_000L
+        private const val ALOUD = "aloud"
         private const val HEARD = 0.36f
         private const val SURE = 0.7f
         private const val NEARLY = 0.1f

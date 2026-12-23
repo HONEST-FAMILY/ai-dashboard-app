@@ -200,6 +200,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         ConversationCollector.ensureScheduled(applicationContext)
+        ReminderWorker.keep(applicationContext)
         TimerCenter.listen(timerChanged)
     }
 
@@ -236,6 +237,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         AppConfig.syncTokenFromCookies(this)
         ConversationCollector.syncOnResume(applicationContext)
+        ReminderScheduler.sync(this)
         VoiceCenter.screenOpen = true
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         AppUpdate.check(this)
@@ -258,6 +260,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         VoiceCenter.screenOpen = false
+        ReminderScheduler.sync(this)
         super.onPause()
     }
 

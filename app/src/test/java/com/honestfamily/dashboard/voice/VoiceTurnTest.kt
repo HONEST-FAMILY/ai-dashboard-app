@@ -159,6 +159,43 @@ class VoiceTurnTest {
         assertTrue(late.ofOrder)
     }
 
+    @Test
+    fun `a question right after something was put in keeps what was done`() {
+        val both = turn(
+            """{"id":48,"status":"done","kind":"change","say":"내일 오후 3시 치과 예약을 일정에 넣었어요. '장보기'를 옮길까요? '응, 그렇게 해 줘' 하고 말씀해 주세요.",
+            "listen_ms":8000,"reply_to":"change","items":[{"ref":"s9","type":"schedule","title":"치과 예약"}],
+            "change":{"id":9,"status":"asked","ask":"'장보기'를 옮길까요?","rows":[{"title":"장보기"}]}}"""
+        )!!
+        assertEquals("내일 오후 3시 치과 예약을 일정에 넣었어요.", both.lead)
+        assertEquals("치과 예약", both.items.single().title)
+        val plain = turn("""{"id":49,"status":"done","kind":"change","say":"'장보기'를 옮길까요?","change":{"id":9,"status":"asked","ask":"'장보기'를 옮길까요?"}}""")!!
+        assertNull(plain.lead)
+        val money = turn("""{"id":50,"status":"done","kind":"change","say":"금액은 화면에 있어요. 기록할까요?","change":{"id":9,"status":"asked","ask":"3만 원을 기록할까요?"}}""")!!
+        assertNull(money.lead)
+        val again = turn("""{"id":51,"status":"done","kind":"answer","say":"하나예요. 옮길까요?","change":{"id":9,"status":"asked","ask":"옮길까요?"}}""")!!
+        assertNull(again.lead)
+    }
+
+    @Test
+    fun `an issue taken back under a question leaves the question open`() {
+        val both = turn(
+            """{"id":52,"status":"done","kind":"change","clip":null,"say":"옮길까요?","listen_ms":8000,"reply_to":"change","change":{"id":9,"status":"asked","ask":"옮길까요?"},
+            "order":{"id":7,"status":"created","title":"로그인 고치기","issue":{"id":4}}}"""
+        )!!
+        val gone = both.withdrawn(order("""{"id":7,"status":"cancelled","clip":"cancelled","say":null,"title":"로그인 고치기","issue":{"id":4}}"""), 5_000)
+        assertEquals(listOf("change", "cancelled", null, 8_000L, "change"), listOf(gone.kind, gone.clip, gone.say, gone.listenMs, gone.replyTo))
+        assertEquals(9L, gone.question!!.id)
+        assertTrue(gone.order!!.cancelled && gone.ofOrder)
+        assertEquals(0L, both.withdrawn(gone.order!!, 0).listenMs)
+    }
+
+    @Test
+    fun `a private answer may have a part that everyone can hear`() {
+        val turn = turn("""{"id":53,"status":"done","kind":"answer","private":true,"say":"들어올 돈은 두 건, 12만 원이에요.","aloud":"들어올 돈은 두 건이에요."}""")!!
+        assertEquals("들어올 돈은 두 건이에요.", turn.aloud)
+        assertNull(turn("""{"id":54,"status":"done","kind":"answer","private":true,"say":"12만 원이에요.","aloud":null}""")!!.aloud)
+    }
+
     private fun order(text: String) = VoiceOrder.parse(JSONObject(text))!!
 
     private val noon = 1_798_081_200_000L

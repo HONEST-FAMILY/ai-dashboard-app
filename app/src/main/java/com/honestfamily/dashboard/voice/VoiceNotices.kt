@@ -87,6 +87,7 @@ class VoiceNotices(private val context: Context) {
         val order = turn.order
         val change = turn.change
         if (turn.kind == "declined" || (change != null && !change.asked)) manager.cancel(QUESTION_ID)
+        if (turn.kind == "cancelled" && order == null) manager.cancel(ANSWER_ID)
         if (order != null) order(order, spoken, cut, turn.told)
         when {
             turn.question != null -> question(turn, turn.question!!, spoken)
@@ -130,10 +131,10 @@ class VoiceNotices(private val context: Context) {
         if (turn.private) {
             notice.setContentTitle(context.getString(R.string.voice_private)).setContentText(context.getString(R.string.voice_locked))
         } else {
-            val press = "단추를 눌러야 바뀌어요"
+            val press = context.getString(if (VoiceProfile.learned(context)) R.string.voice_press_or_call else R.string.voice_press_only)
             val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.after?.let { to -> "→ $to" }).joinToString(" ") }
-            val answer = if (turn.aside) turn.words else null
-            val lines = listOfNotNull(answer) + (if (turn.aside) listed(turn) else emptyList()) + rows + press
+            val answer = if (turn.aside) turn.words else turn.lead?.let { "$it $ask" }
+            val lines = listOfNotNull(answer) + listed(turn) + rows + press
             val yes = NotificationCompat.Action.Builder(0, change.yes, change(ChangeReceiver.YES, change, 24))
                 .setAuthenticationRequired(true)
                 .build()
