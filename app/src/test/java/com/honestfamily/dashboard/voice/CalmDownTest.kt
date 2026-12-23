@@ -1,6 +1,8 @@
 package com.honestfamily.dashboard.voice
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +42,23 @@ class CalmDownTest {
         assertFalse(calm.on(start + 1_001))
         calm.missed(start + 2_000)
         lasts(start + 2_000, 60_000)
+    }
+
+    @Test
+    fun `a call repeated soon after it was refused is let in`() {
+        assertFalse(calm.calledAgain(start))
+        calm.missed(start)
+        calm.refused(start + 5_000)
+        assertFalse(calm.calledAgain(start + 5_000))
+        assertFalse(calm.calledAgain(start + 5_900))
+        assertTrue(calm.calledAgain(start + 6_000))
+        assertTrue(calm.calledAgain(start + 15_000))
+        assertFalse(calm.calledAgain(start + 15_100))
+        assertEquals(10_100L, calm.sinceRefused(start + 15_100))
+        calm.refused(start + 16_000)
+        calm.answered()
+        assertFalse(calm.calledAgain(start + 18_000))
+        assertNull(calm.sinceRefused(start + 18_000))
     }
 
     @Test

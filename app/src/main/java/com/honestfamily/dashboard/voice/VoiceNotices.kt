@@ -79,14 +79,14 @@ class VoiceNotices(private val context: Context) {
 
     fun hideTalking() = manager.cancel(TALKING_ID)
 
-    fun turn(turn: VoiceTurn, spoken: Boolean) {
+    fun turn(turn: VoiceTurn, spoken: Boolean, cut: Boolean = false) {
         val order = turn.order
         val change = turn.change
-        if (change != null && !change.asked) manager.cancel(QUESTION_ID)
+        if (turn.kind == "declined" || (change != null && !change.asked)) manager.cancel(QUESTION_ID)
+        if (order != null) order(order, spoken, cut)
         when {
-            order != null -> order(order, spoken)
-            turn.kind == "cancelled" -> Unit
             turn.question != null -> question(turn, turn.question!!, spoken)
+            order != null || turn.kind == "cancelled" -> Unit
             turn.misheard -> if (!spoken && turn.kind == "empty") unreadable()
             turn.failed -> if (!spoken) refused()
             turn.say != null || turn.items.isNotEmpty() || change != null -> answer(turn, spoken)
@@ -138,10 +138,7 @@ class VoiceNotices(private val context: Context) {
 
     fun leave(order: VoiceOrder, cut: Boolean) = order(order, false, cut)
 
-    fun late(turn: VoiceTurn, cut: Boolean = false) {
-        val order = turn.order
-        if (order != null) order(order, false, cut) else turn(turn, false)
-    }
+    fun late(turn: VoiceTurn, cut: Boolean = false) = turn(turn, false, cut)
 
     fun unreadable() = again("말씀을 알아듣지 못했어요", "저장해 둔 말을 글로 옮기지 못했어요. 누르면 다시 말할 수 있어요")
 

@@ -32,24 +32,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 class VoiceService : Service(), TalkHost {
-    private class Saying(val stored: StoredOrder, val sound: VoicedSound, val by: Mic, val reply: Boolean)
+    private class Saying(val stored: StoredOrder, val sound: VoicedSound, val by: Mic, val reply: Boolean, val now: VoiceApi.Attention)
 
     private class Heard(
         val by: Mic,
         val at: Long,
-        val sound: ShortArray,
         val strict: Boolean,
         val calm: Boolean,
+        val againMs: Long?,
         val playing: Playing,
+        val during: Capture?,
+        val practice: Boolean,
         private val phone: Double,
         private val earphone: Double,
     ) {
         val time = System.currentTimeMillis()
         @Volatile var both = false
         @Volatile var score = 0f
-        @Volatile var voice: Float? = null
+        @Volatile var sound = ShortArray(0)
+        @Volatile var verdict = WakeVerdict()
 
-        val sure: Boolean get() = score >= WakeDecider.STRICTLY
+        val sure: Boolean get() = verdict.sure ?: (score >= WakeDecider.STRICTLY)
 
         fun loudness(mic: Mic): Double = if (playing.aloud) 0.0 else if (mic == Mic.EARPHONE) earphone else phone
     }
@@ -80,6 +83,7 @@ class VoiceService : Service(), TalkHost {
     private lateinit var route: Handler
     private val talker = Executors.newSingleThreadExecutor()
     private val measurer = Executors.newSingleThreadExecutor()
+    private val judges = Executors.newSingleThreadExecutor()
     private val models = Any()
     private val driving = Any()
     private lateinit var mics: Mics
@@ -91,6 +95,7 @@ class VoiceService : Service(), TalkHost {
     private val compare = MicCompare()
     private val match = VoiceMatch(measurer, { VoiceProfile.of(this)?.voice }) { voicePrint() }
     private val guard: WakeGuard = OpenGuard
+    private val jury = WakeJury(judges, ::judge, ::passed, ::dropped)
     private val calm = CalmDown()
     private val busy = AtomicBoolean(false)
     private val settleNow = Runnable { settle() }
@@ -214,6 +219,9 @@ class VoiceService : Service(), TalkHost {
         around.unwatch()
         main.removeCallbacksAndMessages(null)
         talker.shutdown()
+        jury.clear()
+        judges.execute { guard.close() }
+        judges.shutdown()
         route.removeCallbacksAndMessages(null)
         route.post {
             val still = synchronized(driving) { mics.close() }
@@ -396,6 +404,17 @@ class VoiceService : Service(), TalkHost {
 
     private fun asset(name: String): ByteArray = assets.open(name).use { it.readBytes() }
 
+    private fun callOnly(pcm: ShortArray): VoicedSound {
+        val from = maxOf(0, pcm.size - CALL_SAMPLES)
+        val detector = SpeechDetector(asset(SPEECH_MODEL))
+        try {
+            VoicedSound().add(pcm.copyOf(from), from, detector) { _, _ -> }
+            return VoicedSound().apply { add(pcm.copyOfRange(from, pcm.size), pcm.size - from, detector) { _, _ -> } }
+        } finally {
+            detector.close()
+        }
+    }
+
     private fun voicePrint(): VoicePrint? = try {
         VoicePrint(asset(PRINT_MODEL))
     } catch (e: Exception) {
@@ -411,7 +430,7 @@ class VoiceService : Service(), TalkHost {
                 taking.take(pcm, length)
                 VoiceCenter.loudness = taking.level
             }
-            if (!learning && recalled == null && watcher?.accept(pcm, length) == true && capture === taking) woke(from, now, watcher)
+            if (!learning && recalled == null && watcher != null) heed(from, now, watcher, watcher.accept(pcm, length))
             return
         }
         val counting = tally
@@ -435,70 +454,93 @@ class VoiceService : Service(), TalkHost {
         if (mics.silenced != VoiceCenter.state.silenced) settleSoon()
         if (watcher == null) return
         val calming = calm.on(now)
-        watcher.strict = !VoiceCenter.practising && guard.strict(playing, calming)
+        watcher.strict = !VoiceCenter.practising && guard.strict(playing, calming) && !calm.calledAgain(now)
         val heard = watcher.accept(pcm, length)
         if (watcher.missed > 0 && !VoiceCenter.practising) {
-            skipped(from, watcher.missed, if (calming) SkipWhy.CALM_DOWN else SkipWhy.STRICT, true, around.playing(), null)
+            calm.refused(now)
+            skipped(from, watcher.missed, true, around.playing(), WakeVerdict(if (calming) SkipWhy.CALM_DOWN else SkipWhy.STRICT))
         }
         if (from == Mic.PHONE || mics.switch.step == MicSwitch.Step.ALONE) {
             VoiceCenter.score = watcher.score
             VoiceCenter.loudness = watcher.loudness
         }
         weigh(from, pcm, length, now)
-        if (heard) woke(from, now, watcher)
+        heed(from, now, watcher, heard)
+    }
+
+    private fun heed(from: Mic, now: Long, watcher: WakeWatcher, heard: Boolean) {
+        if (heard) {
+            woke(from, now, watcher)
+            return
+        }
+        val call = jury.of(from) ?: return
+        call.score = maxOf(call.score, watcher.level)
+        jury.hear(from, watcher::lately)
     }
 
     private fun woke(from: Mic, now: Long, watcher: WakeWatcher) {
+        val taking = capture
+        val practice = VoiceCenter.practising
+        if (if (practice) now - (woken?.at ?: 0) < PRACTICE_GAP_MS else busy.get() && taking == null) return
         val call = Heard(
             from,
             now,
-            watcher.lately(),
             watcher.strict,
             calm.on(now),
+            calm.sinceRefused(now),
             around.playing(VoiceCenter.state.speaking),
+            taking,
+            practice,
             first?.loudestSecond() ?: 0.0,
             second?.loudestSecond() ?: 0.0,
         )
         call.score = watcher.level
-        if (VoiceCenter.practising) {
-            if (now - (woken?.at ?: 0) < PRACTICE_GAP_MS) return
-            woken = call
-            buzz()
-            VoiceCenter.heard()
-            return
-        }
-        val taking = capture
-        if (busy.get() && taking == null) return
-        if (from == Mic.EARPHONE) compare.earphoneHeardCall(now) else if (mics.switch.step == MicSwitch.Step.BOTH) compare.phoneHeardCall(now)
-        if (taking == null) {
-            woken = call
-            talk(WAKE)
-            return
-        }
-        measurer.execute {
-            if (passes(call, true) && capture === taking) recalled = call
-        }
+        jury.open(from, call, watcher.lately(), guard.again)
     }
 
-    private fun passes(call: Heard, again: Boolean): Boolean {
-        val verdict = try {
+    private fun judge(call: Heard, sound: ShortArray, turn: Int): WakeVerdict {
+        call.sound = sound
+        return try {
             guard.judge(
-                WakeCall(call.by, call.sound, call.score, call.strict, call.calm, call.playing, VoiceProfile.of(this)) { match.print(it) }
+                WakeCall(call.by, sound, call.score, call.strict, call.calm, call.againMs, call.playing, VoiceProfile.of(this), turn) { match.print(it) }
             )
         } catch (e: Exception) {
             Log.w(TAG, "voice guard", e)
             WakeVerdict()
         }
-        call.voice = verdict.voice
-        verdict.why?.let {
-            skipped(call.by, call.score, it, call.strict, call.playing, call.voice)
-            return false
+    }
+
+    private fun passed(call: Heard, verdict: WakeVerdict, others: List<Heard>) {
+        call.verdict = verdict
+        call.both = others.isNotEmpty()
+        if (call.practice) {
+            if (!VoiceCenter.practising) return
+            woken = call
+            buzz()
+            VoiceCenter.heard()
+            return
+        }
+        val both = mics.switch.step == MicSwitch.Step.BOTH
+        val hearers = others + call
+        if (both) hearers.firstOrNull { it.by == Mic.PHONE }?.let { compare.phoneHeardCall(it.at) }
+        hearers.firstOrNull { it.by == Mic.EARPHONE }?.let { compare.earphoneHeardCall(it.at) }
+        if (call.during == null) {
+            if (busy.get()) return
+            woken = call
+            talk(WAKE)
+        } else {
+            if (capture !== call.during) return
+            recalled = call
         }
         val lit = power.isInteractive
         val locked = locked()
-        val both = mics.switch.step == MicSwitch.Step.BOTH
-        route.postDelayed({ note(call, both, lit, locked, again) }, NOTE_MS)
-        return true
+        route.postDelayed({ note(call, both, lit, locked, call.during != null) }, NOTE_MS)
+    }
+
+    private fun dropped(call: Heard, verdict: WakeVerdict) {
+        if (call.practice) return
+        calm.refused(SystemClock.elapsedRealtime())
+        skipped(call.by, call.score, call.strict, call.playing, verdict)
     }
 
     private fun note(call: Heard, both: Boolean, lit: Boolean, locked: Boolean, again: Boolean) = ListenLog.put(
@@ -514,21 +556,24 @@ class VoiceService : Service(), TalkHost {
             "lit" to lit,
             "locked" to locked,
             "again" to again.takeIf { it },
-            "voice" to percent(call.voice),
+            "twice" to (call.againMs in CalmDown.AGAIN_FROM_MS..CalmDown.AGAIN_TO_MS).takeIf { it },
+            "voice" to percent(call.verdict.voice),
+            "check" to percent(call.verdict.check),
         ) + about(call.playing),
     )
 
-    private fun skipped(from: Mic, score: Float, why: SkipWhy, strict: Boolean, playing: Playing, voice: Float?) = ListenLog.put(
+    private fun skipped(from: Mic, score: Float, strict: Boolean, playing: Playing, verdict: WakeVerdict) = ListenLog.put(
         this,
         UUID.randomUUID().toString(),
         System.currentTimeMillis(),
         "wake_skip",
         mapOf(
-            "why" to why.key,
+            "why" to verdict.why?.key,
             "mic" to from.key,
             "score" to percent(score),
             "rule" to rule(strict),
-            "voice" to percent(voice),
+            "voice" to percent(verdict.voice),
+            "check" to percent(verdict.check),
         ) + about(playing),
     )
 
@@ -795,7 +840,7 @@ class VoiceService : Service(), TalkHost {
         if (by != WAKE) woken = null
         talker.execute {
             try {
-                if (by != WAKE || woken?.let { passes(it, false) } == true) do converse() while (calledAgain())
+                do converse() while (calledAgain())
             } catch (e: Exception) {
                 Log.w(TAG, "voice talk", e)
                 ListenLog.add(this, "error", "what" to "talk", "note" to e.javaClass.simpleName)
@@ -834,6 +879,7 @@ class VoiceService : Service(), TalkHost {
         VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, note = null, asking = false, gone = false) }
         drive { it.hold(began) }
         if (trigger == WAKE) appear(lit)
+        woken?.let { call -> match.heard(call.by) { callOnly(call.sound) } }
         hold(began)
         prepare()
         speaker.warm()
@@ -937,6 +983,7 @@ class VoiceService : Service(), TalkHost {
         val detector = detector ?: return null to 0.0
         val id = UUID.randomUUID().toString()
         val at = System.currentTimeMillis()
+        val watching = power.isInteractive && !locked()
         val sound = OrderStore.soundFile(this, id)
         talkBy = chosen()
         lateinit var taking: Capture
@@ -965,7 +1012,7 @@ class VoiceService : Service(), TalkHost {
         val cut = phoned && !taking.finished
         val stored = StoredOrder(id, talkId, sound, OrderStore.time(at), trigger, cut)
         val reply = how == Listening.REPLY
-        sayings[id] = Saying(stored, taking.voiced, talkBy, reply)
+        sayings[id] = Saying(stored, taking.voiced, talkBy, reply, VoiceApi.Attention(watching, speaker.onlyMine()))
         if (how.opening) OrderStore.keep(this, stored)
         return Recording(id, taking.spokenMs, cut) to taking.loudest
     }
@@ -1009,8 +1056,9 @@ class VoiceService : Service(), TalkHost {
     override fun send(recording: Recording): Answer {
         val saying = sayings[recording.clientId] ?: return Answer(null)
         val app = applicationContext
-        val answer = think(recording, SOON_MS) { VoiceApi.settled(app, VoiceApi.send(app, saying.stored), SETTLED_MS) }
-        answer.turn?.question?.let { match.asked(it.id, saying.sound, saying.by) }
+        match.heard(saying.by) { saying.sound }
+        val answer = think(recording, SOON_MS) { VoiceApi.settled(app, VoiceApi.send(app, saying.stored, saying.now), SETTLED_MS) }
+        answer.turn?.question?.let { match.asked(it.id) }
         return answer
     }
 
@@ -1021,9 +1069,9 @@ class VoiceService : Service(), TalkHost {
         val answer = think(recording, REPLY_MS) {
             val voice = match.measure(saying.sound, saying.by)
             trace.match = voice
-            VoiceApi.settled(app, VoiceApi.reply(app, change.id, saying.stored, voice, saying.by), SETTLED_MS)
+            VoiceApi.settled(app, VoiceApi.reply(app, change.id, saying.stored, voice, saying.by, saying.now), SETTLED_MS)
         }
-        answer.turn?.question?.let { match.asked(it.id, saying.sound, saying.by) }
+        answer.turn?.question?.let { match.asked(it.id) }
         return answer
     }
 
@@ -1298,6 +1346,7 @@ class VoiceService : Service(), TalkHost {
         private const val BOTH_HEAR_MS = 1_200L
         private const val CARD_MS = 800L
         private const val SURE_MS = 400L
+        private const val CALL_SAMPLES = 16_000 * 16 / 10
         private const val MINE = 0.5f
         private const val NOT_MINE = 0.3f
         private const val PRACTICE_GAP_MS = 1_500L

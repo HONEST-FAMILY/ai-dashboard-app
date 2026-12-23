@@ -14,21 +14,27 @@ class WakeCall(
     val score: Float,
     val strict: Boolean,
     val calm: Boolean,
+    val againMs: Long?,
     val playing: Playing,
     val owner: Profile?,
+    val turn: Int,
     val print: (ShortArray) -> FloatArray?,
 )
 
-class WakeVerdict(val why: SkipWhy? = null, val voice: Float? = null) {
+class WakeVerdict(val why: SkipWhy? = null, val voice: Float? = null, val check: Float? = null, val sure: Boolean? = null) {
     val pass: Boolean get() = why == null
 }
 
 interface WakeGuard {
+    val again: Int
     fun strict(playing: Playing, calm: Boolean): Boolean
     fun judge(call: WakeCall): WakeVerdict
+    fun close() = Unit
 }
 
 object OpenGuard : WakeGuard {
+    override val again = 0
+
     override fun strict(playing: Playing, calm: Boolean): Boolean = calm
 
     override fun judge(call: WakeCall): WakeVerdict = WakeVerdict()

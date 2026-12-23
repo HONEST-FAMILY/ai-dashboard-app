@@ -262,7 +262,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
         drawn = now
-        val order = turn.order
+        val order = turn.order.takeIf { turn.question == null }
         val change = turn.change
         val made = order?.made == true && order.status != "cancelled" && order.status != "need_project"
         val done = turn.kind == "changed" || turn.kind == "added"
@@ -286,6 +286,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             order != null -> order.title.orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
             turn.kind == "unsure" -> turn.question?.ask.orEmpty()
+            turn.order?.made == true -> listOfNotNull(getString(R.string.voice_made), turn.order.title).joinToString(" · ")
             else -> ""
         }
         val asked = if (hidden || order != null) null else turn.heard
