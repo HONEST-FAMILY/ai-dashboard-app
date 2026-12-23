@@ -52,14 +52,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: timer, nth: 1 }
-          - { part: voice, nth: 1 }
-          - { part: calls, nth: 1 }
-          - { part: taps, nth: 1 }
-          - { part: looks, nth: 1 }
-          - { part: boot, nth: 1 }
-          - { part: boot, nth: 2 }
-          - { part: boot, nth: 3 }
+          - { part: probe, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

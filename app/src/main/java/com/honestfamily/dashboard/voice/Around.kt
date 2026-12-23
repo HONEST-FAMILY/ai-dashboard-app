@@ -10,6 +10,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.PowerManager
@@ -29,9 +30,6 @@ class Around(
     private var workoutAt = LONG_AGO
 
     @Volatile
-    var earphoneFailedAt = LONG_AGO
-
-    @Volatile
     var speaking = false
 
     private val screen = object : BroadcastReceiver() {
@@ -47,10 +45,7 @@ class Around(
     }
 
     private val devices = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
-            earphoneFailedAt = LONG_AGO
-            changed()
-        }
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = changed()
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = changed()
     }
@@ -95,27 +90,33 @@ class Around(
         if (Build.VERSION.SDK_INT >= 31) audio.removeOnModeChangedListener(mode as AudioManager.OnModeChangedListener)
     }
 
-    fun look(listening: Boolean): Surroundings {
+    fun look(own: Set<Int>): Surroundings {
         val now = SystemClock.elapsedRealtime()
         if (mediaPlaying()) mediaAt = now
         if (TimerService.running != null) workoutAt = now
+        val name = if (VoicePrefs.earphone(context)) earphone.connected()?.let { EarphoneMic.nameOf(it) } else null
         return Surroundings(
             inCall = audio.mode != AudioManager.MODE_NORMAL,
-            earphone = VoicePrefs.earphone(context) && earphone.connected() != null,
+            earphone = name != null,
             screenOn = power.isInteractive,
-            otherRecording = audio.activeRecordingConfigurations.size > if (listening) 1 else 0,
+            otherRecording = audio.activeRecordingConfigurations.any { others(it, own) },
             mediaAt = mediaAt,
             workoutAt = workoutAt,
-            earphoneFailedAt = earphoneFailedAt,
+            earphoneName = name,
         )
     }
+
+    private fun others(config: AudioRecordingConfiguration, own: Set<Int>): Boolean =
+        config.clientAudioSessionId !in own && config.clientAudioSource !in ALWAYS_ON &&
+            !(Build.VERSION.SDK_INT >= 29 && config.isClientSilenced)
 
     private fun mediaPlaying(): Boolean = !speaking && audio.activePlaybackConfigurations.any {
         it.audioAttributes.usage in MEDIA
     }
 
     companion object {
-        const val LONG_AGO = -24 * 60 * 60 * 1000L
+        private const val LONG_AGO = -24 * 60 * 60 * 1000L
+        private val ALWAYS_ON = setOf(MediaRecorder.AudioSource.REMOTE_SUBMIX, 1997, 1998, 1999, 2000)
         private val MEDIA = setOf(
             AudioAttributes.USAGE_MEDIA,
             AudioAttributes.USAGE_GAME,

@@ -11,6 +11,10 @@ object VoicePrefs {
     private const val KEY_EARPHONE = "earphone"
     private const val KEY_NAMES = "earphone_names"
     private const val KEY_OFFERED = "offered"
+    private const val KEY_BATTERY_ASKED = "battery_asked"
+    private const val KEY_BATTERY_FREE = "battery_free"
+    private const val KEY_EXIT_SEEN = "exit_seen"
+    private const val KEY_LIMITED = "limited_until"
 
     fun on(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
 
@@ -39,6 +43,23 @@ object VoicePrefs {
     fun offered(context: Context): Boolean = prefs(context).getBoolean(KEY_OFFERED, false)
 
     fun setOffered(context: Context) = prefs(context).edit().putBoolean(KEY_OFFERED, true).apply()
+
+    fun batteryAsked(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_ASKED, false)
+
+    fun setBatteryAsked(context: Context) = prefs(context).edit().putBoolean(KEY_BATTERY_ASKED, true).apply()
+
+    fun batteryFree(context: Context): Boolean? =
+        if (prefs(context).contains(KEY_BATTERY_FREE)) prefs(context).getBoolean(KEY_BATTERY_FREE, false) else null
+
+    fun setBatteryFree(context: Context, free: Boolean) = prefs(context).edit().putBoolean(KEY_BATTERY_FREE, free).apply()
+
+    fun exitSeen(context: Context): Long = prefs(context).getLong(KEY_EXIT_SEEN, 0)
+
+    fun setExitSeen(context: Context, at: Long) = prefs(context).edit().putLong(KEY_EXIT_SEEN, at).apply()
+
+    fun limitedUntil(context: Context): Long = prefs(context).getLong(KEY_LIMITED, 0)
+
+    fun setLimitedUntil(context: Context, at: Long) = prefs(context).edit().putLong(KEY_LIMITED, at).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

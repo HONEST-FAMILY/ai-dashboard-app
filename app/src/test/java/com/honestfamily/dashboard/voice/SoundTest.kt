@@ -39,10 +39,21 @@ class SoundTest {
     @Test
     fun `every reply the talk uses is in the app`() {
         val folder = listOf("src/main/assets/voice/replies", "app/src/main/assets/voice/replies").map { File(it) }.first { it.isDirectory }
-        listOf("ready", "again", "working", "created", "added", "failed", "more_failed", "saved_offline", "cancelled", "which_project", "nothing").forEach {
+        listOf(
+            "ready", "again", "created", "added", "failed", "more_failed", "saved_offline", "cancelled", "which_project", "nothing",
+            "looking", "kept", "private_screen", "moment", "not_sent", "saved",
+        ).forEach {
             val sound = Sound.wav(File(folder, "$it.wav").readBytes())!!
             assertEquals(24_000, sound.rate)
             assertEquals(true, sound.ms in 700..7_000)
         }
+    }
+
+    @Test
+    fun `the thinking sound is short and soft`() {
+        val cue = Sound.cue(24_000)
+        assertEquals(140L, cue.ms)
+        assertEquals(true, cue.samples.maxOf { it.toInt() } in 3_000..6_000)
+        assertEquals(0, cue.samples.first().toInt())
     }
 }

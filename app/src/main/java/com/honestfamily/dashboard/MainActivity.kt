@@ -32,6 +32,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.honestfamily.dashboard.timer.TimerCenter
 import com.honestfamily.dashboard.timer.TimerNotices
 import com.honestfamily.dashboard.timer.TimerService
+import com.honestfamily.dashboard.voice.Battery
 import com.honestfamily.dashboard.voice.VoiceCenter
 import com.honestfamily.dashboard.voice.VoiceOfferActivity
 import com.honestfamily.dashboard.voice.VoicePrefs
@@ -239,6 +240,13 @@ class MainActivity : AppCompatActivity() {
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         AppUpdate.check(this)
         offerVoice()
+        askBattery()
+    }
+
+    private fun askBattery() {
+        if (!VoicePrefs.on(this) || VoicePrefs.batteryAsked(this) || Battery.free(this)) return
+        VoicePrefs.setBatteryAsked(this)
+        startActivity(Intent(this, VoiceSettingsActivity::class.java).putExtra(VoiceSettingsActivity.EXTRA_BATTERY, true))
     }
 
     private fun offerVoice() {

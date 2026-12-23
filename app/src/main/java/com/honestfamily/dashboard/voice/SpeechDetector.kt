@@ -25,10 +25,13 @@ class SpeechDetector(model: ByteArray) : AutoCloseable {
     private val kept = FloatArray(MEMORY)
     private var filled = CONTEXT
 
-    fun accept(pcm: ShortArray, length: Int, onFrame: (Float) -> Unit) {
-        var at = 0
-        while (at < length) {
-            val take = minOf(length - at, samples.size - filled)
+    fun accept(pcm: ShortArray, length: Int, onFrame: (Float) -> Unit) = accept(pcm, 0, length, onFrame)
+
+    fun accept(pcm: ShortArray, from: Int, length: Int, onFrame: (Float) -> Unit) {
+        var at = from
+        val end = from + length
+        while (at < end) {
+            val take = minOf(end - at, samples.size - filled)
             for (i in 0 until take) samples[filled + i] = pcm[at + i] / 32768f
             filled += take
             at += take

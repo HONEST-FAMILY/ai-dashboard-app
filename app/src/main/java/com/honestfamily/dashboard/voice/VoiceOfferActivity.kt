@@ -38,7 +38,7 @@ class VoiceOfferActivity : AppCompatActivity() {
             VoicePrefs.setOn(this, true)
             VoiceService.wakeUp(this)
         }
-        startActivity(Intent(this, VoiceSettingsActivity::class.java))
+        startActivity(Intent(this, VoiceSettingsActivity::class.java).putExtra(VoiceSettingsActivity.EXTRA_BATTERY, VoicePrefs.on(this)))
         finish()
     }
 

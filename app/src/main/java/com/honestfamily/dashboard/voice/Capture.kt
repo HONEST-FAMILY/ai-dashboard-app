@@ -9,6 +9,8 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
     private val over = CountDownLatch(1)
     private var closed = false
 
+    val voiced = VoicedSound()
+
     @Volatile
     private var broken = false
 
@@ -42,7 +44,7 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         loudest = maxOf(loudest, level)
         try {
             aac.write(pcm, length)
-            detector.accept(pcm, length) { end.push(it) }
+            voiced.add(pcm, length, detector) { end.push(it) }
         } catch (e: Exception) {
             broken = true
             over.countDown()
@@ -51,13 +53,14 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
         if (end.step == SpeechEnd.Step.DONE || end.step == SpeechEnd.Step.NOTHING) over.countDown()
     }
 
-    fun await(stopped: () -> Boolean) {
+    fun await(stopped: () -> Boolean, stuck: () -> Unit) {
         var last = blocks
         var still = 0
         while (!over.await(100, TimeUnit.MILLISECONDS)) {
             if (stopped()) return
             if (blocks == last) still++ else still = 0
             last = blocks
+            if (still == STUCK) stuck()
             if (still > LOST) return
         }
     }
@@ -74,6 +77,7 @@ class Capture(file: File, private val detector: SpeechDetector, private val end:
     }
 
     companion object {
+        private const val STUCK = 12
         private const val LOST = 50
     }
 }

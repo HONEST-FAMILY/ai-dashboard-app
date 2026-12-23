@@ -61,6 +61,45 @@ class WatchLinkTest {
     }
 
     @Test
+    fun keyWrittenDownLateIsTriedAgain() {
+        watch.writesKeyAfter = 1_000
+        pair("482913")
+        val tries = mutableListOf<Socket>()
+        AdbConnection.open(key, 15_000) { socket(watch.connectPort).also(tries::add) }.use { assertEquals("SM-R960", it.model) }
+        assertTrue("${tries.size} tries", tries.size in 2..4)
+        assertEquals(tries.size - 1, watch.refused.get())
+        assertTrue(tries.all { it.isClosed })
+    }
+
+    @Test
+    fun waitingForTheKeyHasAnEnd() {
+        val tries = mutableListOf<Socket>()
+        assertEquals(Trouble.FORGOTTEN, trouble { AdbConnection.open(key, 1_000) { socket(watch.connectPort).also(tries::add) } })
+        assertTrue("${tries.size} tries", tries.size in 2..4)
+        assertTrue(tries.all { it.isClosed })
+    }
+
+    @Test
+    fun withoutAFreshPairingThereIsOneTry() {
+        val tries = mutableListOf<Socket>()
+        assertEquals(Trouble.FORGOTTEN, trouble { AdbConnection.open(key, -86_400_000) { socket(watch.connectPort).also(tries::add) } })
+        assertTrue(tries.single().isClosed)
+    }
+
+    @Test
+    fun leavingEndsTheTries() {
+        val tries = mutableListOf<Socket>()
+        assertThrows(IllegalStateException::class.java) {
+            AdbConnection.open(key, 60_000) {
+                check(tries.size < 2)
+                socket(watch.connectPort).also(tries::add)
+            }
+        }
+        assertEquals(2, tries.size)
+        assertTrue(tries.all { it.isClosed })
+    }
+
+    @Test
     fun portsMixedUpAreToldApart() {
         assertEquals(Trouble.WRONG_ADDRESS, trouble { pair("482913", watch.connectPort) })
         assertEquals(Trouble.WRONG_ADDRESS, trouble { AdbConnection.open(socket(watch.pairingPort), key) })

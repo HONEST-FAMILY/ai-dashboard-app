@@ -7,20 +7,12 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArraySet
 
-enum class Phase { OFF, WAITING, RESTING, ANSWERING, HEARING, THINKING }
-
-data class VoiceState(
-    val phase: Phase = Phase.OFF,
-    val mic: Mic = Mic.OFF,
-    val earphoneName: String? = null,
-    val silenced: Boolean = false,
-    val speaking: Boolean = false,
-    val order: VoiceOrder? = null,
-    val clip: String? = null,
-)
-
 object VoiceCenter {
+    private const val KEPT_TURNS = 12
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    private val turns = object : LinkedHashMap<Long, VoiceTurn>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, VoiceTurn>?): Boolean = size > KEPT_TURNS
+    }
 
     @Volatile
     var state = VoiceState()
@@ -31,7 +23,14 @@ object VoiceCenter {
         private set
 
     @Volatile
+    var testing: MicTest? = null
+        private set
+
+    @Volatile
     var screenOpen = false
+
+    @Volatile
+    var cardOpen = false
 
     @Volatile
     var score = 0f
@@ -83,12 +82,28 @@ object VoiceCenter {
         tell()
     }
 
+    fun test(next: MicTest?) {
+        testing = next
+        tell()
+    }
+
+    fun remember(turn: VoiceTurn) {
+        synchronized(turns) {
+            turns.remove(turn.id)
+            turns[turn.id] = turn
+        }
+    }
+
+    fun turn(id: Long): VoiceTurn? = synchronized(turns) { turns[id] }
+
     fun micAllowed(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun status(context: Context): JSONObject = JSONObject()
         .put("enabled", VoicePrefs.on(context) && micAllowed(context))
         .put("listening", state.phase != Phase.OFF)
+        .put("mic", if (state.both) "both" else state.mic.key)
+        .put("why", state.why?.key ?: JSONObject.NULL)
 
     private fun tell() = listeners.forEach { it() }
 }
