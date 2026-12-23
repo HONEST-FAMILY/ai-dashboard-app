@@ -161,7 +161,7 @@ cancel_at = {}
 
 
 def by_talk_button():
-    shell(f"am start -n {APP}/.MainActivity")
+    shell(f"am start --activity-clear-top -n {APP}/.MainActivity")
     time.sleep(1)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
@@ -181,25 +181,34 @@ def by_button():
     t.end()
     check("단추로 말해도 등록됨", orders(t) and orders(t)[0]["trigger"] == "button" and "created" in t.said, [t.said, t.posts()])
     check("말하는 화면에 이슈가 보임", "문의하기 버튼" in shown.get("title", "") and shown.get("made") == "이슈로 등록했어요" and shown.get("second") == "등록 취소", shown)
-    back()
-    time.sleep(1)
+
+
+@scene
+def by_button_empty():
+    button = by_talk_button()
     t = Chat("v23_button_empty", "empty", "answer")
-    tap(find(rid="button_talk"))
+    tap(button)
     t.say("chat")
     t.say("today")
     t.end()
     check("단추로 말했을 때는 못 알아들으면 다시 물어봄", "again" in t.said and "say_answer" in t.said, t.said)
-    back()
-    time.sleep(1)
+
+
+@scene
+def by_button_nothing():
+    button = by_talk_button()
     t = Chat("v23b_button_nothing")
-    tap(find(rid="button_talk"))
+    tap(button)
     time.sleep(3)
     t.end()
     check("단추로 말했을 때는 말이 없으면 그만둔다고 말함", "nothing" in t.said and not orders(t), t.said)
-    back()
-    time.sleep(1)
+
+
+@scene
+def close_while_sending():
+    button = by_talk_button()
     t = Chat("v24_close", "created", delay=7000, title="닫은 일")
-    tap(find(rid="button_talk"))
+    tap(button)
     t.say("order")
     closed = find(rid="button_voice_close")
     tap(closed)
