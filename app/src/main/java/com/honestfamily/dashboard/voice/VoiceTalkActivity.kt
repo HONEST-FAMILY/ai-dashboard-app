@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -79,6 +80,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) { close() }
         findViewById<View>(R.id.voice_card).setOnClickListener { }
         if (resources.configuration.fontScale >= BIG_TEXT) stack()
+        madeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, MADE_SIZE * minOf(resources.configuration.fontScale, MADE_MOST))
         asked = savedInstanceState != null || intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)
         openKept(savedInstanceState?.getLong(EXTRA_TURN) ?: intent.getLongExtra(EXTRA_TURN, 0))
         VoiceCenter.listen(changed)
@@ -507,6 +509,8 @@ class VoiceTalkActivity : AppCompatActivity() {
         private const val EXTRA_LIGHT = "light"
         private const val EXTRA_TURN = "turn"
         private const val BIG_TEXT = 1.3f
+        private const val MADE_SIZE = 16f
+        private const val MADE_MOST = 1.4f
         private const val SHORT_WORDS = 24
         private const val CLOSE_MS = 2_500L
         private const val CLOSE_ANSWER_MS = 6_000L
