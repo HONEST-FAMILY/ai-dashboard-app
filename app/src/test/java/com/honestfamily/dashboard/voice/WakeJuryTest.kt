@@ -16,7 +16,7 @@ class WakeJuryTest {
         fun run() = jobs.removeFirst().run()
     }
 
-    private val asked = mutableListOf<Pair<Int, Int>>()
+    private val asked = mutableListOf<Int>()
     private val passed = mutableListOf<Pair<String, List<String>>>()
     private val dropped = mutableListOf<Pair<String, WakeVerdict>>()
     private var checks = mapOf<Int, Float>()
@@ -24,9 +24,9 @@ class WakeJuryTest {
 
     private fun jury(worker: Executor) = WakeJury<String>(
         worker,
-        { _, sound, turn ->
-            asked.add(turn to sound[0].toInt())
-            val check = checks[turn] ?: 0f
+        { _, sound ->
+            asked.add(sound[0].toInt())
+            val check = checks[sound[0].toInt()] ?: 0f
             WakeVerdict(if (check >= limit) null else SkipWhy.STRICT, check = check)
         },
         { call, _, others -> passed.add(call to others) },
@@ -37,28 +37,28 @@ class WakeJuryTest {
 
     @Test
     fun `a clear call wakes at once and nothing more is asked`() {
-        checks = mapOf(0 to 0.9f)
+        checks = mapOf(1 to 0.9f)
         val jury = jury { it.run() }
         jury.open(Mic.PHONE, "one", sound(1), 3)
         repeat(5) { jury.hear(Mic.PHONE) { sound(9) } }
         assertEquals(listOf("one" to emptyList<String>()), passed)
-        assertEquals(listOf(0 to 1), asked)
+        assertEquals(listOf(1), asked)
         assertTrue(dropped.isEmpty())
     }
 
     @Test
     fun `a call whose end comes later wakes on a later block`() {
-        checks = mapOf(0 to 0.2f, 1 to 0.4f, 2 to 0.8f)
+        checks = mapOf(1 to 0.2f, 2 to 0.4f, 3 to 0.8f)
         val jury = jury { it.run() }
         jury.open(Mic.PHONE, "one", sound(1), 3)
         for (n in 2..6) jury.hear(Mic.PHONE) { sound(n) }
         assertEquals(1, passed.size)
-        assertEquals(listOf(0 to 1, 1 to 2, 2 to 3), asked)
+        assertEquals(listOf(1, 2, 3), asked)
     }
 
     @Test
     fun `it is dropped once, only after every block said no`() {
-        checks = mapOf(0 to 0.1f, 1 to 0.45f, 2 to 0.2f, 3 to 0.05f)
+        checks = mapOf(1 to 0.1f, 2 to 0.45f, 3 to 0.2f, 4 to 0.05f)
         val jury = jury { it.run() }
         jury.open(Mic.PHONE, "one", sound(1), 3)
         jury.hear(Mic.PHONE) { sound(2) }
@@ -82,7 +82,7 @@ class WakeJuryTest {
 
     @Test
     fun `a slow check skips blocks but still hears the last one`() {
-        checks = mapOf(3 to 0.9f)
+        checks = mapOf(4 to 0.9f)
         val worker = Later()
         val jury = jury(worker)
         jury.open(Mic.PHONE, "one", sound(1), 3)
@@ -91,14 +91,14 @@ class WakeJuryTest {
         worker.run()
         assertEquals(1, worker.jobs.size)
         worker.run()
-        assertEquals(listOf(0 to 1, 3 to 4), asked)
+        assertEquals(listOf(1, 4), asked)
         assertEquals(1, passed.size)
         assertTrue(worker.jobs.isEmpty())
     }
 
     @Test
     fun `when both microphones hear it, one yes is enough`() {
-        checks = mapOf(0 to 0.9f)
+        checks = mapOf(1 to 0.9f)
         val worker = Later()
         val jury = jury(worker)
         jury.open(Mic.PHONE, "phone", sound(1), 2)
@@ -120,7 +120,7 @@ class WakeJuryTest {
         worker.run()
         assertEquals(1, dropped.size)
         worker.run()
-        checks = mapOf(1 to 0.9f)
+        checks = mapOf(3 to 0.9f)
         jury.hear(Mic.EARPHONE) { sound(3) }
         worker.run()
         assertEquals(listOf("earphone" to emptyList<String>()), passed)
@@ -128,7 +128,7 @@ class WakeJuryTest {
 
     @Test
     fun `what was cleared meanwhile changes nothing`() {
-        checks = mapOf(0 to 0.9f)
+        checks = mapOf(1 to 0.9f, 5 to 0.9f)
         val worker = Later()
         val jury = jury(worker)
         jury.open(Mic.PHONE, "one", sound(1), 2)

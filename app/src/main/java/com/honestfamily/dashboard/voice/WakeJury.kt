@@ -5,7 +5,7 @@ import java.util.concurrent.RejectedExecutionException
 
 class WakeJury<T : Any>(
     private val worker: Executor,
-    private val judge: (T, ShortArray, Int) -> WakeVerdict,
+    private val judge: (T, ShortArray) -> WakeVerdict,
     private val passed: (T, WakeVerdict, List<T>) -> Unit,
     private val dropped: (T, WakeVerdict) -> Unit,
 ) {
@@ -58,7 +58,7 @@ class WakeJury<T : Any>(
     }
 
     private fun hold(case: Case<T>, sound: ShortArray, turn: Int) {
-        val verdict = judge(case.call, sound, turn)
+        val verdict = judge(case.call, sound)
         val tell = synchronized(this) {
             working = false
             case.judged = turn
