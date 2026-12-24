@@ -2,10 +2,16 @@ from chat import *
 
 PREFS = f"/data/data/{APP}/shared_prefs"
 TOKEN = "qa-long-token"
+RENEWED = "test-widget"
 KEPT = {
     "hf_dashboard": f'<string name="token">{TOKEN}</string><string name="widget_token">{TOKEN}</string>',
     "voice_orders": '<string name="sensitivity">high</string><boolean name="earphone" value="false" /><boolean name="offered" value="true" />',
 }
+
+
+def same_person():
+    renewed = [one["who"] for one in log("renew")]
+    return [TOKEN, RENEWED] if renewed and renewed[0] == TOKEN and set(renewed) <= {TOKEN, RENEWED} else [TOKEN]
 
 
 def version():
@@ -86,7 +92,7 @@ def answers():
     t.say("today")
     t.end()
     check("배포용으로 만든 5.0이 부르면 답함", "say_answer" in t.said, t.said)
-    check("4.0에서 로그인한 사람으로 보냄", t.turns() and all(c["who"] == TOKEN for c in t.turns()), t.turns())
+    check("4.0에서 로그인한 사람으로 보냄", t.turns() and all(c["who"] in same_person() for c in t.turns()), [t.turns(), log("renew")])
 
 
 @scene
@@ -103,7 +109,8 @@ def answers_in_the_dark():
 since = int(time.time() * 1000)
 shell(f"am start -n {APP}/.MainActivity")
 page = until(lambda: log("page", since), 60)
-check("앱을 열면 5.0 화면이 뜨고 로그인이 이어짐", page and '"code":24' in page[-1]["info"] and TOKEN in page[-1]["had"], page)
+check("앱을 열면 5.0 화면이 뜨고 로그인이 이어짐", page and '"code":24' in page[-1]["info"] and any(one in page[-1]["had"] for one in same_person()), [page, log("renew")])
+check("로그인을 4.0의 것으로 새로 받아 둠", RENEWED in same_person() and until(lambda: RENEWED in kept("hf_dashboard"), 10), [log("renew"), kept("hf_dashboard")])
 time.sleep(2)
 shot("z4_new")
 errors()
