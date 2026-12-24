@@ -70,7 +70,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: look_real, nth: 1 }
+          - { part: looks, nth: 1 }
+          - { part: timer, nth: 1 }
+          - { part: trouble, nth: 1 }
+          - { part: boot, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

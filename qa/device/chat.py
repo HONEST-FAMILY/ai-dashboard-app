@@ -35,6 +35,10 @@ def settled(seconds=40):
     return until(lambda: phase() == "waiting", seconds, 0.3)
 
 
+def pretend():
+    return shell(f"run-as {APP} sh -c 'mkdir -p files; echo {{}} > files/qa-look.json; cat files/qa-look.json'")
+
+
 def free():
     shell(f"dumpsys deviceidle whitelist +{APP}")
 

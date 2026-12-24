@@ -130,7 +130,7 @@ def limit():
     time.sleep(2)
     told = None
     for _ in range(5):
-        told = find("한도가 차서", part=True)
+        told = find("한도가 다 돼서", part=True)
         if told:
             break
         shell("input swipe 540 1700 540 700 250")

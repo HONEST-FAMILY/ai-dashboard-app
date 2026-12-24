@@ -140,7 +140,8 @@ def bank():
 def kinds_of_letters():
     t = told("r3_kinds", "today", "read_found", [
         {"what": "messages", "who": L.who("박소율 실장"), "limit": 1}, {"what": "messages", "who": L.who("최예린 팀장"), "limit": 1, "from": NOW - HOUR},
-        {"what": "messages", "who": L.who("서다은"), "limit": 5, "from": NOW - 3 * HOUR}, {"what": "messages", "who": L.who("김휘균"), "limit": 1}], [{"what": "open", "ref": "@picture"}])
+        {"what": "messages", "who": L.who("서다은"), "limit": 5, "from": NOW - 3 * HOUR}, {"what": "messages", "who": L.who("김휘균"), "limit": 1},
+        {"what": "contacts", "who": L.who("이도현 대표님")}], [{"what": "open", "ref": "@picture"}])
     t.end()
     got, all_ = founds(t.since), answers(t.since)
     mine = [[r for r in one.get("rows", []) if r["person"] == (one["people"] or [{"id": 0}])[0]["id"]] for one in all_[:4]] + [[]] * 4
@@ -148,6 +149,8 @@ def kinds_of_letters():
     check("여러 조각으로 온 문자가 차례대로 이어져 감", [r["text"] for r in mine[1]] == ["첫째 조각\n둘째 조각\n셋째 조각"], mine[1])
     check("잇달아 온 문자 세 통이 하나씩 그대로 감", [r["text"] for r in mine[2]] == [x["text"] for x in reversed(ROW)], mine[2])
     check("사진이 붙은 문자의 제목과 글이 그대로 감", [r["text"] for r in mine[3]] == ["견적 드려요\n견적서 사진이에요\n합계 4,400,000원"] and len(mine[3][0]["pictures"]) == 1, mine[3])
+    person = ((all_[4].get("people") if len(all_) > 4 else None) or [{}])[0]
+    check("연락처의 이름, 번호, 회사가 저장된 그대로 감", (person.get("name"), person.get("phones"), person.get("org")) == ("이도현 대표님", [L.PHONE["이도현 대표님"]], "(주)새벽유통"), person)
     raw = attached(got[1], "file_q10") if len(got) > 1 else b""
     image = Image.open(io.BytesIO(raw)).convert("RGB") if raw else Image.new("RGB", (1, 1))
     red, plain = image.getpixel((min(20, image.width - 1), min(20, image.height - 1))), image.getpixel((image.width - 1, image.height - 1))

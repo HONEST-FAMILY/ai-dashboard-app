@@ -6,7 +6,7 @@ adb("root")
 time.sleep(2)
 boot_wait()
 NAME = '통화 녹음 박서준 "과장".m4a'
-info("시험용 찾기", shell(f"run-as {APP} sh -c 'mkdir -p files; echo {{}} > files/qa-look.json; cat files/qa-look.json'"))
+info("시험용 찾기", pretend())
 
 
 def sha(size):
