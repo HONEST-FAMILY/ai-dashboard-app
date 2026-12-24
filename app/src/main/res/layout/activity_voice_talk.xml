@@ -267,6 +267,44 @@
                 android:minHeight="52dp" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/voice_needs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/button_voice_need_first"
+                style="@style/Widget.HFDashboard.VoiceButton.Plain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:maxLines="2"
+                android:minHeight="52dp" />
+
+            <Button
+                android:id="@+id/button_voice_need_second"
+                style="@style/Widget.HFDashboard.VoiceButton.Plain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:maxLines="2"
+                android:minHeight="52dp" />
+
+            <Button
+                android:id="@+id/button_voice_need_third"
+                style="@style/Widget.HFDashboard.VoiceButton.Plain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:maxLines="2"
+                android:minHeight="52dp" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/button_voice_learn"
             style="@style/Widget.HFDashboard.VoiceButton.Text"

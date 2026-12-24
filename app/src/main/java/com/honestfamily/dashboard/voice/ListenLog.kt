@@ -39,13 +39,19 @@ object ListenLog {
             reply.unreadable -> "misheard"
             reply.limit != null -> "limit"
             reply.signedOut -> "signed_out"
-            else -> reply.turn?.takeIf { !it.failed && !it.thinking }?.kind ?: "refused"
+            else -> reply.turn?.takeIf { !it.failed && !it.pending }?.kind ?: "refused"
         },
         "by" to by,
         "answer_ms" to tookMs,
         "net" to Net.kind(context),
         "idle" to Net.idle(context).takeIf { it },
     )
+
+    fun look(context: Context, turn: Long, asks: JSONArray, tookMs: Long, seen: Map<String, Any?>?) {
+        val what = (0 until asks.length()).mapNotNull { asks.optJSONObject(it)?.text("what") }.distinct().joinToString(",")
+        val detail = mapOf("what" to what, "ms" to tookMs, "status" to "failed".takeIf { seen == null }, "turn" to turn)
+        put(context, UUID.randomUUID().toString(), System.currentTimeMillis(), "look", detail + seen.orEmpty())
+    }
 
     fun put(context: Context, key: String, at: Long, event: String, detail: Map<String, Any?>) {
         val app = context.applicationContext
