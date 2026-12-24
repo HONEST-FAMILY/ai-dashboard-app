@@ -44,6 +44,16 @@ def front():
     return shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -3")
 
 
+def pick(label):
+    shell("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    unfold(label)
+    since = shell("echo $EPOCHREALTIME")[:14]
+    tap(find(label))
+    time.sleep(2.5)
+    return since
+
+
 def leaks():
     seen = " ".join(texts())
     return [word for word in SECRET if word in seen]
@@ -122,6 +132,24 @@ def buttons():
     shot("k2_ask")
     check("허락을 묻는 카드에서는 옮기기 단추가 그대로 있고 아래에 붙음", shown.get("first") == "옮기기" and shown.get("need_first") == "통화 녹음 허용하기" and shown.get("need_second") == "내 목소리 익히기" and "learn" not in shown, shown)
     back()
+
+
+@scene
+def by_notice():
+    for name, kind in (("k2_need", "no_sms"), ("k2_low", "low")):
+        wipe()
+        t = Chat(name, kind)
+        t.call()
+        t.say("today")
+        t.end()
+        told, kept = notice(2935, "", 6), actions("2935")
+        since = pick(told[0]["title"] if told else "없음")
+        if kind == "no_sms":
+            check("허용해 달라는 알림을 누르면 허용하는 화면이 열림", "com.android.settings" in front() and went("APPLICATION_DETAILS_SETTINGS", since), [told, front(), went("", since)[-2:]])
+        else:
+            shown = card()
+            check("답 끝에 잔액이 적다는 말이 붙은 알림은 누르면 답이 보이고 충전 단추가 있음", "충전하러 가기" in kept and "비어 있어요" in shown.get("title", "") and shown.get("need_first") == "충전하러 가기" and not went("aistudio", since), [told, kept, shown, went("", since)[-2:]])
+        home()
 
 
 @scene
@@ -436,6 +464,17 @@ def no_credit():
     t.end()
     check("다시 되면 그 알림은 사라짐", "say_answer" in t.said and not notice(2938), [t.said, notices()])
     drain()
+    dark()
+    t = Chat("k22_tap", limit="credit")
+    t.call()
+    t.say("today")
+    t.end()
+    told = notice(2938, "", 6)
+    unlock()
+    since = pick("AI 잔액이 떨어졌어요")
+    out = went("aistudio.google.com", since)
+    check("그 알림을 누르면 바깥 브라우저로 충전하는 곳이 열림", told and out and "android.intent.action.VIEW" in out[-1], [told, out, went("", since)[-2:]])
+    home()
 
 
 @scene

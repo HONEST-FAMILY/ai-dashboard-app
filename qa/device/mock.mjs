@@ -116,6 +116,7 @@ Object.assign(kinds, {
   bank_long: () => ({ ...kinds.bank_end(), heard: "어제 도서관에서 온 문자 그대로 보여 줘", say: `어제 오후 2시에 하늘도서관에서 온 문자예요.\n\n${BOOKS}`, spoken: "어제 오후 2시에 하늘도서관에서 온 문자예요. 뒷부분은 화면에 남겨 뒀어요." }),
   back_call: () => { const o = [...orders.values()].pop(); Object.assign(o, { status: "created", waits_file: true }); return { kind: "changed", heard: "방금 거 되돌려 줘", say: "'문의하기 버튼 고치기' 이슈를 다시 올렸어요.", wav: "say_changed", change: did("undo", "'문의하기 버튼 고치기' 이슈를 다시 올렸어요."), send: [file("rec:456", "recording", o.id)], listen_ms: 0 }; },
   no_sms: () => ({ kind: "answer", heard: "어제 은행에서 온 문자 뭐야?", say: "문자를 볼 수 있게 허용해 주시면 찾아 드릴게요.", wav: "say_unknown", needs: ["messages"], listen_ms: 0 }),
+  low: () => ({ kind: "answer", heard: "오늘 오후에 비어 있어?", say: "네, 비어 있어요. 그리고 AI 잔액이 얼마 안 남았어요. 곧 충전해 주세요.", wav: "say_answer", needs: ["credit"], listen_ms: 0 }),
   no_three: () => ({ kind: "answer", heard: "박서준 과장이랑 통화한 거 이슈로 올려 줘", say: "통화 기록과 통화 녹음, 받은 파일을 볼 수 있게 허용해 주세요.", wav: "say_unknown", needs: ["calls", "recordings", "files"], listen_ms: 0 }),
   no_all: () => ({ kind: "answer", heard: "내 폰에서 박서준 과장 찾아 줘", say: "폰 안을 볼 수 있게 허용해 주세요.", wav: "say_unknown", needs: ["contacts", "messages", "calls", "recordings", "photos", "files", "voice"], listen_ms: 0 }),
   no_voice: () => ({ kind: "answer", heard: "박서준 과장 문자 읽어 줘", say: "목소리를 먼저 익혀 주시면 읽어 드릴게요.", wav: "say_unknown", needs: ["voice"], listen_ms: 0 }),
