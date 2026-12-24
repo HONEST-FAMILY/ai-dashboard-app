@@ -228,6 +228,21 @@ class NameMatchTest {
     }
 
     @Test
+    fun `letters and the way they are read are one name`() {
+        listOf(
+            "KT" to "케이티", "LG" to "엘지", "SK" to "에스케이", "NH" to "엔에이치", "KB" to "케이비", "BC" to "비씨", "CJ" to "씨제이", "GS" to "지에스",
+            "IBK" to "아이비케이", "KCC" to "케이씨씨", "SK텔레콤" to "에스케이텔레콤", "BC카드" to "비씨카드",
+        ).forEach { (letters, read) ->
+            for ((said, name) in listOf(letters to read, read to letters)) {
+                same(said, name)
+                same(said, "(주)$name")
+                same(said, "㈜$name")
+                same("주식회사 $said", "$name(주)")
+            }
+        }
+    }
+
+    @Test
     fun `five thousand names are compared quickly`() {
         val first = "김이박최정강조윤장임한오서신권황안송류전"
         val middle = "민지현서준도하은수영재성우진유나태경보혜"

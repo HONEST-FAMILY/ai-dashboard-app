@@ -154,7 +154,7 @@ private class Search(private val context: Context, private val read: Reader, pri
     private fun messages(): JSONObject {
         val messages = Messages(read, people) { Notices.letters(context, people) }
         val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
-        val shown = rows.distinctBy { it.first.ref }.sortedByDescending { it.first.at }
+        val shown = (rows + messages.veiled(ask).map { Triple(it, null, null) }).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
         val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
         return answer
@@ -212,19 +212,19 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun status(empty: Boolean): String = when {
         !empty -> Answers.OK
-        read.missed(PLACES.getValue(ask.what)) -> Answers.FAILED
+        PLACES.getValue(ask.what).any { read.missed(it) } -> Answers.FAILED
         else -> Answers.NONE
     }
 
     companion object {
         private const val NEAREST = 3
         private val PLACES = mapOf(
-            "contacts" to ContactsContract.AUTHORITY,
-            "messages" to "sms",
-            "calls" to CallLog.AUTHORITY,
-            "recordings" to MediaStore.AUTHORITY,
-            "photos" to MediaStore.AUTHORITY,
-            "files" to MediaStore.AUTHORITY,
+            "contacts" to listOf(ContactsContract.AUTHORITY),
+            "messages" to listOf("sms", "mms"),
+            "calls" to listOf(CallLog.AUTHORITY),
+            "recordings" to listOf(MediaStore.AUTHORITY),
+            "photos" to listOf(MediaStore.AUTHORITY),
+            "files" to listOf(MediaStore.AUTHORITY),
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.look
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +51,19 @@ class LettersTest {
     }
 
     @Test
+    fun `a letter the phone hides is told even when a name or a word is asked`() {
+        val now = 1_766_550_000_000
+        val shown = listOf(letter("notice:1", "", now, "", hidden = true), letter("notice:2", "보이는 알림", now))
+        fun veiled(more: String) = Letters.veiled(shown, Ask.of(JSONObject("""{"id":"a1","what":"messages"$more}"""))).map { it.ref }
+        assertEquals(listOf("notice:1"), veiled(""","who":{"names":["홈택스"]},"words":["인증번호"]"""))
+        assertEquals(listOf("notice:1"), veiled(""","who":{"names":["홈택스"]},"way":"in","limit":1"""))
+        assertEquals(listOf("notice:1"), veiled(""","words":["인증번호"],"from":${now - 60_000},"to":${now + 60_000}"""))
+        assertEquals(emptyList<String>(), veiled(""","words":["인증번호"],"to":${now - 60_000}"""))
+        assertEquals(emptyList<String>(), veiled(""","who":{"names":["홈택스"]},"way":"out""""))
+        assertEquals(emptyList<String>(), veiled(""))
+    }
+
+    @Test
     fun `two of the same letter at the edge of a ten second slot are found`() {
         for (shift in listOf(-9_999L, -5_000L, -1L, 0L, 1L, 5_000L, 9_999L)) {
             for (start in listOf(1_766_550_000_000, 1_766_550_009_999, 1_766_550_005_000)) {
@@ -75,7 +89,9 @@ class LettersTest {
     fun `a hidden notice belongs to a letter with a code that came at the same time`() {
         val at = 1_766_550_000_000
         assertTrue(Letters.code(letter("sms:1", "[Web발신] 인증번호 [482913]"), at + 3_000))
-        assertTrue(Letters.code(letter("sms:1", "G-482 913"), at - 3_000))
+        assertTrue(Letters.code(letter("sms:1", "Your Google verification code is G-482 913"), at - 3_000))
+        assertFalse(Letters.code(letter("sms:1", "[Web발신]\n삼성8840승인 한*윤\n12,000원 일시불\n12/23 12:41 국밥집"), at))
+        assertFalse(Letters.code(letter("sms:1", "[Web발신]\n[KB]12/23 14:05\n123456**789\n가온테크\n입금\n132,000"), at))
         assertFalse(Letters.code(letter("sms:1", "[Web발신] 인증번호 [482913]"), at + 61_000))
         assertFalse(Letters.code(letter("sms:1", "내일 3시에 봬요"), at))
         assertFalse(Letters.code(letter("sms:1", "인증번호 482913", out = true), at))
