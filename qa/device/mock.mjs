@@ -52,7 +52,7 @@ const waits = (c) => { const open = c.change || changes.get(c.talk.change); retu
 const kinds = {
   answer: () => ({ kind: "answer", heard: "오늘 일정 중에 마감이 오늘인 것만 브리핑해줘", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: TODAY, listen_ms: 6000 }),
   tomorrow: () => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", items: [WEEK[2]], listen_ms: 6000 }),
-  answer_again: (c) => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요. 아까 여쭤본 치과 예약은 12월 26일 토요일로 옮길까요?", wav: "say_again", items: [WEEK[2]], ...waits(c), listen_ms: 8000 }),
+  answer_again: (c) => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일 하실 일은 도서관에 책을 돌려주는 것 하나예요. 아까 여쭤본 치과 예약은 12월 26일 토요일로 옮길까요?", wav: "say_again", items: [WEEK[2]], ...waits(c), listen_ms: 8000 }),
   draft: () => ({ kind: "answer", heard: "자료 늦는다고 보낼 말 한 줄 써 줘", say: "이렇게 보내시면 돼요. 안녕하세요, 자료는 금요일까지 보내 드릴게요.", wav: "say_draft", listen_ms: 6000 }),
   list: () => ({ kind: "answer", heard: "이번 주 안에 끝내야 되는 거 알려줘", say: "이번 주에 남은 일은 스무 개예요. 화면에 적어 뒀어요.", wav: "say_list", items: WEEK, more: 8, listen_ms: 6000 }),
   unknown: () => ({ kind: "unknown", heard: "내일 비 온대?", say: "그건 제가 아직 볼 수 없어요.", wav: "say_unknown", listen_ms: 6000 }),

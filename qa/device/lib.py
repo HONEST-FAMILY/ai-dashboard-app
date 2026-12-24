@@ -377,7 +377,7 @@ def heard(x):
 dropped = []
 
 
-def mic(name, rate=16000):
+def mic(name, rate=16000, stop=None):
     x = load(SOUNDS + name + ".wav", rate)
     x = np.clip(x + np.random.default_rng(1).normal(0, 6, len(x)), -32768, 32767).astype(np.int16)
     form = pb.AudioFormat(samplingRate=rate, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
@@ -386,6 +386,8 @@ def mic(name, rate=16000):
 
     def packets():
         for i in range(0, len(x), step):
+            if stop and stop.is_set():
+                return
             late = begin + i / rate - 0.1 - time.time()
             if late > 0:
                 time.sleep(late)
@@ -398,7 +400,7 @@ def mic(name, rate=16000):
         dropped.append(name)
         return False
     left = begin + len(x) / rate - time.time()
-    if left > 0:
+    if left > 0 and not (stop and stop.is_set()):
         time.sleep(left)
     return True
 

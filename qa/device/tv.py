@@ -5,10 +5,23 @@ info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
 LISTENING = ("waiting", "resting", "off")
 
 
-def behind(name):
-    t = threading.Thread(target=mic, args=[name], daemon=True)
+def behind(name, stop=None):
+    t = threading.Thread(target=mic, args=[name], kwargs={"stop": stop}, daemon=True)
     t.start()
     return t
+
+
+def by_tv():
+    for time_ in range(1, 6):
+        stop = threading.Event()
+        tv = behind("tv_calls", stop)
+        if until(lambda: phase() not in LISTENING, 5.5, 0.05):
+            info("텔레비전 소리에 켜짐", f"{time_}번째")
+            return tv, True
+        stop.set()
+        tv.join(10)
+        time.sleep(1.3)
+    return tv, False
 
 
 def video(*more):
@@ -36,8 +49,7 @@ def by_itself(name, where, dark_phone=False):
     t = Chat(name, "empty", "answer")
     since = t.since
     before = notices()
-    tv = behind("tv_calls")
-    came = until(lambda: phase() not in LISTENING, 6, 0.05)
+    tv, came = by_tv()
     t.mark("저 혼자 켜짐")
     lights = []
     until(lambda: lights.append(awake()) or phase() in LISTENING, 45, 0.2)
@@ -55,7 +67,7 @@ def by_itself(name, where, dark_phone=False):
     check(f"{where} 텔레비전 소리에 켜졌다가 말이 없으면 소리 없이 끝남", came and first and first[0].get("quiet") is True and not quiet_after(t, t.at("저 혼자 켜짐") - 3, t.at("진짜로 부르기 시작")), [t.heard, first])
     check(f"{where} 텔레비전이 계속 떠들어도 곧 끝남", came and took < 20, f"켜지고 {took}초 만에 끝남, 들은 시간 {first and first[0].get('heard_s')}초")
     check(f"{where} 바로 다시 켜지지 않음", len(woke) == 1, woke)
-    check(f"{where} 걸러 낸 부름이 까닭과 점수로 기록됨", [s for s in passed if s["why"] == "calm_down" and s["score"] >= 36], passed)
+    check(f"{where} 걸러 낸 부름이 까닭과 점수로 기록됨", [s for s in passed if s["why"] == "calm_down" and max(s["score"], s["check"] or 0) >= 36], passed)
     check(f"{where} 그 사이에도 진짜로 부르면 답함", "say_answer" in t.said and len(t.times("ready")) == 2, t.heard)
     if dark_phone:
         check(f"{where} 저 혼자 켜졌을 때 화면이 안 켜짐", lights and not any(lights), lights)

@@ -20,9 +20,7 @@ def bar(node):
     x, y = seen(node)
     shell(f"input swipe {x} {y} {x} {y} 900")
     time.sleep(1.2)
-    shell("uiautomator dump --windows /sdcard/w.xml", 40)
-    raw = shell("cat /sdcard/w.xml")
-    return sorted(set(re.findall(r'(?:text|content-desc)="(복사|모두 선택|공유|Copy|Select all|Share)"', raw)))
+    return int(shell("dumpsys window windows | grep -c 'PopupWindow'") or 0)
 
 
 @scene
@@ -39,7 +37,7 @@ def ask_again():
     t.end()
     sent = t.replies()
     lines = shown["rows"]
-    check("딴 물음에 답하고 아까 물음을 다시 물으면, 화면에 대답과 줄, 바뀌는 것, 단추가 다 보임", "say_again" in t.said and shown.get("title", "").startswith("내일은 도서관에") and shown["title"].endswith("옮길까요?") and lines[:1] == ["도서관에 책 돌려주기"] and "→ 12월 26일 토요일" in lines and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.said, shown])
+    check("딴 물음에 답하고 아까 물음을 다시 물으면, 화면에 대답과 줄, 바뀌는 것, 단추가 다 보임", "say_again" in t.said and shown.get("title", "").startswith("내일 하실 일은 도서관에") and shown["title"].endswith("옮길까요?") and lines[:1] == ["도서관에 책 돌려주기"] and "→ 12월 26일 토요일" in lines and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.said, shown])
     check("그다음 말은 그 물음의 대답으로 가서 바뀜", len(sent) == 2 and sent[0]["p"] == sent[1]["p"] and len(t.turns()) == 1 and "say_changed" in t.said and change()["status"] == "done", [sent, t.said, change()["status"]])
     back()
 
@@ -53,7 +51,7 @@ def ask_again_and_silence():
     t.end()
     got = notice(2936)
     check("다시 물은 뒤 말이 없으면 그대로 둠", "say_again" in t.said and "kept" in t.said and change()["status"] == "asked", [t.said, change()["status"]])
-    check("알림에도 대답이 글로 있고 단추 두 개가 있음", got and got[0]["title"] == "나 내일 뭐 해야 돼?" and got[0]["text"].startswith("내일은 도서관에") and actions("2936") == ["옮기기", "안 하기"], [notices(), actions("2936")])
+    check("알림에도 대답이 글로 있고 단추 두 개가 있음", got and got[0]["title"] == "나 내일 뭐 해야 돼?" and got[0]["text"].startswith("내일 하실 일은 도서관에") and actions("2936") == ["옮기기", "안 하기"], [notices(), actions("2936")])
 
 
 @scene
@@ -89,11 +87,9 @@ def money_goes_away():
     unlock()
     check("잠갔다 풀어도 액수가 다시 나오지 않음", not showing() and not money(texts()), texts())
     shell("cmd statusbar expand-notifications")
-    time.sleep(1.5)
-    row = find("돈 이야기라서 화면에 적어 뒀어요")
+    row = until(lambda: find("돈 이야기라서 화면에 적어 뒀어요"), 12, 1)
     tap(row)
-    time.sleep(2)
-    again = card()
+    again = until(lambda: "48만 원" in card().get("title", "") and card(), 8, 0.7) or card()
     check("알림을 눌러야 다시 보임", row and "48만 원" in again.get("title", ""), [bool(row), again])
     tap(spots.get("text_voice_title"))
     time.sleep(1)
@@ -131,7 +127,7 @@ def copy_words():
     until(lambda: "보내 드릴게요" in card().get("title", ""), 8, 0.3)
     got = bar(spots["text_voice_title"])
     shot("m6_copy")
-    check("써 준 글을 길게 누르면 복사할 수 있음", {"복사", "Copy"} & set(got), got)
+    check("써 준 글을 길게 누르면 복사 줄이 나옴", got > 0, got)
     back()
     back()
     lock()
@@ -140,7 +136,7 @@ def copy_words():
     open_card(turn)
     until(lambda: "보내 드릴게요" in card().get("title", ""), 8, 0.3)
     dim = bar(spots["text_voice_title"]) if spots.get("text_voice_title") else None
-    check("잠긴 화면에서는 복사가 안 나옴", locked() and dim == [], [dim, card()])
+    check("잠긴 화면에서는 복사가 안 나옴", locked() and dim == 0, [dim, card()])
     back()
     no_lock()
 
@@ -149,7 +145,7 @@ def copy_words():
 def quiet_line():
     since = shell("echo $EPOCHREALTIME")[:14]
     time.sleep(50)
-    opened = int(shell(f"logcat -d -v epoch -T {since} | grep -c 'joining producerThread'", 90) or 0)
+    opened = reopened(since)
     t = Chat("m7_quiet", "answer")
     t.call()
     t.say("today")

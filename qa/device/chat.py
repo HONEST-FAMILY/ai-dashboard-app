@@ -229,6 +229,11 @@ def awake():
     return "mWakefulness=Awake" in shell("dumpsys power | grep -m1 mWakefulness=")
 
 
+def ears():
+    now = float(shell("echo $EPOCHREALTIME") or 0)
+    return {"빈 초": holes(f"{now - 20:.3f}"), "다시 연 횟수": reopened(f"{now - 60:.3f}"), "마지막 기록": [r["event"] + str(r["detail"]) for r in rows()[-3:]]}
+
+
 class Chat:
     def __init__(self, name, *script, **server):
         ctl(script=list(script), **server)
@@ -250,7 +255,7 @@ class Chat:
             self.mark("불렀음")
             if until(lambda: phase() not in ("waiting", "resting", "off"), 1.8, 0.05):
                 return True
-        info("부름을 못 알아들음", words())
+        info("부름을 못 알아들음", [words(), ears()])
         return False
 
     def wait(self, *names, seconds=40):
@@ -307,6 +312,11 @@ def tidy():
         info("아직 안 끝남", words())
     home()
     time.sleep(1)
+
+
+def reopened(since):
+    lines = shell(f"logcat -d -v epoch -T {since} | grep 'joining producerThread'", 90).split("\n")
+    return sum("joining producerThread" in line and "adbd" not in line and "grep" not in line for line in lines)
 
 
 def holes(since):

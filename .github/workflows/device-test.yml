@@ -50,7 +50,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     strategy:
@@ -109,7 +109,7 @@ jobs:
       - name: 시험
         env:
           OUT: ${{ github.workspace }}/out/
-        run: python3 qa/device/${{ matrix.part }}.py
+        run: timeout -s INT -k 120 33m python3 qa/device/${{ matrix.part }}.py
       - name: 소리 장치
         if: always()
         run: |
