@@ -54,9 +54,14 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
     }
 
     private fun open(): VoiceTurn? {
-        for (time in 0..1) {
+        val how = if (woken) Listening.CALLED else Listening.FIRST
+        val firstWait = if (woken) CALLED_WAIT_MS else FIRST_WAIT_MS
+        var waitMs = firstWait
+        var asked = false
+        var waited = false
+        for (time in 0 until MAX_TURNS) {
             if (host.stopped) return null
-            val recording = if (woken) host.listen(Listening.CALLED, CALLED_WAIT_MS) else host.listen(Listening.FIRST, FIRST_WAIT_MS)
+            val recording = host.listen(how, waitMs)
             if (recording == null) {
                 giveUp()
                 return null
@@ -69,13 +74,21 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
                 return null
             }
             when {
-                answer.unreadable || (turn?.misheard == true && (woken || turn.say == null)) -> {
+                turn?.begun == true -> {
                     result = "misheard"
                     host.drop(recording)
-                    if (time > 0 || (woken && (turn != null || host.doubtful))) {
+                    waitMs = turn.listenMs
+                    waited = true
+                }
+                answer.unreadable || (turn?.misheard == true && (turn.say == null || (woken && !waited))) -> {
+                    result = "misheard"
+                    host.drop(recording)
+                    if (asked || (woken && (turn != null || host.doubtful))) {
                         giveUp()
                         return null
                     }
+                    asked = true
+                    waitMs = firstWait
                     host.play(AGAIN)
                 }
                 turn != null -> {
@@ -103,6 +116,7 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
                 }
             }
         }
+        giveUp()
         return null
     }
 

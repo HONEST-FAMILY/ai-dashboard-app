@@ -65,6 +65,8 @@ data class VoiceTurn(
 
     val misheard: Boolean get() = kind == "empty" || kind == "ignored"
 
+    val begun: Boolean get() = misheard && clip == null && say == null && listenMs > 0
+
     val addressed: Boolean get() = !thinking && !failed && !misheard
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
