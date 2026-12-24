@@ -115,7 +115,7 @@ class VoiceNotices(private val context: Context) {
             .setContentText(if (turn.covered) context.getString(R.string.voice_locked) else words)
             .setAutoCancel(true)
             .setSilent(spoken)
-            .setContentIntent(if (need != null && whole) screen(need, 29) else card(turn, 18))
+            .setContentIntent(if (need != null && !need.outside && whole) screen(need, 29) else card(turn, 18))
         if (!turn.covered) notice.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
         if (need != null) notice.addAction(0, context.getString(need.words), screen(need, 29))
         val change = turn.change
