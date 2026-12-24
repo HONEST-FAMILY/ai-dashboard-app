@@ -25,6 +25,9 @@ object Letters {
     const val LONGEST = 20_000
     const val SAME_MS = 10_000L
     const val EACH = 10
+    const val BESIDE_MS = 10 * 60_000L
+    private const val BESIDE = 6
+    private const val BESIDE_ALL = 20
     private const val NOTICE_MS = 5 * 60_000L
     private const val CODE_MS = 60_000L
     private const val PLATFORM_CUT = 1_000
@@ -62,6 +65,18 @@ object Letters {
 
     fun veiled(shown: List<Letter>, ask: Ask): List<Letter> =
         if (ask.who == null && ask.words.isEmpty()) emptyList() else shown.filter { it.hidden && it.at in ask.period && ask.way != Ask.OUT }
+
+    fun beside(matched: List<Letter>, around: List<Letter>): List<Letter> {
+        val others = merge(around.filter { !it.hidden })
+            .filter { one -> matched.none { it.ref == one.ref || (it.kind != one.kind && same(it, one)) } }
+            .groupBy { it.phone to it.out }
+        val found = LinkedHashSet<Letter>()
+        for (one in matched.sortedByDescending { it.at }) {
+            val close = others[one.phone to one.out].orEmpty().filter { abs(it.at - one.at) <= BESIDE_MS }
+            found.addAll(close.sortedBy { abs(it.at - one.at) }.take(BESIDE))
+        }
+        return found.take(BESIDE_ALL)
+    }
 
     fun owed(letters: List<Letter>, replied: Long): List<Letter> =
         merge(letters.filter { !it.out && !it.hidden && it.at > replied && !toMany(it) }).take(EACH)
