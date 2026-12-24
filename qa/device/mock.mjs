@@ -8,7 +8,7 @@ const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, signedOut = false, late = "2919", busyCancel = false, begun = false, ago = 0;
 let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
-let turnNo = 0, changeNo = 0;
+let turnNo = 0, changeNo = 0, trains = false;
 const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
 const BEGUN = "벌써 시작한 이슈라 그대로 뒀어요. 멈추려면 종료해 달라고 말씀해 주세요.";
 const LIMIT = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요.";
@@ -216,7 +216,7 @@ async function api(req, res) {
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("signed_out" in c) signedOut = c.signed_out; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
+    if (c.script) script = c.script; if ("trains" in c) trains = c.trains; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("signed_out" in c) signedOut = c.signed_out; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
     if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; signedOut = false; busyCancel = false; begun = false; alarmsDown = false; }
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
@@ -235,6 +235,7 @@ async function api(req, res) {
   if (p === "/api/auth/widget-token") return send(res, 200, { success: true, data: { token: "test-widget" } });
   if (p === "/api/fitness/live" && req.method === "POST") { const b = JSON.parse((await body(req)).toString()); live = b; note({ kind: "live", body: b }); return send(res, 200, { success: true, data: { live: b } }); }
   await body(req);
+  if (p === "/api/fitness") { note({ kind: "fitness" }); return send(res, 200, { success: true, data: { setup_needed: !trains } }); }
   if (p === "/api/schedules") { note({ kind: "schedules", q: url.search }); return down ? req.destroy() : send(res, 200, { success: true, data: schedules }); }
   return send(res, 200, { success: true, data: [] });
 }
