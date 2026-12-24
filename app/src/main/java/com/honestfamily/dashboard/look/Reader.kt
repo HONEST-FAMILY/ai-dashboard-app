@@ -37,11 +37,14 @@ class Where {
 class Reader(context: Context, private val signal: CancellationSignal, private val until: Long) {
     private val resolver: ContentResolver = context.contentResolver
 
-    @Volatile
+    private val lost = HashSet<String>()
+
     var trouble: String? = null
         private set
 
     val late: Boolean get() = signal.isCanceled || SystemClock.elapsedRealtime() >= until
+
+    fun missed(authority: String): Boolean = late || authority in lost
 
     val left: Long get() = until - SystemClock.elapsedRealtime()
 
@@ -61,11 +64,16 @@ class Reader(context: Context, private val signal: CancellationSignal, private v
 
     private fun <T> open(uri: Uri, columns: Array<String>?, where: Where, order: String?, take: (Cursor) -> T): T? = try {
         val cursor = resolver.query(uri, columns, where.text, where.args, order, signal)
-        if (cursor == null) trouble = "nothing"
+        if (cursor == null) lose(uri, "nothing")
         cursor?.use(take)
     } catch (e: Exception) {
-        trouble = e.javaClass.simpleName
+        lose(uri, e.javaClass.simpleName)
         null
+    }
+
+    private fun lose(uri: Uri, why: String) {
+        trouble = why
+        uri.authority?.let { lost.add(it) }
     }
 
     fun bytes(uri: Uri): ByteArray? = try {

@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.SystemClock
+import android.provider.CallLog
+import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.util.Log
 import com.honestfamily.dashboard.PhoneNumbers
 import com.honestfamily.dashboard.voice.Assistant
@@ -144,7 +147,8 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun contacts(): JSONObject {
         val found = ask.who?.let { persons(it) }.orEmpty()
-        return Answers.of(ask, if (found.isEmpty()) Answers.NONE else Answers.OK, found, seen = people.count() to null)
+        val count = people.count()
+        return Answers.of(ask, status(found.isEmpty()), found, seen = count to null)
     }
 
     private fun messages(): JSONObject {
@@ -207,9 +211,23 @@ private class Search(private val context: Context, private val read: Reader, pri
     }
 
     private fun answer(found: List<Person>, rows: List<JSONObject>, seen: Pair<Int, Long?>, why: String? = null): JSONObject =
-        Answers.of(ask, if (rows.isEmpty()) Answers.NONE else Answers.OK, found, rows, seen, why)
+        Answers.of(ask, status(rows.isEmpty()), found, rows, seen, why)
+
+    private fun status(empty: Boolean): String = when {
+        !empty -> Answers.OK
+        read.missed(PLACES.getValue(ask.what)) -> Answers.FAILED
+        else -> Answers.NONE
+    }
 
     companion object {
         private const val NEAREST = 3
+        private val PLACES = mapOf(
+            "contacts" to ContactsContract.AUTHORITY,
+            "messages" to "sms",
+            "calls" to CallLog.AUTHORITY,
+            "recordings" to MediaStore.AUTHORITY,
+            "photos" to MediaStore.AUTHORITY,
+            "files" to MediaStore.AUTHORITY,
+        )
     }
 }

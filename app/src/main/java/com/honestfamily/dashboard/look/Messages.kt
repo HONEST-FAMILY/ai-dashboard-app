@@ -12,6 +12,8 @@ class Messages(private val read: Reader, private val people: People, private val
 
     private class Party(val from: String, val to: List<String>)
 
+    private class Mine(val threads: Set<Long>, val sure: Boolean)
+
     private class Chat(all: List<String>) {
         val address = all.firstOrNull { it in listOf("address", "remote_uri", "recipient") }
         val body = all.firstOrNull { it in listOf("body", "message_body", "text") }
@@ -73,15 +75,18 @@ class Messages(private val read: Reader, private val people: People, private val
             }
             found.size < phones.size
         }
-        if (mine.isNotEmpty()) {
+        val unsure = if (threads.isEmpty()) phones.filter { it !in mine.values }.take(People.MOST).flatMap { threadsBy(it).orEmpty() }.toSet() - mine.keys else emptySet()
+        if (mine.isNotEmpty() || unsure.isNotEmpty()) {
             val seen = HashSet<String>()
-            val all = mine.values.toSet().size
-            read.rows(MMS, listOf("thread_id", "date"), Where().among("msg_box", listOf(1)).among("m_type", KINDS).among("thread_id", mine.keys), "date DESC") { row ->
-                mine[row.getLong(0)]?.let {
-                    offer(it, row.getLong(1) * 1000)
-                    seen.add(it)
+            val looked = HashMap<Long, Int>()
+            read.rows(MMS, listOf("thread_id", "date", "_id"), Where().among("msg_box", listOf(1)).among("m_type", KINDS).among("thread_id", mine.keys + unsure), "date DESC") { row ->
+                val thread = row.getLong(0)
+                val phone = mine[thread] ?: if ((looked.merge(thread, 1, Int::plus) ?: 0) <= NEWEST) party(row.getLong(2)).from else ""
+                if (phone in phones) {
+                    offer(phone, row.getLong(1) * 1000)
+                    seen.add(phone)
                 }
-                seen.size < all
+                seen.size < phones.size
             }
         }
         val address = chat.address
@@ -177,7 +182,7 @@ class Messages(private val read: Reader, private val people: People, private val
                 subject = Letters.subject(row.getString(4), row.getInt(5)),
                 chat = row.getString(6).orEmpty().startsWith("proto:"),
             )
-            val likely = (mine == null || pack.thread in mine || pack.thread !in threads) && (ids == null || pack.id in ids || needles.inside(pack.subject))
+            val likely = (mine == null || pack.thread in mine.threads || (!mine.sure && pack.thread !in threads)) && (ids == null || pack.id in ids || needles.inside(pack.subject))
             if (likely) open(pack, phones)?.let { if ((said.inside(it.text) || said.inside(it.phone)) && words.inside(it.text)) found.add(it) }
             found.size < ask.limit
         }
@@ -275,13 +280,20 @@ class Messages(private val read: Reader, private val people: People, private val
         return ids
     }
 
-    private fun threadsOf(phones: Set<String>): Set<Long> {
+    private fun threadsOf(phones: Set<String>): Mine {
         val ids = threads.filterValues { numbers -> numbers.any { it in phones } }.keys.toHashSet()
         read.rows(SMS, listOf("address", "thread_id"), Where().like(listOf("address"), tails(phones))) { row ->
             if (Letters.number(row.getString(0)) in phones) ids.add(row.getLong(1))
             true
         }
-        return ids
+        val sure = threads.isEmpty() && phones.all { phone -> threadsBy(phone)?.let { ids.addAll(it) } != null }
+        return Mine(ids, sure)
+    }
+
+    private fun threadsBy(phone: String): Set<Long>? {
+        val ids = HashSet<Long>()
+        val read = read.rows(Uri.withAppendedPath(BY_PHONE, Uri.encode(phone)), listOf("_id", "thread_id")) { row -> ids.add(row.getLong(1)) || true }
+        return ids.takeIf { read }
     }
 
     private fun loadThreads(): Map<Long, List<String>> {
@@ -336,6 +348,7 @@ class Messages(private val read: Reader, private val people: People, private val
         val PARTS: Uri = Uri.parse("content://mms/part")
         private val THREADS: Uri = Uri.parse("content://mms-sms/conversations?simple=true")
         private val ADDRESSES: Uri = Uri.parse("content://mms-sms/canonical-addresses")
+        private val BY_PHONE: Uri = Uri.parse("content://mms-sms/messages/byphone")
         private val SENT = listOf(2, 4, 6)
         private val CODES = listOf("인증", "코드", "번호", "otp", "승인", "code")
         private const val SELF = "insert-address-token"
@@ -346,6 +359,7 @@ class Messages(private val read: Reader, private val people: People, private val
         private const val BCC = 129
         private const val NOTICE_MS = 5 * 60_000L
         private const val NEAR = 200
+        private const val NEWEST = 3
         private const val SECONDS_END = 100_000_000_000L
         private const val UNREAD = -1
 
