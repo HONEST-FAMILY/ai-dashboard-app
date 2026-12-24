@@ -8,7 +8,8 @@ VIEWS = [
     ("big", 1080, 2340, 480, False, 1.3),
     ("huge", 1080, 2340, 480, True, 2.0),
 ]
-CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added", "letter")
+CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added", "letter", "no_three", "no_ask")
+NEEDS = ("button_voice_need_first", "button_voice_need_second", "button_voice_need_third")
 
 
 def dress(width, height, density, night, font):
@@ -28,21 +29,24 @@ def box(node):
 
 def judge(name, width, height):
     seen = {n.get("resource-id", "").split("/")[-1]: box(n) for n in nodes() if n.get("resource-id")}
-    parts = [k for k in ("text_voice_title", "voice_scroll", "text_voice_draft", "button_voice_copy", "button_voice_first", "button_voice_second", "button_voice_learn", "button_voice_close") if k in seen]
+    parts = [k for k in ("text_voice_title", "voice_scroll", "text_voice_draft", "button_voice_copy", "button_voice_first", "button_voice_second", "button_voice_learn", "button_voice_close", *NEEDS) if k in seen]
     out = [k for k in parts if seen[k][0] < 0 or seen[k][1] < 0 or seen[k][2] > width or seen[k][3] > height or seen[k][3] - seen[k][1] < 24]
     pair = [seen[k] for k in ("button_voice_first", "button_voice_second") if k in seen]
     over = len(pair) == 2 and min(pair[0][2], pair[1][2]) > max(pair[0][0], pair[1][0]) and min(pair[0][3], pair[1][3]) > max(pair[0][1], pair[1][1])
-    return not out and not over and "text_voice_title" in seen, {k: seen[k] for k in parts}
+    pile = [seen[k] for k in ("voice_scroll", "voice_buttons", *NEEDS) if k in seen]
+    piled = any(a[3] > b[1] for a, b in zip(pile, pile[1:]))
+    few = sum(k in seen for k in NEEDS) != {"no_three": 3, "no_ask": 2}.get(name, 0)
+    return not out and not over and not piled and not few and "text_voice_title" in seen, {k: seen[k] for k in parts}
 
 
 begin()
 adb("root")
 time.sleep(2)
 boot_wait()
-ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added", "letter"]})
+ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added", "letter", "no_three", "no_ask"]})
 more = call("/make", {"kinds": ["unsure"]})
 done = call("/make", {"kinds": ["changed"]})
-turns = dict(zip(["answer", "list", "change", "money", "created", "added", "letter"], ids), unsure=more[0], changed=done[0])
+turns = dict(zip(["answer", "list", "change", "money", "created", "added", "letter", "no_three", "no_ask"], ids), unsure=more[0], changed=done[0])
 
 for name, width, height, density, night, font in VIEWS:
     dress(width, height, density, night, font)
