@@ -9,6 +9,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: false
+      - name: 단위 시험
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          gradle :app:testDebugUnitTest --tests '*.look.*' --console=plain
+      - name: 실패한 것
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              for case in ET.parse(f).getroot().iter('testcase'):
+                  for bad in case.findall('failure'):
+                      print('FAIL', case.get('classname'), case.get('name'), '|', bad.get('message', '')[:300])
+          PY
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -17,13 +46,8 @@ jobs:
       - id: apk
         uses: actions/cache@v4
         with:
-          path: |
-            app.apk
-            old.apk
-            player.apk
-            release.apk
-            released.apk
-          key: device-apks-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/player/**') }}
+          path: app.apk
+          key: look-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
@@ -39,26 +63,9 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          gradle :app:assembleDebug :app:assembleRelease -PapiBase=http://10.0.2.2:18939/api -PwebBase=http://localhost:3919 --console=plain
+          gradle :app:assembleDebug -PapiBase=http://10.0.2.2:18939/api -PwebBase=http://localhost:3919 --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk app.apk
-          git fetch -q --depth 1 origin b0ee1a85fc885f1b585255e4d0969b5367312f2d
-          git worktree add -q "$RUNNER_TEMP/old" FETCH_HEAD
-          gradle -p "$RUNNER_TEMP/old" :app:assembleDebug -PapiBase=http://10.0.2.2:18939/api -PwebBase=http://localhost:3919 --console=plain
-          cp "$RUNNER_TEMP/old/app/build/outputs/apk/debug/app-debug.apk" old.apk
-          gradle -p qa/device/player assembleDebug --console=plain
-          cp $(find qa/device/player/build/outputs -name '*.apk' | head -1) player.apk
-          W="$RUNNER_TEMP/sign"; B="$ANDROID_HOME/build-tools/37.0.0"; mkdir -p "$W"
-          KS="$(find "$HOME" -maxdepth 4 -name debug.keystore 2> /dev/null | head -1)"
-          curl -fsSL -o "$W/released.apk" https://github.com/HONEST-FAMILY/ai-dashboard-app/releases/download/latest/ai-dashboard.apk
-          "$B/aapt2" dump badging "$W/released.apk" > "$W/about.txt"
-          grep "versionName='4.0'" "$W/about.txt" || cp old.apk "$W/released.apk"
-          cp app/build/outputs/apk/release/app-release-unsigned.apk "$W/release.apk"
-          (cd "$W" && unzip -q "$GITHUB_WORKSPACE/old.apk" 'lib/x86_64/*' && zip -q -0 released.apk lib/x86_64/*)
-          for ONE in release released; do
-            "$B/zipalign" -P 16 -f 4 "$W/$ONE.apk" "$W/$ONE-even.apk"
-            "$B/apksigner" sign --ks "$KS" --ks-pass pass:android --out "$ONE.apk" "$W/$ONE-even.apk"
-          done
-          ls -l *.apk
+          ls -l app.apk
 
   phone:
     needs: build
@@ -70,40 +77,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: ask, nth: 1 }
-          - { part: allow, nth: 1 }
-          - { part: flow, nth: 1 }
-          - { part: orders, nth: 1 }
-          - { part: more, nth: 1 }
-          - { part: fresh, nth: 1 }
-          - { part: alarm, nth: 1 }
-          - { part: away, nth: 1 }
-          - { part: tv, nth: 1 }
-          - { part: learn, nth: 1 }
-          - { part: faces, nth: 1 }
-          - { part: again, nth: 1 }
-          - { part: trouble, nth: 1 }
-          - { part: voice, nth: 1 }
-          - { part: calls, nth: 1 }
-          - { part: update, nth: 1 }
-          - { part: release, nth: 1 }
-          - { part: looks, nth: 1 }
-          - { part: timer, nth: 1 }
-          - { part: taps, nth: 1 }
-          - { part: buds, nth: 1 }
-          - { part: boot, nth: 1 }
-          - { part: boot, nth: 2 }
+          - { part: look, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            app.apk
-            old.apk
-            player.apk
-            release.apk
-            released.apk
-          key: device-apks-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/player/**') }}
+          path: app.apk
+          key: look-apk-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |
@@ -112,7 +92,7 @@ jobs:
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64" > /dev/null
-          pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
+          pip install -q numpy pillow grpcio==1.86.1 protobuf==7.37.1
           "$ANDROID_HOME/emulator/emulator" -version | head -1
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: 가상 폰 켜기

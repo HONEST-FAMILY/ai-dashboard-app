@@ -1,0 +1,137 @@
+package com.honestfamily.dashboard.look
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LettersTest {
+    private val bank = "[Web발신]\n[하나은행] 12/24 14:03\n입금 1,250,000원\n(주)가온테크\n잔액 9,870,000원"
+
+    private fun letter(
+        ref: String,
+        text: String,
+        at: Long = 1_766_550_000_000,
+        phone: String = "01012345678",
+        out: Boolean = false,
+        pictures: Int = 0,
+        hidden: Boolean = false,
+    ) = Letter(ref, ref.substringBefore(':').replace("im", "chat"), out, at, phone, text, List(pictures) { Picture("part:$it", "image/jpeg", 10) }, hidden = hidden)
+
+    private fun refs(vararg letters: Letter) = Letters.merge(letters.toList()).map { it.ref }
+
+    @Test
+    fun `newest first`() {
+        assertEquals(listOf("sms:3", "sms:2", "sms:1"), refs(letter("sms:1", "하나", 1_000), letter("sms:3", "셋", 90_000), letter("sms:2", "둘", 50_000)))
+    }
+
+    @Test
+    fun `the same letter kept in two places is given once`() {
+        assertEquals(listOf("sms:1"), refs(letter("im:7", bank, 1_766_550_004_000), letter("sms:1", bank)))
+        assertEquals(listOf("mms:1"), refs(letter("im:7", bank, 1_766_550_009_900), letter("mms:1", bank)))
+        assertEquals(listOf("mms:1"), refs(letter("sms:7", bank), letter("mms:1", bank)))
+        assertEquals(listOf("sms:1"), refs(letter("sms:1", "안녕하세요  대표님"), letter("im:2", "안녕하세요 대표님\n")))
+        assertEquals(listOf("sms:1"), refs(letter("sms:1", bank), letter("notice:1", bank, 1_766_550_200_000)))
+    }
+
+    @Test
+    fun `letters that only look alike are all given`() {
+        assertEquals(2, refs(letter("sms:1", "네"), letter("sms:2", "네", 1_766_550_003_000)).size)
+        assertEquals(2, refs(letter("sms:1", "네"), letter("im:2", "네", 1_766_550_011_000)).size)
+        assertEquals(2, refs(letter("sms:1", "네"), letter("im:2", "네", phone = "01099998888")).size)
+        assertEquals(2, refs(letter("sms:1", "네"), letter("im:2", "네", out = true)).size)
+        assertEquals(2, refs(letter("sms:1", "입금 10,000원"), letter("im:2", "입금 100,000원")).size)
+        assertEquals(2, refs(letter("mms:1", "", pictures = 1), letter("im:2", "")).size)
+    }
+
+    @Test
+    fun `the same photo in two places is given once`() {
+        assertEquals(listOf("mms:1"), refs(letter("mms:1", "", pictures = 1), letter("im:2", "", pictures = 1)))
+    }
+
+    @Test
+    fun `two of the same letter at the edge of a ten second slot are found`() {
+        for (shift in listOf(-9_999L, -5_000L, -1L, 0L, 1L, 5_000L, 9_999L)) {
+            for (start in listOf(1_766_550_000_000, 1_766_550_009_999, 1_766_550_005_000)) {
+                assertEquals("$shift $start", 1, refs(letter("sms:1", bank, start), letter("im:2", bank, start + shift)).size)
+            }
+        }
+        assertEquals(2, refs(letter("sms:1", bank), letter("im:2", bank, 1_766_550_010_001)).size)
+    }
+
+    @Test
+    fun `a notice cut short by the phone is the same letter`() {
+        val long = "가나다라마바사 ".repeat(400)
+        assertEquals(listOf("mms:1"), refs(letter("mms:1", long), letter("notice:1", long.take(1_024), 1_766_550_020_000)))
+        assertEquals(2, refs(letter("sms:1", "내일 오전 회의"), letter("notice:1", "내일")).size)
+    }
+
+    @Test
+    fun `a hidden notice is never taken for another letter`() {
+        assertEquals(2, refs(letter("sms:1", "인증번호 1234"), letter("notice:1", "", hidden = true)).size)
+    }
+
+    @Test
+    fun `a hidden notice belongs to a letter with a code that came at the same time`() {
+        val at = 1_766_550_000_000
+        assertTrue(Letters.code(letter("sms:1", "[Web발신] 인증번호 [482913]"), at + 3_000))
+        assertTrue(Letters.code(letter("sms:1", "G-482 913"), at - 3_000))
+        assertFalse(Letters.code(letter("sms:1", "[Web발신] 인증번호 [482913]"), at + 61_000))
+        assertFalse(Letters.code(letter("sms:1", "내일 3시에 봬요"), at))
+        assertFalse(Letters.code(letter("sms:1", "인증번호 482913", out = true), at))
+    }
+
+    @Test
+    fun `the subject comes first and is not said twice`() {
+        assertEquals("[광고] 연말 세일\n전 품목 30%", Letters.text("[광고] 연말 세일", listOf("전 품목 30%")))
+        assertEquals("연말 세일 안내입니다\n전 품목 30%", Letters.text("연말 세일 안내", listOf("연말 세일 안내입니다\n전 품목 30%")))
+        assertEquals("연말 세일 안내입니다", Letters.text("연말 세일…", listOf("연말 세일 안내입니다")))
+        assertEquals("본문만", Letters.text("", listOf("본문만")))
+        assertEquals("본문만", Letters.text("No subject", listOf("본문만")))
+        assertEquals("제목만", Letters.text("제목만", emptyList()))
+        assertEquals("", Letters.text("", emptyList()))
+    }
+
+    @Test
+    fun `parts are put together in order without losing a line`() {
+        assertEquals("첫째\n둘째\n셋째", Letters.text("", listOf("첫째", "둘째\n", "셋째")))
+        assertEquals("  앞 빈칸 \n\n뒤 빈 줄\n", Letters.text("", listOf("  앞 빈칸 \n\n뒤 빈 줄\n")))
+    }
+
+    @Test
+    fun `only a very long letter is cut`() {
+        val whole = "가".repeat(Letters.LONGEST)
+        assertEquals(whole, Letters.shorten(whole))
+        assertEquals(Letters.LONGEST, Letters.shorten(whole + "나").length)
+        val faces = "가".repeat(Letters.LONGEST - 1) + "\uD83D\uDE00"
+        assertEquals("가".repeat(Letters.LONGEST - 1), Letters.shorten(faces))
+    }
+
+    @Test
+    fun `a subject written the old way is read as Korean`() {
+        val said = "연말 안내"
+        assertEquals(said, Letters.subject(String(said.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1), 106))
+        assertEquals(said, Letters.subject(String(said.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1), 0))
+        assertEquals(said, Letters.subject(String(said.toByteArray(charset("EUC-KR")), Charsets.ISO_8859_1), 38))
+        assertEquals(said, Letters.subject(said, 106))
+        assertEquals("Notice", Letters.subject("Notice", 106))
+        assertEquals("", Letters.subject(null, 0))
+    }
+
+    @Test
+    fun `numbers are written one way`() {
+        assertEquals("01012345678", Letters.number("+82 10-1234-5678"))
+        assertEquals("01012345678", Letters.number("010-1234-5678"))
+        assertEquals("15881234", Letters.number("1588-1234"))
+        assertEquals("HANABANK", Letters.number("HANABANK"))
+        assertEquals("", Letters.number(null))
+        assertEquals("5678", Letters.tail("01012345678"))
+        assertEquals("114", Letters.tail("114"))
+    }
+
+    @Test
+    fun `different numbers are different people`() {
+        assertFalse(Letters.same(letter("sms:1", bank), letter("im:1", bank, phone = "01011112222")))
+        assertTrue(Letters.same(letter("sms:1", bank), letter("im:1", bank, phone = "")))
+    }
+}

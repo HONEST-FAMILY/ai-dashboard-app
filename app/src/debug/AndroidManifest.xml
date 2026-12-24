@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+
+    <application>
+        <provider
+            android:name=".look.LookProbe"
+            android:authorities="com.honestfamily.dashboard.probe"
+            android:exported="true" />
+
+        <provider
+            android:name=".look.FakeChat"
+            android:authorities="im"
+            android:exported="true" />
+    </application>
+</manifest>
