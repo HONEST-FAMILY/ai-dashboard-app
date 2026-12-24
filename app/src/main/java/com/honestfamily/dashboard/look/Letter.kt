@@ -24,12 +24,14 @@ class Letter(
 object Letters {
     const val LONGEST = 20_000
     const val SAME_MS = 10_000L
+    const val EACH = 10
     private const val NOTICE_MS = 5 * 60_000L
     private const val CODE_MS = 60_000L
     private const val PLATFORM_CUT = 1_000
     private val CODE = Regex("[0-9]{4}|[0-9]{3}[- ][0-9]{3}")
     private val ASKED = Regex("인증|코드|일회용|비밀번호|(확인|승인) ?번호|otp|code|verif", RegexOption.IGNORE_CASE)
     private val ORDER = listOf("mms", "sms", "chat", "notice")
+    private val TO_MANY = listOf("[web발신]", "[웹발신]", "(광고)")
     private val NO_SUBJECT = setOf("nosubject", "(nosubject)", "제목없음", "(제목없음)")
     val CHARSETS = mapOf(3 to "US-ASCII", 36 to "x-windows-949", 38 to "EUC-KR", 106 to "UTF-8", 1000 to "UTF-16", 1015 to "UTF-16")
 
@@ -60,6 +62,19 @@ object Letters {
 
     fun veiled(shown: List<Letter>, ask: Ask): List<Letter> =
         if (ask.who == null && ask.words.isEmpty()) emptyList() else shown.filter { it.hidden && it.at in ask.period && ask.way != Ask.OUT }
+
+    fun owed(letters: List<Letter>, replied: Long): List<Letter> =
+        merge(letters.filter { !it.out && !it.hidden && it.at > replied && !toMany(it) }).take(EACH)
+
+    fun toMany(letter: Letter): Boolean {
+        val lines = letter.text.lineSequence().map { Needles.pack(it) }.filter { it.isNotEmpty() }.take(if (letter.kind == "mms") 2 else 1)
+        return lines.any { line -> TO_MANY.any { line.startsWith(it) } }
+    }
+
+    fun called(rows: List<Letter>, calls: List<Call>): Map<String, Long> {
+        val last = rows.groupBy { it.phone }.mapValues { (_, mine) -> mine.maxOf { it.at } }
+        return calls.filter { call -> call.sec > 1 && last[call.phone]?.let { call.at > it } == true }.groupBy { it.phone }.mapValues { (_, mine) -> mine.maxOf { it.at } }
+    }
 
     fun code(letter: Letter, at: Long): Boolean =
         !letter.out && abs(letter.at - at) <= CODE_MS && CODE.containsMatchIn(letter.text) && ASKED.containsMatchIn(letter.text)

@@ -8,7 +8,7 @@ import android.provider.MediaStore
 import com.honestfamily.dashboard.PhoneNumbers
 
 class Calls(private val read: Reader, private val people: People, private val logged: Boolean, private val recorded: Boolean) {
-    class Recordings(val rows: List<Pair<Tape, Call?>>, val why: String?, val call: Call?)
+    class Recordings(val rows: List<Pair<Tape, Call?>>, val seen: Pair<Int, Long?>, val why: String?, val call: Call?)
 
     fun seen(ask: Ask): Pair<Int, Long?> = read.count(CALLS, CallLog.Calls.DATE, where(ask)) ?: (0 to null)
 
@@ -56,30 +56,39 @@ class Calls(private val read: Reader, private val people: People, private val lo
         val everyone = phones == null && names.isEmpty()
         val now = System.currentTimeMillis()
         val waitUntil = SystemClock.elapsedRealtime() + minOf(PATIENCE_MS, read.left - SPARE_MS)
-        while (true) {
-            val span = Ask.between(ask.from - DAY_MS, ask.to)
-            val tapes = tapes(span)
-            val around = if (logged) find(span, null) else emptyList()
-            val pairs = Tapes.pair(tapes, around)
-            val mine = tapes.map { it to pairs[it.id] }.filter { (tape, call) ->
-                val at = call?.at ?: tape.at
-                at in ask.period && (everyone || of(tape, call, phones.orEmpty(), names)) && (ask.way == Ask.ANY || call == null || call.way == ask.way)
-            }.sortedByDescending { (tape, call) -> call?.at ?: tape.at }
-            val ready = mine.filter { settled(it.first, now) }
-            val talks = around.filter { it.talked && it.at in ask.period && (everyone || it.phone in phones.orEmpty() || named(it.name, names)) && (ask.way == Ask.ANY || it.way == ask.way) }
-            val latest = talks.maxByOrNull { it.at }
-            val missing = latest != null && ready.none { it.second?.id == latest.id }
-            if (ready.isNotEmpty() && !missing) return Recordings(ready.take(ask.limit), null, null)
-            val (many, any) = habit(latest, now)
-            val why = Tapes.why(latest, now, many, any)
-            if (why != Tapes.WRITING || SystemClock.elapsedRealtime() + STEP_MS > waitUntil || read.late) {
-                return Recordings(ready.take(ask.limit), why, latest)
-            }
-            SystemClock.sleep(STEP_MS)
-        }
+        val span = Ask.between(ask.from - DAY_MS, ask.to)
+        val tapes = tapes(span)
+        val around = if (logged) find(span, null) else emptyList()
+        val pairs = Tapes.pair(tapes, around)
+        val mine = tapes.map { it to pairs[it.id] }.filter { (tape, call) ->
+            val at = call?.at ?: tape.at
+            at in ask.period && (everyone || of(tape, call, phones.orEmpty(), names)) && (ask.way == Ask.ANY || call == null || call.way == ask.way)
+        }.sortedByDescending { (tape, call) -> call?.at ?: tape.at }
+        val ready = mine.filter { settled(it.first, now) }
+        val talks = around.filter { it.talked && it.at in ask.period && (everyone || it.phone in phones.orEmpty() || named(it.name, names)) && (ask.way == Ask.ANY || it.way == ask.way) }
+        val latest = talks.maxByOrNull { it.at }
+        val missing = latest != null && ready.none { it.second?.id == latest.id }
+        if (ready.isNotEmpty() && !missing) return Recordings(ready.take(ask.limit), seen(tapes, ask), null, null)
+        val (many, any) = habit(latest, now)
+        val why = Tapes.why(latest, now, many, any)
+        val made = if (latest != null && why == Tapes.WRITING) awaited(latest, around, now, waitUntil) else null
+        if (made == null) return Recordings(ready.take(ask.limit), seen(tapes, ask), why, latest)
+        return Recordings((listOf(made to latest) + ready).take(ask.limit), seen(tapes + made, ask), null, null)
     }
 
-    fun seenTapes(ask: Ask): Pair<Int, Long?> = tapes(ask).let { found -> found.size to found.maxOfOrNull { it.at } }
+    private fun seen(tapes: List<Tape>, ask: Ask): Pair<Int, Long?> =
+        tapes.filter { it.at in ask.period }.distinctBy { it.id }.let { found -> found.size to found.maxOfOrNull { it.at } }
+
+    private fun awaited(call: Call, around: List<Call>, now: Long, until: Long): Tape? {
+        while (true) {
+            val left = until - SystemClock.elapsedRealtime()
+            if (left <= 0 || read.late) return null
+            SystemClock.sleep(minOf(STEP_MS, left))
+            val tapes = tapes(Ask.between(call.at - DAY_MS, Long.MAX_VALUE))
+            val pairs = Tapes.pair(tapes, around)
+            tapes.filter { pairs[it.id]?.id == call.id && settled(it, now) }.maxByOrNull { it.sec }?.let { return it }
+        }
+    }
 
     private fun habit(call: Call?, now: Long): Pair<Int, Int> {
         val from = minOf(call?.at ?: now, now - Tapes.RECENT_MS)
@@ -165,7 +174,7 @@ class Calls(private val read: Reader, private val people: People, private val lo
         private const val SETTLED_MS = 30_000L
         private const val STILL_MS = 300L
         private const val STEP_MS = 500L
-        private const val PATIENCE_MS = 2_000L
+        private const val PATIENCE_MS = 3_500L
         private const val SPARE_MS = 500L
     }
 }

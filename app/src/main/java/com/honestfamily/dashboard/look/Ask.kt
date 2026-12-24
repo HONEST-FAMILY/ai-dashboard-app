@@ -49,6 +49,7 @@ class Ask(
         const val IN = "in"
         const val OUT = "out"
         const val MISSED = "missed"
+        const val UNANSWERED = "unanswered"
         private const val USUAL = 20
         private const val MOST = 200
 

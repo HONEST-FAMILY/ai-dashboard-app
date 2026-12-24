@@ -21,7 +21,8 @@ class Person(
 class People(private val read: Reader, private val allowed: Boolean) {
     private class Rough(val id: Long, val name: String, val score: Double, val by: String)
 
-    private val names = HashMap<String, String?>()
+    private val known = HashMap<String, Pair<Long, String>?>()
+    private val firms = HashMap<Long, String?>()
 
     fun count(): Int = read.count(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Contacts._ID, Where())?.first ?: 0
 
@@ -94,9 +95,12 @@ class People(private val read: Reader, private val allowed: Boolean) {
         return phones - ""
     }
 
-    fun name(phone: String): String? {
-        if (!allowed || phone.isEmpty() || phone.any { it.isLetter() }) return null
-        return names.getOrPut(phone) { owners(phone).firstOrNull()?.second }
+    fun name(phone: String): String? = owner(phone)?.second
+
+    fun company(phone: String): String? {
+        val id = owner(phone)?.first ?: return null
+        if (id !in firms) firms[id] = companies(listOf(id))[id]
+        return firms[id]
     }
 
     fun phones(name: String): List<String> {
@@ -109,11 +113,21 @@ class People(private val read: Reader, private val allowed: Boolean) {
         return found.values.singleOrNull()?.toList().orEmpty()
     }
 
+    private fun owner(phone: String): Pair<Long, String>? {
+        if (!allowed || phone.isEmpty() || phone.any { it.isLetter() }) return null
+        if (phone !in known) known[phone] = owners(phone).firstOrNull()
+        return known[phone]
+    }
+
     private fun owners(phone: String): List<Pair<Long, String>> {
         val number = PhoneNumbers.normalize(phone).ifEmpty { return emptyList() }
+        return owners(number, number).ifEmpty { if (number.startsWith("0")) owners(KOREA + number.drop(1), number) else emptyList() }
+    }
+
+    private fun owners(written: String, number: String): List<Pair<Long, String>> {
         val found = ArrayList<Pair<Long, String>>()
         read.rows(
-            Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
+            Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(written)),
             listOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.NUMBER),
         ) { row ->
             val name = row.getString(1)
@@ -121,6 +135,20 @@ class People(private val read: Reader, private val allowed: Boolean) {
             true
         }
         return found.distinctBy { it.first }
+    }
+
+    private fun companies(ids: List<Long>): Map<Long, String> {
+        val found = HashMap<Long, String>()
+        read.rows(
+            ContactsContract.Data.CONTENT_URI,
+            listOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY, Organization.TITLE),
+            Where().and("${ContactsContract.Data.MIMETYPE} = ?", Organization.CONTENT_ITEM_TYPE).among(ContactsContract.Data.CONTACT_ID, ids),
+        ) { row ->
+            val company = listOfNotNull(row.getString(1), row.getString(2)).filter { it.isNotBlank() }.joinToString(" ")
+            if (company.isNotEmpty()) found.putIfAbsent(row.getLong(0), company)
+            true
+        }
+        return found
     }
 
     private fun people(rough: List<Rough>): List<Person> {
@@ -131,16 +159,7 @@ class People(private val read: Reader, private val allowed: Boolean) {
             PhoneNumbers.normalize(row.getString(1)).takeIf { it.isNotEmpty() }?.let { phones.getOrPut(row.getLong(0)) { LinkedHashSet() }.add(it) }
             true
         }
-        val companies = HashMap<Long, String>()
-        read.rows(
-            ContactsContract.Data.CONTENT_URI,
-            listOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY, Organization.TITLE),
-            Where().and("${ContactsContract.Data.MIMETYPE} = ?", Organization.CONTENT_ITEM_TYPE).among(ContactsContract.Data.CONTACT_ID, ids),
-        ) { row ->
-            val company = listOfNotNull(row.getString(1), row.getString(2)).filter { it.isNotBlank() }.joinToString(" ")
-            if (company.isNotEmpty()) companies.putIfAbsent(row.getLong(0), company)
-            true
-        }
+        val companies = companies(ids)
         val kept = LinkedHashMap<String, MutableList<Person>>()
         for (one in rough) {
             val person = Person(one.id, one.name, companies[one.id], phones[one.id].orEmpty().toList(), one.score, one.by)
@@ -154,6 +173,7 @@ class People(private val read: Reader, private val allowed: Boolean) {
     companion object {
         const val MOST = 6
         const val FEW = 24
+        private const val KOREA = "+82"
         private const val CLOSE = 12
         private const val MANY = 60
     }

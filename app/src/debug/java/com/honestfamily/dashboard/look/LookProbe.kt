@@ -22,12 +22,14 @@ import android.provider.ContactsContract.CommonDataKinds.Nickname
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.MediaStore
 import android.provider.Telephony
 import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.concurrent.thread
 
 class LookProbe : ContentProvider() {
     private val app: Context get() = context!!
@@ -64,7 +66,22 @@ class LookProbe : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
         ParcelFileDescriptor.open(File(app.filesDir, uri.lastPathSegment!!), ParcelFileDescriptor.parseMode(mode))
 
+    private fun later(one: JSONObject) = thread {
+        SystemClock.sleep(one.getLong("ms"))
+        val made = app.contentResolver.insert(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, one.getString("file"))
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Recordings/Call")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            },
+        )!!
+        app.contentResolver.openOutputStream(made)!!.use { it.write(Base64.decode(one.getString("bytes"), Base64.DEFAULT)) }
+        app.contentResolver.update(made, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+    }
+
     private fun look(said: JSONObject): JSONObject {
+        said.optJSONObject("later")?.let { later(it) }
         val answer = PhoneLook.answer(app, said.getJSONObject("look"), said.optBoolean("locked"))
         answer.files.forEach { (key, file) -> File(app.filesDir, key).outputStream().use { out -> file.open().use { it.copyTo(out) } } }
         return JSONObject()
