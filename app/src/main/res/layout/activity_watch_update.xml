@@ -31,6 +31,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fadeScrollbars="false"
+        android:fillViewport="true"
         android:scrollbarStyle="outsideOverlay">
 
         <LinearLayout
@@ -136,20 +137,19 @@
                         android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/watch_update_by_phone"
+                style="@style/Widget.HFDashboard.WatchButton.Plain"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:text="@string/watch_update_by_phone" />
         </LinearLayout>
     </ScrollView>
-
-    <Button
-        android:id="@+id/watch_update_by_phone"
-        style="@style/Widget.HFDashboard.WatchButton.Plain"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginStart="@dimen/watch_install_side"
-        android:layout_marginTop="4dp"
-        android:layout_marginEnd="@dimen/watch_install_side"
-        android:text="@string/watch_update_by_phone" />
-
-    <Space
-        android:layout_width="match_parent"
-        android:layout_height="12dp" />
 </LinearLayout>
