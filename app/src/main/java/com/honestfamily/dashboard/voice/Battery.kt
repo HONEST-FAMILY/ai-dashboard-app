@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import com.honestfamily.dashboard.ReminderScheduler
 
 object Battery {
     fun free(context: Context): Boolean =
@@ -15,6 +16,7 @@ object Battery {
         val now = free(context)
         if (VoicePrefs.batteryFree(context) == now) return
         VoicePrefs.setBatteryFree(context, now)
+        if (now) ReminderScheduler.restore(context)
         ListenLog.add(context, "battery", "free" to now)
     }
 

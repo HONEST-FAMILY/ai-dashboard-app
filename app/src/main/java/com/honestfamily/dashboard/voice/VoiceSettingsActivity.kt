@@ -354,9 +354,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
         val notices = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (free) {
-            row(checks, "배터리 제한 없음", "화면을 꺼 두어도 계속 들어요", null) { openBatteryList() }
+            row(checks, "배터리 제한 없음", "화면을 꺼 두어도 계속 듣고, 알림도 제시각에 울려요", null) { openBatteryList() }
         } else {
-            row(checks, "배터리 제한 풀기", "안 풀면 폰이 몇 시간 뒤에 듣기를 꺼요", "풀기") { openBattery() }
+            row(checks, "배터리 제한 풀기", "안 풀면 폰이 몇 시간 뒤에 듣기를 끄고, 알림도 늦게 울려요", "풀기") { openBattery() }
         }
         if (learned) {
             row(checks, getString(R.string.voice_learned), getString(R.string.voice_learned_hint), null) { openLearn() }

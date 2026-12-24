@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.honestfamily.dashboard.Api
 import com.honestfamily.dashboard.AppConfig
+import com.honestfamily.dashboard.ReminderScheduler
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataOutputStream
@@ -29,6 +30,7 @@ object VoiceApi {
     private const val GIVE_UP_MS = 75_000L
     private const val LOOK_AGAIN_MS = 1_500L
     private const val BOUNDARY = "hf-voice-order-7d3c1a"
+    private val MOVED = setOf("added", "changed", "cancelled", "change")
     private const val LIMITED = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요."
 
     private val attempts = Executors.newCachedThreadPool()
@@ -51,6 +53,7 @@ object VoiceApi {
             "cut" to if (stored.cut) "1" else "0",
             "late" to if (now == null) "1" else "0",
             "learned" to if (VoiceProfile.learned(context)) "1" else "0",
+            "alarms" to if (ReminderScheduler.rings(context)) "1" else "0",
         ) + now?.fields.orEmpty() + stored.voice?.fields.orEmpty()
         return twice { upload(context, TURNS, stored.sound, fields) }
     }
@@ -64,6 +67,7 @@ object VoiceApi {
             "match_ms" to voice.ms.toString(),
             "own_match" to voice.own?.toString(),
             "learned" to if (voice.learned) "1" else "0",
+            "alarms" to if (ReminderScheduler.rings(context)) "1" else "0",
             "asker_match" to voice.asker?.toString(),
             "asker_ms" to voice.askerMs?.toString(),
             "loud" to voice.loud?.toString(),
@@ -87,7 +91,7 @@ object VoiceApi {
         val token = AppConfig.widgetToken(context) ?: return null
         val body = Api.get("$TURNS/$id", token) ?: return null
         return try {
-            VoiceTurn.parse(JSONObject(body).optJSONObject("data"))
+            took(context, VoiceTurn.parse(JSONObject(body).optJSONObject("data")))
         } catch (e: Exception) {
             null
         }
@@ -98,12 +102,12 @@ object VoiceApi {
     fun orders(context: Context): List<VoiceOrder>? = list(context, ORDERS) { VoiceOrder.parse(it) }
 
     fun forget(context: Context, clientId: String): Reply =
-        turnOf(post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS))
+        turnOf(context, post(context, "$TURNS/cancel", JSONObject().put("client_id", clientId), READ_MS))
 
     fun press(context: Context, press: Press, listen: Boolean): Reply {
         val body = JSONObject().put("code", press.code)
         if (listen) body.put("listen", 1)
-        return turnOf(post(context, "$CHANGES/${press.id}/${press.act.path}", body, BUTTON_READ_MS))
+        return turnOf(context, post(context, "$CHANGES/${press.id}/${press.act.path}", body, BUTTON_READ_MS))
     }
 
     fun start(context: Context, order: Long): VoiceOrder? =
@@ -130,13 +134,13 @@ object VoiceApi {
         }
     }
 
-    fun speech(context: Context, turn: Long, feed: SpeechFeed, stopped: () -> Boolean) {
+    fun speech(context: Context, turn: Long, feed: SpeechFeed, part: String?, stopped: () -> Boolean) {
         val token = AppConfig.widgetToken(context)
         var conn: HttpURLConnection? = null
         var whole = false
         try {
             if (token == null) return
-            conn = open("$TURNS/$turn/speech", token, "GET", SPEECH_READ_MS)
+            conn = open("$TURNS/$turn/speech${part?.let { "?part=$it" }.orEmpty()}", token, "GET", SPEECH_READ_MS)
             conn.setRequestProperty("Accept", "audio/l16")
             if (conn.responseCode != 200) return
             conn.inputStream.use { sound ->
@@ -159,7 +163,13 @@ object VoiceApi {
 
     private class Answer(val code: Int, val data: JSONObject?, val limit: String? = null, val why: String? = null)
 
-    private fun turnOf(answer: Answer): Reply = Reply(answer.code, VoiceTurn.parse(answer.data), answer.limit, answer.why)
+    private fun turnOf(context: Context, answer: Answer): Reply =
+        Reply(answer.code, took(context, VoiceTurn.parse(answer.data)), answer.limit, answer.why)
+
+    private fun took(context: Context, turn: VoiceTurn?): VoiceTurn? {
+        if (turn != null && turn.kind in MOVED) ReminderScheduler.sync(context)
+        return turn
+    }
 
     private fun twice(work: () -> Reply): Reply {
         val replies = LinkedBlockingQueue<Reply>()
@@ -239,7 +249,7 @@ object VoiceApi {
                 sound.inputStream().use { it.copyTo(out) }
                 out.write(end)
             }
-            turnOf(answer(conn))
+            turnOf(context, answer(conn))
         } catch (e: Exception) {
             Reply(OFFLINE, null)
         } finally {

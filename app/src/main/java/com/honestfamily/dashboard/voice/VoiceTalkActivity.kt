@@ -25,6 +25,7 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.MainActivity
 import com.honestfamily.dashboard.R
@@ -33,6 +34,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     private lateinit var heard: TextView
     private lateinit var title: TextView
     private lateinit var detail: TextView
+    private lateinit var withdrawButton: Button
     private lateinit var wave: VoiceWave
     private lateinit var moreWave: VoiceWave
     private lateinit var more: View
@@ -58,10 +60,11 @@ class VoiceTalkActivity : AppCompatActivity() {
     private var leaving = false
     private var drawn: Any? = null
     private val changed: () -> Unit = { runOnUiThread { render() } }
+    private val unlockLook = Runnable { if (locked()) watchLock() else render() }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF && secret()) finish() else render()
+            if (secret()) finish()
         }
     }
 
@@ -72,6 +75,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         heard = findViewById(R.id.text_voice_heard)
         title = findViewById(R.id.text_voice_title)
         detail = findViewById(R.id.text_voice_detail)
+        withdrawButton = findViewById(R.id.button_voice_withdraw)
         wave = findViewById(R.id.voice_wave)
         moreWave = findViewById(R.id.voice_wave_more)
         more = findViewById(R.id.voice_more)
@@ -97,12 +101,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         asked = savedInstanceState != null || intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)
         openKept(savedInstanceState?.getLong(EXTRA_TURN) ?: intent.getLongExtra(EXTRA_TURN, 0))
         VoiceCenter.listen(changed)
-        ContextCompat.registerReceiver(
-            this,
-            screen,
-            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) },
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        ContextCompat.registerReceiver(this, screen, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onResume() {
@@ -151,6 +150,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     override fun onDestroy() {
         VoiceCenter.unlisten(changed)
         unregisterReceiver(screen)
+        title.removeCallbacks(unlockLook)
         stay()
         super.onDestroy()
     }
@@ -173,6 +173,11 @@ class VoiceTalkActivity : AppCompatActivity() {
     private fun stay() {
         leaving = false
         handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun watchLock() {
+        title.removeCallbacks(unlockLook)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) title.postDelayed(unlockLook, UNLOCK_LOOK_MS)
     }
 
     private fun secret(): Boolean = !VoiceCenter.talking && (if (keptId == 0L) VoiceCenter.state.turn else kept)?.private == true
@@ -290,6 +295,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         rest.visibility = View.GONE
         buttons.visibility = View.GONE
         learnButton.visibility = View.GONE
+        withdrawButton.visibility = View.GONE
         madeMark.visibility = View.GONE
         wave.visibility = View.VISIBLE
         title.gravity = Gravity.CENTER
@@ -302,8 +308,10 @@ class VoiceTalkActivity : AppCompatActivity() {
             say(trouble ?: "불러오고 있어요", "")
             return
         }
-        val hidden = turn.private && locked()
-        title.setTextIsSelectable(!locked())
+        val locked = locked()
+        val hidden = turn.private && locked
+        if (locked) watchLock()
+        title.setTextIsSelectable(!locked)
         val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this))
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
@@ -322,7 +330,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             order != null && order.status == "need_project" -> "어느 프로젝트인지 말씀해 주세요"
             made -> order.title.orEmpty()
             turn.failed -> "지금은 못 했어요"
-            turn.kind == "change" && turn.question != null -> turn.question?.ask ?: turn.say.orEmpty()
+            turn.kind == "change" && turn.question?.ask != null -> listOfNotNull(turn.lead, turn.question?.ask).joinToString(" ")
             else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask.orEmpty()
         }
         val under = when {
@@ -333,7 +341,8 @@ class VoiceTalkActivity : AppCompatActivity() {
             order != null -> (turn.told ?: order.title).orEmpty()
             turn.failed -> "잠시 뒤에 다시 말씀해 주세요"
             turn.kind == "unsure" -> turn.question?.ask.orEmpty()
-            turn.order?.made == true -> listOfNotNull(getString(R.string.voice_made), turn.order.title).joinToString(" · ")
+            turn.order?.refused == true && turn.order.say != null -> turn.order.say
+            turn.order?.made == true -> listOfNotNull(getString(if (turn.order.cancelled) R.string.voice_withdrawn else R.string.voice_made), turn.order.title).joinToString(" · ")
             else -> ""
         }
         val asked = if (hidden || order != null) null else turn.heard
@@ -354,7 +363,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         val change = turn?.change?.takeIf { it.asked || turn.kind == "changed" }
         rows.removeAllViews()
         changes.removeAllViews()
-        if (change == null || turn.aside) turn?.items.orEmpty().forEach { item -> rows.addView(itemRow(item)) }
+        turn?.items.orEmpty().forEach { item -> rows.addView(itemRow(item)) }
         change?.rows.orEmpty().forEach { row -> changes.addView(changeRow(row)) }
         listOf(rows, changes).forEach { it.visibility = if (it.childCount > 0) View.VISIBLE else View.GONE }
         val left = turn?.more ?: 0
@@ -418,6 +427,8 @@ class VoiceTalkActivity : AppCompatActivity() {
             else -> pair(null, null)
         }
         secondButton.setTextColor(ContextCompat.getColor(this, if (question == null) R.color.widget_rose else R.color.collector_text))
+        val open = order?.takeIf { question != null && !hidden && it.cancelMs(System.currentTimeMillis()) > 0 }
+        set(withdrawButton, open?.let { getString(R.string.voice_cancel) to { withdraw(it) } })
         learnButton.visibility = if (question != null && !hidden && !VoiceProfile.learned(this)) View.VISIBLE else View.GONE
     }
 
@@ -571,6 +582,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         private const val CLOSE_QUESTION_MS = 30_000L
         private const val CLOSE_NOTE_MS = 10_000L
         private const val SECRET_MS = 60_000L
+        private const val UNLOCK_LOOK_MS = 400L
         private const val READ_LETTER_MS = 60L
         private const val READ_ROW_MS = 1_500L
         private val SHORT = mapOf("changed" to "바꿨어요", "added" to "적어 뒀어요", "cancelled" to "취소했어요")

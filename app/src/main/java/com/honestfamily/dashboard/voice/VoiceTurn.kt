@@ -56,6 +56,7 @@ data class VoiceTurn(
     val listenMs: Long,
     val replyTo: String?,
     val createdAt: String?,
+    val aloud: String? = null,
     val ofOrder: Boolean = false,
 ) {
     val thinking: Boolean get() = status == "thinking"
@@ -70,13 +71,22 @@ data class VoiceTurn(
 
     val aside: Boolean get() = question != null && kind != "change" && kind != "unsure"
 
+    val lead: String?
+        get() {
+            val ask = question?.ask?.takeIf { kind == "change" } ?: return null
+            return say?.substringBefore(ask, "")?.trim()?.ifEmpty { null }
+        }
+
     val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
     fun after(order: VoiceOrder): VoiceTurn =
         if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say, ofOrder = true) else this
 
-    fun withdrawn(order: VoiceOrder, listenMs: Long): VoiceTurn =
+    fun withdrawn(order: VoiceOrder, listenMs: Long): VoiceTurn = if (question != null) {
+        after(order).copy(listenMs = if (listenMs > 0) maxOf(listenMs, this.listenMs) else 0)
+    } else {
         after(order).copy(kind = if (order.cancelled) "cancelled" else "order", listenMs = listenMs, replyTo = "turn")
+    }
 
     val words: String?
         get() = say ?: change?.told ?: when (kind) {
@@ -103,6 +113,7 @@ data class VoiceTurn(
                 listenMs = json.optLong("listen_ms"),
                 replyTo = json.text("reply_to"),
                 createdAt = json.text("created_at"),
+                aloud = json.text("aloud"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 

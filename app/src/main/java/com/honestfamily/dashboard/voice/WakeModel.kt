@@ -14,6 +14,8 @@ object WakeModel {
         return WakeWatcher(Scorer(engine), decider)
     }
 
+    fun guard(context: Context) = CheckedGuard.of(String(read(context, "check.json")), { read(context, "check.onnx") }) { VoicePrefs.sensitivity(context).key }
+
     private fun read(context: Context, name: String): ByteArray = context.assets.open("$FOLDER/$name").use { it.readBytes() }
 
     private class Scorer(private val engine: WakeWordEngine) : WakeScorer {

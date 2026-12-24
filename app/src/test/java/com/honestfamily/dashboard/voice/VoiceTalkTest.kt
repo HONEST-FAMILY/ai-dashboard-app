@@ -406,6 +406,16 @@ class VoiceTalkTest {
     }
 
     @Test
+    fun `the cancel button under a question takes the issue back and waits for the answer`() {
+        val both = turn("change", "옮길까요?", listen = 8_000, change = "asked", order = order("created"))
+        val gone = both.turn!!.withdrawn(order("cancelled").copy(clip = "cancelled"), 5_000)
+        val log = run(FakeHost(listOf(true, true), listOf(both, turn("changed", "옮겼어요.")), presses = mapOf("listen reply" to gone)))
+        val at = log.indexOf("push")
+        assertEquals(listOf("push", "show change", "speak cancelled", "listen reply 8000", "reply 9 c2"), log.subList(at, at + 5))
+        assertTrue(log.none { it.startsWith("start") })
+    }
+
+    @Test
     fun `an issue that already began stays, says why and the talk goes on`() {
         val kept = turn("order", "벌써 시작한 이슈라 그대로 뒀어요.", listen = 5_000, order = order("ended")).turn!!
         val log = run(FakeHost(listOf(true, false), listOf(made), presses = mapOf("listen more" to kept)))

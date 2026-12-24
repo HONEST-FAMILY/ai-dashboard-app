@@ -69,25 +69,6 @@ class WakeWatcherTest {
     }
 
     @Test
-    fun `it is stricter only while it is told to be`() {
-        val scorer = FakeScorer().apply { next = 0.5f }
-        val watcher = WakeWatcher(scorer, WakeDecider(0.36f, 2, 25))
-        watcher.strict = true
-        val missed = (0 until 20).count {
-            assertFalse(watcher.accept(loud, loud.size))
-            watcher.missed > 0
-        }
-        assertTrue(missed in 1..3)
-        assertEquals(0.5f, watcher.level, 0.001f)
-        scorer.next = 0.9f
-        assertEquals(1, (0 until 3).count { watcher.accept(loud, loud.size) })
-        watcher.reset()
-        watcher.strict = false
-        scorer.next = 0.5f
-        assertEquals(1, (0 until 20).count { watcher.accept(loud, loud.size) })
-    }
-
-    @Test
     fun `it keeps the last three seconds for a second look`() {
         val watcher = WakeWatcher(FakeScorer(), WakeDecider(0.7f))
         repeat(50) { watcher.accept(quiet, quiet.size) }

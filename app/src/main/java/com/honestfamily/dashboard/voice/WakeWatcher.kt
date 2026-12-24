@@ -26,16 +26,6 @@ class WakeWatcher(
     var loudness = 0.0
         private set
 
-    @Volatile
-    var missed = 0f
-        private set
-
-    var strict: Boolean
-        get() = decider.strict
-        set(value) {
-            decider.strict = value
-        }
-
     val level: Float get() = decider.level
 
     val awake: Boolean get() = awakeSamples > 0
@@ -48,11 +38,9 @@ class WakeWatcher(
         val wasAwake = awake
         if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
         var heard = false
-        missed = 0f
         val take: (Float) -> Unit = {
             score = maxOf(score * FALL, it)
             if (decider.push(it)) heard = true
-            missed = maxOf(missed, decider.missed)
         }
         when {
             awake && !wasAwake -> {

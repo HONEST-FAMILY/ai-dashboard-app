@@ -16,6 +16,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "일정 알림"
         val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
         val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 1)
+        val tag = intent.getStringExtra(EXTRA_TAG)
 
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -26,10 +27,10 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         val open = Intent(context, MainActivity::class.java).apply {
-            putExtra(AppConfig.EXTRA_OPEN_URL, AppConfig.BASE_WEB + "/schedule")
+            putExtra(AppConfig.EXTRA_OPEN_URL, AppConfig.BASE_WEB + if (tag == null) "/schedule" else "/reminders")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pi = PendingIntent.getActivity(context, notifId, open, Widgets.piFlags(false))
+        val pi = PendingIntent.getActivity(context, "$tag$notifId".hashCode(), open, Widgets.piFlags(false))
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_schedule)
@@ -44,7 +45,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .build()
 
         try {
-            mgr.notify(notifId, notif)
+            mgr.notify(tag, notifId, notif)
         } catch (e: SecurityException) {
             // 알림 권한이 없으면 조용히 넘어간다.
         }
@@ -55,5 +56,11 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_TITLE = "notif_title"
         const val EXTRA_TEXT = "notif_text"
         const val EXTRA_NOTIF_ID = "notif_id"
+        const val EXTRA_TAG = "notif_tag"
+
+        fun allowed(context: Context): Boolean {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            return mgr.areNotificationsEnabled() && mgr.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 }
