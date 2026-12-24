@@ -39,6 +39,13 @@ public class PlayerService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && intent.hasExtra("mute")) {
+            AudioManager audio = getSystemService(AudioManager.class);
+            audio.setMicrophoneMute(intent.getBooleanExtra("mute", false));
+            Log.i("QaPlayer", "mic mute " + audio.isMicrophoneMute());
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (intent != null && intent.getIntExtra("listen", 0) > 0) {
             int hz = intent.getIntExtra("listen", 0);
             new Thread(() -> listen(hz)).start();

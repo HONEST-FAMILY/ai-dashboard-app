@@ -144,14 +144,18 @@ def copy_words():
 
 @scene
 def quiet_line():
+    dark()
+    info("다른 앱이 마이크를 끔", hush(True))
     since = shell("echo $EPOCHREALTIME")[:14]
-    nothing(52)
+    time.sleep(52)
     opened = reopened(since)
+    info("다른 앱이 마이크를 켬", hush(False))
     t = Chat("m7_quiet", "answer")
     t.call()
     t.say("today")
     t.end()
     check("소리가 하나도 안 들어오면 마이크를 다시 열고, 그 뒤에도 부르면 들음", 1 <= opened <= 4 and "say_answer" in t.said, [opened, t.said])
+    unlock()
 
 
 errors()

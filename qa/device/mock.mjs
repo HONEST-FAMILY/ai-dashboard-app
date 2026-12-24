@@ -117,10 +117,10 @@ function parts(buf, type) {
 const note = (x) => { const row = { t: Date.now(), ...x }; log.push(row); fs.appendFileSync(out + "mock.log", JSON.stringify(row) + "\n"); };
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>체력훈련</title>
 <body style="font:20px sans-serif;padding:20px"><h1 id="t"></h1><p>시험 화면</p><script>
-document.cookie="token=test-token; path=/";document.getElementById("t").textContent=location.pathname;
+const had=document.cookie;document.cookie="token=test-token; path=/";document.getElementById("t").textContent=location.pathname;
 const post=(x)=>fetch("http://localhost:18939/note",{method:"POST",body:JSON.stringify(x)}).catch(()=>{});
 addEventListener("hf:timer",(e)=>post({kind:"hf:timer",detail:e.detail}));
-post({kind:"page",path:location.pathname+location.search,bridge:typeof window.AndroidApp?.timerStart,info:window.AndroidApp?.appInfo?.()});
+post({kind:"page",had,path:location.pathname+location.search,bridge:typeof window.AndroidApp?.timerStart,info:window.AndroidApp?.appInfo?.()});
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
 const shown = (turn) => {
@@ -193,7 +193,7 @@ async function voice(req, res, p, part) {
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, own_match: f.own_match, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, alarms: f.alarms, text: f.text, bytes: f.audio?.data.length, file });
+  note({ kind: "voice", p, who: (req.headers.authorization || "").replace("Bearer ", ""), client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, own_match: f.own_match, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, alarms: f.alarms, text: f.text, bytes: f.audio?.data.length, file });
   const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
   const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
   const held = hold(f); const over = () => !turns.delete(held.id);

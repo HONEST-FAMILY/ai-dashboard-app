@@ -143,21 +143,20 @@ def microphone_switched_off():
 
 @scene
 def no_sound_at_all():
-    stop = threading.Event()
-    threading.Thread(target=nothing, args=(90,), kwargs={"stop": stop}, daemon=True).start()
-    seen = until(lambda: "소리가 오지 않아" in words() and words(), 40, 0.5) or words()
+    info("다른 앱이 마이크를 끔", hush(True))
+    seen = until(lambda: "소리가 오지 않아" in words() and words(), 45, 0.5) or words()
     check("마이크에서 소리가 하나도 안 오면 그렇다고 말함", "마이크에서 소리가 오지 않아 다시 열어 보고 있어요" in seen, seen)
     lines = lambda: [r["detail"] for r in rows() if r["event"] == "error" and r["detail"].get("what") == "line"]
     until(lines, 40, 2)
     check("마이크를 다시 연 것이 기록에 남음", any(r.get("kind") == "silent" for r in lines()), lines())
-    stop.set()
-    time.sleep(2)
+    info("다른 앱이 마이크를 켬", hush(False))
+    back = until(lambda: "폰 마이크로 듣고 있어요" in words(), 70, 0.5)
+    check("소리가 다시 오면 다시 듣고 있다고 말함", back, words())
     t = Chat("n8_after_silence", "answer")
     t.call()
-    again = words()
     t.say("today")
     t.end()
-    check("그 뒤에 불러도 답함", "say_answer" in t.said, [again, t.said])
+    check("그 뒤에 불러도 답함", "say_answer" in t.said, t.said)
 
 
 errors()

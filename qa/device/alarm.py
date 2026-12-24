@@ -3,19 +3,6 @@ from chat import *
 begin()
 
 
-def soon(least=75):
-    now = clock()
-    due = (int(now) // 60 + 1) * 60
-    while due - now < least:
-        due += 60
-    return due
-
-
-def schedule(number, title, due, before=10):
-    day, hour, minute = shell(f"date -d @{due + before * 60} '+%Y-%m-%d %H %M'").split()
-    return {"id": number, "title": title, "scheduled_date": day, "start_minute": int(hour) * 60 + int(minute), "is_done": False, "reminders": [before]}
-
-
 def look_again():
     home()
     time.sleep(1)

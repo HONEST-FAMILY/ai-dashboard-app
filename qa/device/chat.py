@@ -216,6 +216,14 @@ def reveal(label, part):
     return find(label)
 
 
+def hush(on):
+    if "com.honestfamily.player" not in shell("pm list packages com.honestfamily.player"):
+        info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
+    shell(f"am start-foreground-service -n com.honestfamily.player/.PlayerService --ez mute {str(on).lower()}")
+    time.sleep(1.5)
+    return shell("logcat -d -s QaPlayer:I | grep 'mic mute' | tail -1")
+
+
 def skips(since):
     return [r["detail"] for r in rows(since) if r["event"] == "wake_skip"]
 
@@ -226,6 +234,19 @@ def wakes(since):
 
 def clock():
     return float(shell("echo $EPOCHREALTIME"))
+
+
+def soon(least=75):
+    now = clock()
+    due = (int(now) // 60 + 1) * 60
+    while due - now < least:
+        due += 60
+    return due
+
+
+def schedule(number, title, due, before=10):
+    day, hour, minute = shell(f"date -d @{due + before * 60} '+%Y-%m-%d %H %M'").split()
+    return {"id": number, "title": title, "scheduled_date": day, "start_minute": int(hour) * 60 + int(minute), "is_done": False, "reminders": [before]}
 
 
 def planned(key):
