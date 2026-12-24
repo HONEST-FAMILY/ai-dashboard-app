@@ -142,6 +142,12 @@
     <string name="voice_learn_erase">지우기</string>
     <string name="voice_learn_erased">익힌 목소리를 지웠어요</string>
     <string name="voice_learn_from_card">말로도 허락하려면 목소리 익히기</string>
+    <string name="look_title">폰 안 찾아보기</string>
+    <string name="look_intro">“방금 온 문자 읽어 줘”라고 하시면 폰에서 찾아 대답해요. 허락하신 것만 보고, 하나만 켜도 돼요.</string>
+    <string name="look_all">모두 허용</string>
+    <string name="look_app_info">앱 정보 열기</string>
+    <string name="look_extra">더 켤 수 있는 것</string>
+    <string name="look_note">대표님이 물을 때만 찾아봐요. 찾은 글은 대답을 만들려고 구글 AI로 가고, 폰 안의 것을 모아 두거나 지우지 않아요.</string>
     <string-array name="voice_learn_lines">
         <item>오늘 일정 중에서 마감이 급한 것부터 차례대로 알려 줘.</item>
         <item>치과 예약 시간을 모레 오후 세 시로 옮겨 주고, 제목도 고쳐 줘.</item>

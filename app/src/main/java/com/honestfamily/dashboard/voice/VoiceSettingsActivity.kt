@@ -27,6 +27,8 @@ import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.MainActivity
 import com.honestfamily.dashboard.R
 import com.honestfamily.dashboard.ReminderScheduler
+import com.honestfamily.dashboard.look.LookNotes
+import com.honestfamily.dashboard.look.LookPermissions
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -174,6 +176,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         ReminderScheduler.sync(this)
+        LookNotes.check(this)
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         render()
         loadOrders()
@@ -365,9 +368,13 @@ class VoiceSettingsActivity : AppCompatActivity() {
         } else {
             row(checks, getString(R.string.voice_learn_title), "익혀 두면 말로도 허락할 수 있어요. 옆 사람이 “응” 해도 바뀌지 않아요", "익히기") { openLearn() }
         }
+        val looks = LookPermissions.count(this)
+        row(checks, getString(R.string.look_title), "문자·연락처·통화·사진을 찾아 대답해요. ${LookPermissions.ALL.size}개 가운데 ${looks}개 켜짐", if (looks == LookPermissions.ALL.size) null else "허용") {
+            startActivity(LookPermissions.screen(this))
+        }
         if (!notices) row(checks, "알림 켜기", "듣기가 꺼지거나 늦게 찾은 답이 있으면 알려 드려요", "켜기") { openNoticeSettings() }
         if (!mayLightUp()) row(checks, "꺼진 화면에 대답 띄우기", "화면이 꺼져 있을 때 불러도 화면에 보여 드려요", "켜기") { openLightUp() }
-        mustTitle.setText(if (free && learned && notices && mayLightUp()) R.string.voice_checks_done else R.string.voice_checks_title)
+        mustTitle.setText(if (free && learned && looks > 0 && notices && mayLightUp()) R.string.voice_checks_done else R.string.voice_checks_title)
         must.visibility = if (on) View.VISIBLE else View.GONE
         val chosen = Assistant.chosen(this)
         row(
@@ -375,7 +382,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
             if (chosen) "기본 어시스턴트로 정해 두었어요" else "기본 어시스턴트로 정하기",
             "· 폰이 듣기를 꺼도 스스로 다시 켜져요\n· 옆 버튼을 길게 누르면 빅스비·제미나이 대신 이\u00A0앱이 나와요\n· 안 정해도 부르면 대답해요",
             if (chosen) null else "바꾸기"
-        ) { openAssistant() }
+        ) { Assistant.choose(this) }
     }
 
     private fun row(into: ViewGroup, title: String, detail: String, action: String?, open: () -> Unit) {
@@ -389,10 +396,6 @@ class VoiceSettingsActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.icon_check).visibility = if (action == null) View.VISIBLE else View.GONE
         view.setOnClickListener { open() }
         into.addView(view)
-    }
-
-    private fun openAssistant() {
-        if (!tryStart(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) tryStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
     }
 
     private fun openLearn() {

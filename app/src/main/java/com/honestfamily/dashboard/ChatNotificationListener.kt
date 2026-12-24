@@ -25,12 +25,18 @@ class ChatNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        running = this
         val active = (try {
             activeNotifications
         } catch (e: Exception) {
             null
         }) ?: return
         for (sbn in active) handle(sbn)
+    }
+
+    override fun onListenerDisconnected() {
+        running = null
+        super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -185,6 +191,10 @@ class ChatNotificationListener : NotificationListenerService() {
             .joinToString("") { ((it.toInt() and 0xff) or 0x100).toString(16).substring(1) }
 
     companion object {
+        @Volatile
+        var running: ChatNotificationListener? = null
+            private set
+
         private const val CHANNEL_KAKAO = "kakao"
         private const val CHANNEL_SMS = "sms"
         private val CHANNELS = mapOf(
