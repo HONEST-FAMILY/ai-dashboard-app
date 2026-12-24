@@ -25,7 +25,7 @@ object Answers {
         .put("seen", seen?.let { JSONObject().put("count", it.first).put("newest", it.second ?: JSONObject.NULL) } ?: JSONObject.NULL)
         .put("why", why ?: JSONObject.NULL)
 
-    fun letter(one: Letter, name: String?, person: Person?, by: String?): JSONObject {
+    fun letter(one: Letter, name: String?, person: Person?, by: String?, called: Long? = null): JSONObject {
         val row = JSONObject()
             .put("ref", one.ref)
             .put("kind", one.kind)
@@ -39,6 +39,7 @@ object Answers {
             .put("pictures", JSONArray(one.pictures.map { JSONObject().put("ref", it.ref).put("mime", it.mime).put("size", it.size) }))
             .put("others", one.others)
         if (one.hidden) row.put("hidden", true)
+        if (called != null) row.put("called", called)
         if (by != null) row.put("by", by)
         return row
     }
