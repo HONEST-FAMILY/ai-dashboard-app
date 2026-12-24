@@ -62,6 +62,23 @@ class Messages(private val read: Reader, private val people: People, private val
 
     fun veiled(ask: Ask): List<Letter> = Letters.veiled(shown, ask).filter { !kept(it) }
 
+    fun beside(matched: List<Letter>): List<Letter> {
+        val mine = matched.filter { it.phone.isNotEmpty() }.sortedByDescending { it.at }.take(MATCHED)
+        if (mine.isEmpty()) return emptyList()
+        val none = Needles(emptyList())
+        val phones = mine.map { it.phone }.toSet()
+        val refs = mine.map { it.ref }.toSet()
+        val ask = Ask.around(mine.map { it.at }, Letters.BESIDE_MS)
+        val around = ArrayList(sms(ask, phones, none, none) + chats(ask, phones, none, none))
+        read.rows(MMS, PACK, mmsWhere(ask), "date DESC") { row ->
+            val pack = pack(row)
+            if ("mms:${pack.id}" !in refs && threads[pack.thread]?.any { it in phones } != false) open(pack, phones)?.let { around.add(it) }
+            true
+        }
+        around.addAll(shown.filter { !it.hidden && it.phone in phones && ask.holds(it.at) && !kept(it) })
+        return Letters.beside(mine, around)
+    }
+
     fun unanswered(ask: Ask, phones: Set<String>?, said: Needles = Needles(emptyList())): List<Letter> {
         val none = Needles(emptyList())
         val replied = replies(ask.from)
@@ -314,6 +331,7 @@ class Messages(private val read: Reader, private val people: People, private val
         val type = table.type
         if (!table.usable || address == null || date == null || type == null) return emptyList()
         val where = Where().among(type, boxes(ask)).and("(($date >= ? AND $date <= ?) OR ($date >= ? AND $date <= ?))", ask.from, ask.to, ask.from / 1000, ask.to / 1000)
+        where.spans(date, ask.spans + ask.spans.map { it.first / 1000..it.last / 1000 })
         phones?.let { where.near(address, it) }
         table.body?.let { where.like(listOf(address, it), said.likes()).like(listOf(it), words.likes()) }
         val found = ArrayList<Letter>()
@@ -324,7 +342,7 @@ class Messages(private val read: Reader, private val people: People, private val
             val body = table.text(row, table.body).orEmpty()
             val mime = table.text(row, table.mime).orEmpty()
             val picture = prefix == "ft" && mime.startsWith("image/")
-            val fits = at in ask.period && (phones == null || phone in phones) && said.from(body, phone) && words.inside(body)
+            val fits = ask.holds(at) && (phones == null || phone in phones) && said.from(body, phone) && words.inside(body)
             if (fits && (body.isNotEmpty() || picture)) {
                 val pictures = if (picture) listOf(Picture("ft:$id", mime, table.long(row, table.size))) else emptyList()
                 found.add(letter("$prefix:$id", "chat", table.long(row, type) != 1L, at, phone, if (prefix == "ft") "" else body, pictures))
@@ -383,10 +401,11 @@ class Messages(private val read: Reader, private val people: People, private val
         others: Int = 0,
     ) = Letter(ref, kind, out, at, phone, Letters.shorten(text), pictures, others, cut = text.length > Letters.LONGEST)
 
-    private fun smsWhere(ask: Ask): Where = Where().among("type", boxes(ask)).span("date", ask.from, ask.to)
+    private fun smsWhere(ask: Ask): Where = Where().among("type", boxes(ask)).span("date", ask.from, ask.to).spans("date", ask.spans)
 
     private fun mmsWhere(ask: Ask): Where =
         Where().among("msg_box", boxes(ask)).among("m_type", KINDS).span("date", (ask.from + 999) / 1000, if (ask.to == Long.MAX_VALUE) ask.to else ask.to / 1000)
+            .spans("date", ask.spans.map { (it.first + 999) / 1000..it.last / 1000 })
 
     private fun boxes(ask: Ask): List<Int> = when (ask.way) {
         Ask.IN -> listOf(1)
@@ -421,6 +440,7 @@ class Messages(private val read: Reader, private val people: People, private val
         private const val BCC = 129
         private const val NOTICE_MS = 5 * 60_000L
         private const val NEAR = 200
+        private const val MATCHED = 200
         private const val NEWEST = 3
         private const val SEVERAL = 500
         private const val SECONDS_END = 100_000_000_000L

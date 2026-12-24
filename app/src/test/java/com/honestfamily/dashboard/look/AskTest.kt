@@ -72,6 +72,15 @@ class AskTest {
     }
 
     @Test
+    fun `times close together are read as one span`() {
+        val ask = Ask.around(listOf(5_000L, 1_000L, 1_800L), 500L)
+        assertEquals(listOf(500L..2_300L, 4_500L..5_500L), ask.spans)
+        assertEquals(500L..5_500L, ask.period)
+        assertEquals(listOf(true, true, false, true, false), listOf(500L, 2_300L, 3_000L, 5_500L, 5_501L).map { ask.holds(it) })
+        assertTrue(Ask.between(0, 10).holds(10))
+    }
+
+    @Test
     fun `words are found whatever the spacing and the case`() {
         val words = Needles(listOf("하나 은행", "KakaoPay"))
         assertTrue(words.inside("[Web발신]\n하나은행 12/24 입금"))
