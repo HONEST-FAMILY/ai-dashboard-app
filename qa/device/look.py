@@ -402,6 +402,7 @@ def strange(texts):
     probe("store")
     probe("chat", {"mode": "ok"})
     probe("store")
+    probe("field")
     time.sleep(1.5)
     lines = [json.loads(x) for x in shell(f"cat /data/data/{APP}/no_backup/voice-listening.log").split("\n") if x.startswith("{")]
     store = [x["detail"] for x in lines if x["event"] == "store"]
@@ -476,8 +477,8 @@ safely("고르기", picking, texts)
 safely("사람", people, texts)
 safely("통화", talking, tapes, calls)
 safely("사진과 파일", pictures, shots, papers)
-safely("권한", denied)
 safely("이상한 곳", strange, texts)
+safely("권한", denied)
 safely("알림", notice)
 safely("빠르기", speed)
 info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in|HonestVoice' | tail -20"))

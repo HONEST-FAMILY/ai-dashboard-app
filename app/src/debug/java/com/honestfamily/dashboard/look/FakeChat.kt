@@ -13,7 +13,7 @@ class FakeChat : ContentProvider() {
         "none" -> null
         "closed" -> throw SecurityException("closed")
         "strange" -> throw IllegalArgumentException("Unknown URL")
-        else -> db.query(uri.lastPathSegment, projection, selection, args, null, null, sort)
+        else -> db.query(uri.lastPathSegment!!, projection, selection, args, null, null, sort)
     }
 
     override fun getType(uri: Uri): String? = null
