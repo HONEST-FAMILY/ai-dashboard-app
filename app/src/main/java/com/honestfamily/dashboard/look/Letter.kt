@@ -72,8 +72,8 @@ object Letters {
     }
 
     fun called(rows: List<Letter>, calls: List<Call>): Map<String, Long> {
-        val first = rows.groupBy { it.phone }.mapValues { (_, mine) -> mine.minOf { it.at } }
-        return calls.filter { call -> call.sec > 1 && first[call.phone]?.let { call.at > it } == true }.groupBy { it.phone }.mapValues { (_, mine) -> mine.maxOf { it.at } }
+        val last = rows.groupBy { it.phone }.mapValues { (_, mine) -> mine.maxOf { it.at } }
+        return calls.filter { call -> call.sec > 1 && last[call.phone]?.let { call.at > it } == true }.groupBy { it.phone }.mapValues { (_, mine) -> mine.maxOf { it.at } }
     }
 
     fun code(letter: Letter, at: Long): Boolean =

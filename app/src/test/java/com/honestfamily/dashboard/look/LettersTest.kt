@@ -92,11 +92,11 @@ class LettersTest {
     }
 
     @Test
-    fun `a call that came after the letter is told`() {
+    fun `a call that came after the last letter is told`() {
         val rows = listOf(letter("sms:2", "통화 되세요?", 2_000_000), letter("sms:1", "안녕하세요", 1_000_000), letter("sms:3", "자료 보냈어요", 1_500_000, "01099998888"))
         fun call(phone: String, at: Long, sec: Long) = Call(at, phone, null, Ask.OUT, at, sec)
         assertEquals(mapOf("01012345678" to 3_000_000L), Letters.called(rows, listOf(call("01012345678", 1_200_000, 40), call("01012345678", 3_000_000, 2), call("01099998888", 1_400_000, 90))))
-        assertEquals(mapOf("01012345678" to 1_200_000L), Letters.called(rows, listOf(call("01012345678", 1_200_000, 40))))
+        assertEquals(emptyMap<String, Long>(), Letters.called(rows, listOf(call("01012345678", 1_200_000, 40))))
         assertEquals(emptyMap<String, Long>(), Letters.called(rows, listOf(call("01012345678", 3_000_000, 1), call("01099998888", 1_600_000, 0), call("0215881234", 3_000_000, 60))))
     }
 
