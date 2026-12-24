@@ -7,7 +7,9 @@ object MicWords {
         state.phase == Phase.ANSWERING -> "대답하고 있어요"
         state.phase == Phase.THINKING -> "알아보고 있어요"
         state.phase == Phase.RESTING -> "통화 중이라 쉬고 있어요. 끝나면 다시 들어요"
+        state.blocked -> "폰 설정에서 마이크가 꺼져 있어 듣지 못해요"
         state.silenced -> "다른 앱이 마이크를 쓰는 동안 쉬어요"
+        state.mute -> "마이크에서 소리가 오지 않아 다시 열어 보고 있어요"
         state.mic == Mic.EARPHONE && state.both -> "${name(state)}${if (buds(state)) "와" else "과"} 폰 마이크로 듣고 있어요"
         state.mic == Mic.EARPHONE -> "${name(state)} 마이크로 듣고 있어요"
         else -> listOfNotNull(phone(state), again(state, now)).joinToString(". ")

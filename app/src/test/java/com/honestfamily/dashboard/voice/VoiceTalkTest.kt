@@ -341,6 +341,66 @@ class VoiceTalkTest {
         assertEquals(listOf("send c1", "drop c1", "speak 네, 기다릴게요.", "listen more 20000"), run(pressed).takeLast(4))
     }
 
+    private val begun = turn("ignored", listen = 8_000)
+
+    @Test
+    fun `when only a beginning was heard after a call it waits on without a word`() {
+        val host = FakeHost(listOf(true, true, false), listOf(begun, answer))
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(
+            listOf(
+                "ready", "listen called 5000", "send c1", "drop c1",
+                "listen called 8000", "send c2", "drop c2", "show answer", "speak 2개예요.", "listen more 6000",
+            ),
+            host.log
+        )
+        assertFalse(talk.quiet)
+        assertEquals("answer", talk.result)
+    }
+
+    @Test
+    fun `nothing for us after a beginning ends without a word`() {
+        listOf(emptyList(), listOf(turn("ignored")), listOf(turn("empty", clip = "again"))).forEach { next ->
+            val host = FakeHost(listOf(true, next.isNotEmpty()), listOf(begun) + next)
+            val talk = VoiceTalk(host, true)
+            talk.run()
+            val heard = if (next.isEmpty()) emptyList() else listOf("send c2", "drop c2")
+            assertEquals(listOf("listen called 8000") + heard + "vanish", host.log.drop(4))
+            assertTrue(talk.quiet)
+        }
+    }
+
+    @Test
+    fun `asked to wait after a beginning, it says so`() {
+        val hold = turn("ignored", "네, 기다릴게요.", listen = 20_000)
+        val log = run(FakeHost(listOf(true, true, true, false), listOf(begun, hold, answer)), true)
+        assertEquals(
+            listOf("listen called 8000", "send c2", "drop c2", "speak 네, 기다릴게요.", "listen more 20000", "send c3"),
+            log.subList(4, 10)
+        )
+    }
+
+    @Test
+    fun `words for someone else after the button are waited out without a word`() {
+        val aside = turn("ignored", listen = 5_000)
+        assertEquals(
+            listOf("ready", "listen first 8000", "send c1", "drop c1", "listen first 5000", "send c2", "drop c2", "show answer", "speak 2개예요.", "listen more 6000"),
+            run(FakeHost(listOf(true, true, false), listOf(aside, answer)))
+        )
+        assertEquals(listOf("listen first 5000", "nothing"), run(FakeHost(listOf(true, false), listOf(aside))).takeLast(2))
+    }
+
+    @Test
+    fun `only beginnings stop by themselves`() {
+        val host = FakeHost(List(40) { true }, List(40) { begun })
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(12, host.log.count { it.startsWith("send") })
+        assertEquals("vanish", host.log.last())
+        assertTrue(talk.quiet)
+    }
+
     private val changed = turn("changed", "옮겼어요.", listen = 5_000, change = "done").turn!!
 
     @Test

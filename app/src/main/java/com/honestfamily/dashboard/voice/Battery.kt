@@ -16,7 +16,7 @@ object Battery {
         val now = free(context)
         if (VoicePrefs.batteryFree(context) == now) return
         VoicePrefs.setBatteryFree(context, now)
-        if (now) ReminderScheduler.restore(context)
+        ReminderScheduler.restore(context)
         ListenLog.add(context, "battery", "free" to now)
     }
 

@@ -96,14 +96,16 @@ class Around(
         if (!speaking && sounding()) mediaAt = now
         if (TimerService.running != null) workoutAt = now
         val name = if (VoicePrefs.earphone(context)) earphone.connected()?.let { EarphoneMic.nameOf(it) } else null
+        val others = audio.activeRecordingConfigurations.filter { others(it, own) }
         return Surroundings(
             inCall = audio.mode != AudioManager.MODE_NORMAL,
             earphone = name != null,
             screenOn = power.isInteractive,
-            otherRecording = audio.activeRecordingConfigurations.any { others(it, own) },
+            otherRecording = others.any { it.clientAudioSource !in ALWAYS_ON },
             mediaAt = mediaAt,
             workoutAt = workoutAt,
             earphoneName = name,
+            alone = others.isEmpty(),
         )
     }
 
@@ -126,8 +128,7 @@ class Around(
     fun sounding(): Boolean = audio.activePlaybackConfigurations.any { it.audioAttributes.usage in MEDIA }
 
     private fun others(config: AudioRecordingConfiguration, own: Set<Int>): Boolean =
-        config.clientAudioSessionId !in own && config.clientAudioSource !in ALWAYS_ON &&
-            !(Build.VERSION.SDK_INT >= 29 && config.isClientSilenced)
+        config.clientAudioSessionId !in own && !(Build.VERSION.SDK_INT >= 29 && config.isClientSilenced)
 
     companion object {
         private const val LONG_AGO = -24 * 60 * 60 * 1000L

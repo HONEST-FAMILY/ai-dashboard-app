@@ -10,11 +10,17 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 
-class Ear(private val name: String, private val revive: Boolean, private val hear: (ShortArray, Int) -> Unit) : MicLine {
+class Ear(
+    private val name: String,
+    private val broken: ((LineFault) -> Unit)?,
+    private val hear: (ShortArray, Int) -> Unit,
+) : MicLine {
     @Volatile private var thread: Thread? = null
     @Volatile private var device: AudioDeviceInfo? = null
     @Volatile private var turn = 0
     private val pulse = LinePulse()
+    private val pace = LinePace()
+    @Volatile private var aliveAt = 0L
     private var tries = 0
 
     @Volatile
@@ -89,7 +95,10 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
         return !before.isAlive
     }
 
+    fun mute(now: Long): Boolean = open && !silenced && now - aliveAt > MUTE_MS
+
     private fun forget() {
+        aliveAt = SystemClock.elapsedRealtime()
         refused = false
         startedAt = 0
         blockAt = 0
@@ -114,6 +123,7 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
             refused = false
             startedAt = SystemClock.elapsedRealtime()
             pulse.opened(startedAt)
+            pace.opened(startedAt, record.bufferSizeInFrames * 1_000L / RATE)
             var count = 0
             while (thread === me && turn == mine) {
                 val length = fill(record, block, me, mine)
@@ -125,8 +135,10 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
                 } catch (e: Exception) {
                     Log.w(TAG, "voice sound", e)
                 }
-                if (revive && pulse.gone(loudness > 0.0 || silenced, blockAt)) {
+                val fault = fault(length)
+                if (broken != null && fault != null) {
                     revived++
+                    broken.invoke(fault)
                     break
                 }
             }
@@ -137,6 +149,11 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
             record.release()
             if (turn == mine && thread === me) rest(me, mine)
         }
+    }
+
+    private fun fault(length: Int): LineFault? {
+        val pace = pace.fault(length * 1_000L / RATE, blockAt)
+        return if (pulse.gone(loudness > 0.0 || silenced, blockAt)) LineFault.SILENT else pace
     }
 
     private fun look(record: AudioRecord, count: Int) {
@@ -154,6 +171,7 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
         val now = SystemClock.elapsedRealtime()
         loudness = WakeWatcher.loudnessOf(block, length)
         blockAt = now
+        if (loudness > 0.0 || silenced) aliveAt = now
         blocks++
         if (loudness > 0.0) {
             soundAt = now
@@ -234,6 +252,7 @@ class Ear(private val name: String, private val revive: Boolean, private val hea
         private const val OWN_SESSIONS = 4
         private const val STALL_MS = 1_500L
         private const val LEAST_NAP_MS = 10L
+        private const val MUTE_MS = 20_000L
         private val RESTS_MS = longArrayOf(150, 400, 1_000, 2_000)
     }
 }

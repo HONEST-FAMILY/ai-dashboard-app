@@ -26,6 +26,7 @@ class SpeechEnd(
     call: Double = 0.0,
     private val frameMs: Long = SpeechDetector.FRAME_MS,
     private val stray: (() -> Boolean?)? = null,
+    private val passed: (() -> Long)? = null,
 ) {
     enum class Step { WAITING, SPEAKING, DONE, NOTHING }
 
@@ -63,7 +64,7 @@ class SpeechEnd(
                 startedMs = passedMs
                 spokenMs = how.count * frameMs
                 quietMs = 0
-            } else if (passedMs >= waitMs && !speech) {
+            } else if (passedMs >= waitMs && !speech && (passed == null || passed.invoke() >= waitMs - EARLY_MS)) {
                 step = Step.NOTHING
             }
             return step
@@ -99,6 +100,7 @@ class SpeechEnd(
 
     companion object {
         const val STRAY_MS = 12_000L
+        private const val EARLY_MS = 500L
         private const val MOMENT = 10
         private const val SECOND = 31
         private const val FAR = 0.08

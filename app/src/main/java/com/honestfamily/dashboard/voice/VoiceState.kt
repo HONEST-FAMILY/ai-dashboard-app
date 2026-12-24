@@ -16,6 +16,8 @@ data class VoiceState(
     val retryAt: Long = 0,
     val earphoneName: String? = null,
     val silenced: Boolean = false,
+    val blocked: Boolean = false,
+    val mute: Boolean = false,
     val speaking: Boolean = false,
     val asking: Boolean = false,
     val pressing: Boolean = false,
