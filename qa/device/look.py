@@ -35,9 +35,9 @@ def probe(method, data=None, wait=100):
     return got
 
 
-def look(*asks, locked=False, wait=40):
+def look(*asks, locked=False, wait=40, later=None):
     asks = [{"id": f"a{i + 1}", **a} for i, a in enumerate(asks)]
-    got = probe("look", {"look": {"key": "h2k", "asks": asks}, "locked": locked}, wait)
+    got = probe("look", {"look": {"key": "h2k", "asks": asks}, "locked": locked, "later": later}, wait)
     return got if "data" in got else {"data": {"answers": [{} for _ in asks]}, "log": {}, "files": {}, **got}
 
 
@@ -81,6 +81,7 @@ PEOPLE = [
 ]
 STUCK = [("대성설비곽동현부장", "010-2345-0049", {})]
 PHONE = {name: re.sub(r"^\+82 ?", "0", phone).replace("-", "") for name, phone, _ in PEOPLE}
+ORG = {PHONE[name]: " ".join(x for x in (more["org"], more.get("title")) if x) for name, _, more in PEOPLE if more.get("org")}
 SAYS = [
     "[Web발신]\n[한빛은행] 12/24 14:03\n입금 1,250,000원\n(주)가온테크\n잔액 9,870,000원",
     "[Web발신]\n(광고) 연말 특가! 최대 70% 할인\n무료거부 080-123-4567",
@@ -246,7 +247,8 @@ def reading(texts, pack):
     chat = of.get(sec(2), {})
     check("삼성 채팅+", chat.get("text") == "채팅+로 온 글이에요\n줄도 바꿨어요" and chat.get("kind") == "chat" and chat.get("ref", "").startswith("im:"), chat)
     check("두 곳에 있는 글은 한 번만", sum(r["text"] == texts[4]["text"] and r["phone"] == texts[4]["phone"] for r in rows) == 1)
-    check("모든 칸이 있음", all(set(r) >= {"ref", "kind", "way", "at", "phone", "name", "person", "text", "cut", "pictures", "others"} for r in rows))
+    check("모든 칸이 있음", all(set(r) >= {"ref", "kind", "way", "at", "phone", "name", "org", "person", "text", "cut", "pictures", "others"} for r in rows))
+    check("보낸 사람의 회사는 연락처에 적힌 그대로, 없으면 빈칸", all(r["org"] == ORG.get(r["phone"]) for r in rows) and len({r["org"] for r in rows}) > 5, [(r["name"], r["org"], ORG.get(r["phone"])) for r in rows if r["org"] != ORG.get(r["phone"])][:5] or {r["org"] for r in rows})
     check("살펴본 개수", a["seen"]["count"] + b["seen"]["count"] == len(texts) + 9 and a["seen"]["newest"] == NOW - 100_000 and a["seen"].get("held") is True, (a["seen"], b["seen"]))
     return rows
 
@@ -379,16 +381,17 @@ def talking(tapes, calls):
     paired = {at: by[at]["recording"] for at, *_ in tapes.values()}
     check("녹음 다섯 개가 제 통화에 붙음", all(paired.values()) and len({p["ref"] for p in paired.values()}) == 5 and all(p["size"] > 1000 and p["sec"] >= 1 for p in paired.values()), paired)
     check("녹음 없는 통화에는 안 붙음", sum(r["recording"] is not None for r in got["rows"]) == 5)
+    check("통화한 사람의 회사", all(r["org"] == ORG.get(r["phone"]) for r in got["rows"]) and sum(r["org"] is not None for r in got["rows"]) > 5, [(r["name"], r["org"]) for r in got["rows"]][:8])
     got = ask("calls", way="missed", limit=200)
     check("부재중만", got["rows"] and all(r["way"] == "missed" for r in got["rows"]), len(got["rows"]))
     got = ask("calls", who=who("박소율"), limit=3)
-    check("사람의 통화", got["rows"] and got["rows"][0]["person"] == got["people"][0]["id"] and got["rows"][0]["phone"] == PHONE["박소율 실장"], got["rows"][:1])
+    check("사람의 통화", got["rows"] and got["rows"][0]["person"] == got["people"][0]["id"] and got["rows"][0]["phone"] == PHONE["박소율 실장"] and got["rows"][0]["org"] == got["people"][0]["org"] == "한빛디자인 실장", got["rows"][:1])
     got = ask("recordings", who=who("김휘균 대리"), limit=1)
     at = tapes["talk"][0]
     row = (got["rows"] or [{}])[0]
     check("통화 녹음", got["status"] == "ok" and row.get("at") == at and row["file"].startswith("통화 녹음 김휘균 대리_") and row["phone"] == PHONE["김휘균 대리"] and row["name"] == "김휘균 대리" and row["person"] == got["people"][0]["id"] and row["way"] == "in" and got["why"] is None, got)
     got = ask("recordings", limit=10)
-    check("모든 녹음", len(got["rows"]) == 5 and got["seen"]["count"] == 5, (len(got["rows"]), got["seen"]))
+    check("모든 녹음", [r["org"] for r in got["rows"]] == ["가온테크", "한빛디자인 실장", None, None, "(주)새벽유통"] and got["seen"] == {"count": 5, "newest": (at + 4000) // 1000 * 1000}, ([(r["name"], r["org"]) for r in got["rows"]], got["seen"]))
     got = ask("recordings", who=who("한우리 치과"), limit=1)
     check("녹음이 없는 통화", got["status"] == "none" and got["why"] == "none" and got.get("call", {}).get("phone") == PHONE["한우리 치과"] and got["call"]["recording"] is None, got)
     got = ask("recordings", who=who("엄마"), limit=1)
@@ -398,8 +401,15 @@ def talking(tapes, calls):
     check("녹음 원본", source.get("real") == size == source.get("size") and source.get("mime", "").startswith("audio/") and pull("source") == open(HERE + "/look/call.m4a", "rb").read(), source)
     fresh = {"phone": PHONE["강채원"], "at": int(time.time() * 1000) - 45_000, "sec": 40, "type": 2, "name": "강채원"}
     info("방금 끊은 통화 넣기", probe("fill", {"calls": [fresh]}))
-    got = ask("recordings", who=who("강채원"), limit=1)
-    check("방금 끊은 통화는 writing", got["status"] == "none" and got["why"] == "writing" and got["call"]["at"] == fresh["at"], got)
+    got = look({"what": "recordings", "who": who("강채원"), "limit": 1})
+    one, ms = got["data"]["answers"][0], got["log"].get("ms", 0)
+    check("방금 끊은 통화는 3.5초쯤 기다려 보고 writing", one["status"] == "none" and one["why"] == "writing" and one["call"]["at"] == fresh["at"] and 3400 <= ms <= 4000, (ms, one))
+    later = {"ms": 2200, "file": f"통화 녹음 강채원_{stamp(fresh['at'] + 2000)}.m4a", "bytes": base64.b64encode(open(HERE + "/look/call.m4a", "rb").read()).decode()}
+    got = look({"what": "recordings", "limit": 1}, later=later)
+    one, ms = got["data"]["answers"][0], got["log"].get("ms", 0)
+    check("기다리는 사이에 생긴 녹음을 줌", [(r["at"], r["file"], r["name"], r["way"]) for r in one.get("rows", [])] == [(fresh["at"], later["file"], "강채원", "out")] and one["why"] is None and "call" not in one and one["seen"]["count"] == 6 and 2200 <= ms <= 4000, (ms, one))
+    source = probe("source", {"ref": (one.get("rows") or [{"ref": "rec:0"}])[0]["ref"]})
+    check("생긴 녹음의 원본", source.get("real") == size, source)
 
 
 def pictures(shots, papers):
@@ -457,8 +467,8 @@ def denied():
     time.sleep(0.5)
     got = look({"what": "photos", "limit": 10}, {"what": "recordings", "limit": 10}, {"what": "photos", "album": "camera", "limit": 1})
     wide = got["data"]["answers"]
-    opened = look({"what": "open", "ref": (wide[2]["rows"] or [{"ref": "img:0"}])[0]["ref"]}, {"what": "open", "ref": (wide[1]["rows"] or [{"ref": "rec:0"}])[0]["ref"]})["data"]["answers"]
-    check("모든 파일을 허락하면 사진과 녹음도 읽힘", [a["status"] for a in wide] == ["ok"] * 3 and len(wide[0]["rows"]) >= 5 and len(wide[1]["rows"]) == 5 and [a["status"] for a in opened] == ["ok", "ok"], ([(a["status"], len(a.get("rows", []))) for a in wide], opened))
+    opened = look({"what": "open", "ref": (wide[2]["rows"] or [{"ref": "img:0"}])[0]["ref"]}, {"what": "open", "ref": (wide[1]["rows"] or [{"ref": "rec:0"}])[-1]["ref"]})["data"]["answers"]
+    check("모든 파일을 허락하면 사진과 녹음도 읽힘", [a["status"] for a in wide] == ["ok"] * 3 and len(wide[0]["rows"]) >= 5 and len(wide[1]["rows"]) == 6 and [a["status"] for a in opened] == ["ok", "ok"], ([(a["status"], len(a.get("rows", []))) for a in wide], opened))
     allow("photos")
     allow("recordings")
     shell(f"pm revoke {APP} android.permission.READ_MEDIA_IMAGES; pm grant {APP} android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
@@ -577,6 +587,7 @@ def waiting(texts, pack):
     got = ask("messages", way="unanswered", limit=200, **{"from": NOW - 20 * DAY, "to": NOW})
     rows = grouped(got.get("rows", []))
     check(f"답 안 한 사람 {len(want)}명이 손으로 센 것과 같음", got["status"] == "ok" and len(want) > 10 and rows == want, {k: ([x[0] for x in want.get(k, [])], [x[0] for x in rows.get(k, [])]) for k in {*want, *rows} if want.get(k) != rows.get(k)} or list(want)[:3])
+    check("답 안 한 사람의 회사", all(r["org"] == ORG.get(r["phone"]) for r in got["rows"]) and any(r["org"] for r in got["rows"]), [(r["name"], r["org"]) for r in got["rows"]][:8])
     came = sum(NOW - 20 * DAY <= at <= NOW and not out for _, at, out, _ in items)
     check("살펴본 개수는 받은 문자", got["seen"]["count"] == came, (got["seen"], came))
 
@@ -642,6 +653,8 @@ def waiting(texts, pack):
 
 def lost_threads():
     base = "/data/user_de/0/com.android.providers.telephony/databases/mmssms.db"
+    waiters = {"way": "unanswered", "from": NOW - 30 * DAY, "to": NOW, "limit": 100}
+    known = ask("messages", **waiters)
     said = shell(f"sqlite3 {base} \"UPDATE threads SET recipient_ids=''\"")
     if "not found" in said or "inaccessible" in said:
         info("sqlite3 가 없음", said)
@@ -655,6 +668,8 @@ def lost_threads():
     check("대화 목록이 비어도 여러 조각 문자", got["rows"] and got["rows"][0]["text"].startswith("첫째 조각"), [r["text"][:12] for r in got["rows"]])
     group = [r for r in ask("messages", who=who("정민서"), limit=5)["rows"] if r["others"] == 2]
     check("대화 목록이 비어도 단체 문자", len(group) == 1, group)
+    got = ask("messages", **waiters)
+    check("대화 목록이 비어도 답 안 한 사람이 그대로", len(grouped(known["rows"])) == 100 and any(r["kind"] == "mms" for r in known["rows"]) and got["rows"] == known["rows"], (len(grouped(known["rows"])), len(known["rows"]), len(got["rows"]), [r["phone"] for r in got["rows"] if r not in known["rows"]][:5]))
 
 
 def crowded(at):
