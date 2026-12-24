@@ -103,7 +103,7 @@ class AskTest {
     @Test
     fun `a name without a contact is looked for in the letter`() {
         fun packed(name: String) = Who(listOf(name), emptyList()).inText().packed
-        assertEquals(listOf("은행"), packed("은행"))
+        assertEquals(listOf("은행", "뱅크", "농협", "신협", "금고"), packed("은행"))
         assertEquals(listOf("하나은행", "하나은행"), packed("하나은행") + packed("하나 은행"))
         assertEquals(listOf("김휘균"), packed("김휘균 대리님"))
         assertTrue(Who(listOf("씨"), emptyList()).inText().packed.size <= 1)
@@ -129,9 +129,32 @@ class AskTest {
         listOf("김휘균", "이 대리", "엄마", "가온테크").forEach { assertFalse(it, place(it)) }
         fun packed(name: String) = Who(listOf(name), emptyList()).inText().packed
         assertEquals(listOf("카드"), packed("카드사"))
-        assertEquals(listOf("택배"), packed("택배회사"))
-        assertEquals(listOf("택배"), packed("택배 기사님"))
+        assertEquals(listOf("택배", "대한통운"), packed("택배회사"))
+        assertEquals(listOf("택배", "대한통운"), packed("택배 기사님"))
         assertEquals(listOf("신한카드"), packed("신한 카드"))
+    }
+
+    @Test
+    fun `notices that never say bank or card or parcel are found too`() {
+        fun from(name: String, phone: String, text: String) = Who(listOf(name), emptyList()).inText().from(text, phone)
+        val kb = "[Web발신]\n[KB]12/23 14:05\n123456**789\n가온테크\n입금\n132,000\n잔액22,446,480"
+        assertTrue(from("은행", "15889901", kb))
+        assertTrue(from("국민은행", "15889901", kb))
+        assertTrue(from("국민 은행", "15889901", kb))
+        assertFalse(from("신한은행", "15889901", kb))
+        assertFalse(from("카드", "15889901", kb))
+        assertFalse(from("은행", "01012345678", "내일까지 입금 부탁드려요"))
+        assertFalse(from("은행", "18330150", "(광고) 특별 한도\n지금 신청하면 당일 입금"))
+        assertTrue(from("은행", "18330150", "(광고)[한빛은행] 예금 안내"))
+        val card = "[Web발신]\n삼성8840승인 한*윤\n12,000원 일시불\n12/23 12:41 국밥집\n누적520,100원"
+        assertTrue(from("카드", "15888701", card))
+        assertTrue(from("카드사", "15888701", card))
+        assertTrue(from("삼성카드", "15888701", card))
+        assertFalse(from("현대카드", "15888701", card))
+        assertTrue(from("택배", "15881256", "[Web발신]\n[CJ대한통운]\n오늘 배송 완료했습니다.\n운송장번호: 5712-1029-4410"))
+        assertTrue(from("병원", "0205550120", "[Web발신]\n[하나치과의원] 내일 3시 예약입니다"))
+        assertFalse(from("가온테크", "15889901", "[Web발신]\n인증번호 482913"))
+        assertTrue(Needles(emptyList()).from(null, ""))
     }
 
     @Test

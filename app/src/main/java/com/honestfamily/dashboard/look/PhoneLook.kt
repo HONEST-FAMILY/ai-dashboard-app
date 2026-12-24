@@ -200,7 +200,7 @@ private class Search(private val context: Context, private val read: Reader, pri
         val sure = found.firstOrNull()?.takeIf { it.score >= NameMatch.STRONG }
         val said = who.inText(vague = sure == null)
         if (!said.empty && (sure == null || who.place || rows.none { it.second == sure })) {
-            val others = if (found.size > NEAREST) people.named(said) - near.flatMap { it.phones }.toSet() else emptySet()
+            val others = if (who.place || found.size > NEAREST) people.named(said) - near.flatMap { it.phones }.toSet() else emptySet()
             val written = find(null, said, emptySet()) + if (others.isEmpty()) emptyList() else find(others, any, emptySet())
             written.forEach { one -> rows.add(Triple(one, found.firstOrNull { phone(one) in it.phones }, "text")) }
         }

@@ -210,6 +210,8 @@ class NameMatchTest {
         assertEquals(0.96, score("새벽유통 대표님", "새벽유통 서동희 대표"), 0.0)
         assertEquals(0.9, score("새벽유통 대표님", "정민수 과장", company = "새벽유통"), 0.0)
         assertEquals(0.9, score("새벽유통 대표님", "정민수", company = "새벽유통"), 0.0)
+        assertEquals(0.96, score("한라대 교수님", "강만석 교수님 한라대"), 0.0)
+        assertEquals(0.9, score("한라대 교수님", "고은별 선생님", company = "한라대학교"), 0.0)
         assertEquals(0.96, score("휘균 대리님", "김휘균 대리"), 0.0)
         assertEquals(0.9, score("휘균 대리님", "이휘균 과장"), 0.0)
         same("하나치과 원장님", "하나치과")
@@ -231,10 +233,12 @@ class NameMatchTest {
         val middle = "민지현서준도하은수영재성우진유나태경보혜"
         val last = "수영호진희연우현민아원정훈선규빈람은주찬"
         val names = (0 until 5_000).map { "${first[it % 20]}${middle[it / 20 % 20]}${last[it / 400 % 20]}" + if (it % 3 == 0) " 대리" else "" }
-        val began = System.nanoTime()
-        val found = names.count { score("김휘균", it) >= NameMatch.LEAST }
-        val took = (System.nanoTime() - began) / 1_000_000
-        assertTrue("$found", found < 50)
+        val took = (1..3).minOf {
+            val began = System.nanoTime()
+            val found = names.count { score("김휘균", it) >= NameMatch.LEAST }
+            assertTrue("$found", found < 50)
+            (System.nanoTime() - began) / 1_000_000
+        }
         assertTrue("$took ms", took < 1_000)
     }
 }

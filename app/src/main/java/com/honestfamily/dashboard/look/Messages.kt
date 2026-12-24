@@ -53,7 +53,7 @@ class Messages(private val read: Reader, private val people: People, private val
                 phones == null && said.empty && (words.empty || words.packed.any { it in CODES || CODES.any { code -> code in it } })
             } else {
                 (phones == null || one.phone in phones || (one.name != null && Called.of(one.name).whole in names)) &&
-                    (said.empty || said.inside(one.text) || said.inside(one.name)) && words.inside(one.text)
+                    (said.from(one.text, one.phone) || said.inside(one.name)) && words.inside(one.text)
             }
         }.filter { !kept(it) }
         return Letters.merge(stored + floating).take(ask.limit)
@@ -161,7 +161,7 @@ class Messages(private val read: Reader, private val people: People, private val
         read.rows(SMS, listOf("_id", "address", "body", "date", "type"), where, "date DESC") { row ->
             val phone = Letters.number(row.getString(1))
             val body = row.getString(2).orEmpty()
-            if ((phones == null || phone in phones) && (said.inside(body) || said.inside(phone)) && words.inside(body)) {
+            if ((phones == null || phone in phones) && said.from(body, phone) && words.inside(body)) {
                 found.add(letter("sms:${row.getLong(0)}", "sms", row.getInt(4) != 1, row.getLong(3), phone, body))
             }
             found.size < ask.limit
@@ -183,8 +183,8 @@ class Messages(private val read: Reader, private val people: People, private val
                 subject = Letters.subject(row.getString(4), row.getInt(5)),
                 chat = row.getString(6).orEmpty().startsWith("proto:"),
             )
-            val likely = (mine == null || pack.thread in mine.threads || (!mine.sure && pack.thread !in threads)) && (ids == null || pack.id in ids || needles.inside(pack.subject))
-            if (likely) open(pack, phones)?.let { if ((said.inside(it.text) || said.inside(it.phone)) && words.inside(it.text)) found.add(it) }
+            val likely = (mine == null || pack.thread in mine.threads || (!mine.sure && pack.thread !in threads)) && (ids == null || pack.id in ids || needles.from(pack.subject, ""))
+            if (likely) open(pack, phones)?.let { if (said.from(it.text, it.phone) && words.inside(it.text)) found.add(it) }
             found.size < ask.limit
         }
         return found
@@ -264,7 +264,7 @@ class Messages(private val read: Reader, private val people: People, private val
             val body = table.text(row, table.body).orEmpty()
             val mime = table.text(row, table.mime).orEmpty()
             val picture = prefix == "ft" && mime.startsWith("image/")
-            val fits = at in ask.period && (phones == null || phone in phones) && (said.inside(body) || said.inside(phone)) && words.inside(body)
+            val fits = at in ask.period && (phones == null || phone in phones) && said.from(body, phone) && words.inside(body)
             if (fits && (body.isNotEmpty() || picture)) {
                 val pictures = if (picture) listOf(Picture("ft:$id", mime, table.long(row, table.size))) else emptyList()
                 found.add(letter("$prefix:$id", "chat", table.long(row, type) != 1L, at, phone, if (prefix == "ft") "" else body, pictures))
