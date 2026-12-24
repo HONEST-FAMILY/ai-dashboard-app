@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_update_title">워치 앱에 새 버전이 나왔어요</string>
+    <string name="watch_update_versions">지금 %1$s → %2$s</string>
+    <string name="watch_update_new">새 버전 %1$s</string>
+    <string name="watch_update_text">맥미니가 워치에 대신 깔아 드려요. 쓰던 앱 위에 깔아서 로그인과 기록은 그대로예요.</string>
+    <string name="watch_update_1">워치를 맥미니와 같은 와이파이에 연결해요</string>
+    <string name="watch_update_2">워치에서 <b>‘설정’</b> → <b>‘개발자\u00A0옵션’</b> → <b>‘무선\u00A0디버깅’</b>\u2060을 켜요</string>
+    <string name="watch_update_3"><b>“워치 새 버전 깔아 줘”</b>\u2060라고 이슈나 대화에 남겨요</string>
+    <string name="watch_update_4">다 되면 <b>‘무선\u00A0디버깅’</b>\u2060은 꺼도 돼요</string>
+    <string name="watch_update_by_hand">맥미니에서 직접 깔 때 쓰는 명령</string>
+    <string name="watch_update_command" translatable="false">~/project/_watchkit/watch.sh update</string>
+    <string name="watch_update_by_phone">폰에서 직접 깔아 보기</string>
+    <string name="watch_update_same_title">워치에 이미 새 버전이 있어요</string>
+    <string name="watch_update_now">지금 %1$s</string>
+</resources>

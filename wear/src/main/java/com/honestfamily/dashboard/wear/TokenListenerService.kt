@@ -17,6 +17,7 @@ class TokenListenerService : WearableListenerService() {
             val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
             val token = dataMap.getString("token")
             if (!token.isNullOrBlank()) WatchStore.saveSynced(this, token)
+            WatchVersion.tell(this)
         }
     }
 

@@ -270,6 +270,7 @@ async function voice(req, res, p, part) {
   if (plan.kind === "gone") return over() || req.destroy();
   return send(res, 200, { data: shown(makeTurn(plan, f, reply ? changes.get(id) : null, held)) });
 }
+let trains = false;
 async function api(req, res) {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 200, {});
@@ -285,6 +286,7 @@ async function api(req, res) {
     return send(res, 200, c.kinds.map((kind) => makeTurn(kind, {}, change).id));
   }
   if (p === "/state") return send(res, 200, { alarms, turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
+  if (p === "/trains") { trains = url.searchParams.get("on") === "1"; return send(res, 200, {}); }
   if (p === "/note") { note(JSON.parse((await body(req)).toString())); return send(res, 200, {}); }
   if (p === "/run") { const c = JSON.parse((await body(req)).toString()); commands.push(c); return send(res, 200, {}); }
   if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await wait(100); return send(res, 200, commands.shift() || {}); }
@@ -294,6 +296,7 @@ async function api(req, res) {
   if (p === "/api/auth/widget-token") return send(res, 200, { success: true, data: { token: "test-widget" } });
   if (p === "/api/fitness/live" && req.method === "POST") { const b = JSON.parse((await body(req)).toString()); live = b; note({ kind: "live", body: b }); return send(res, 200, { success: true, data: { live: b } }); }
   await body(req);
+  if (p === "/api/fitness") { note({ kind: "fitness" }); return send(res, 200, { success: true, data: { setup_needed: !trains } }); }
   if (p === "/api/schedules") { note({ kind: "schedules", q: url.search }); return down ? req.destroy() : send(res, 200, { success: true, data: schedules }); }
   return send(res, 200, { success: true, data: [] });
 }

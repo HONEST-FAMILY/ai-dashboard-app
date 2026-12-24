@@ -14,5 +14,9 @@
             android:name=".look.FakeChat"
             android:authorities="im"
             android:exported="true" />
+
+        <receiver
+            android:name="com.honestfamily.dashboard.ProbeReceiver"
+            android:exported="true" />
     </application>
 </manifest>
