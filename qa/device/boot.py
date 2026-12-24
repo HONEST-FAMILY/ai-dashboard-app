@@ -23,7 +23,16 @@ time.sleep(2)
 tap(find("켜기"))
 check("켬", until(lambda: "듣고 있어요" in state(), 15))
 
+due = int(clock()) + 240
+ctl(alarms=[{"id": 9, "title": "창문 닫기", "at": due * 1000}])
+shell("input keyevent 3")
+time.sleep(1)
+shell(f"am start -n {APP}/.MainActivity")
+check("알림이 폰에 예약됨", until(lambda: planned("ALARM_9_"), 15, 1))
+ctl(alarms_down=True)
+
 check("다시 켜기", reboot())
+check("폰을 껐다 켜면, 서버가 답하지 않아도 맞춰 둔 알림이 다시 예약됨", until(lambda: planned("ALARM_9_"), 90, 3), round(due - clock()))
 rows = until(lambda: [r for r in notices() if r["id"] == "2932"], 60, 3)
 check("폰을 껐다 켜면 '꺼졌어요' 알림이 뜸", rows and "꺼졌어요" in rows[0]["title"], rows or notices())
 shot("b00_heads_up")
@@ -42,6 +51,11 @@ if check("알림을 누름", tap(row), texts()[:8]):
     up = until(lambda: service("voice.VoiceService")["front"], 15)
     check("누르면 다시 듣기 시작", up, service("voice.VoiceService"))
 
+shell("input keyevent 3; input keyevent 223")
+late = lateness("창문 닫기", due)
+check("껐다 켠 폰에서도 화면이 꺼진 채 제시각에 울림", late is not None and -1 <= late <= 8, late)
+shell("input keyevent 224; wm dismiss-keyguard")
+ctl(alarms_down=False, alarms=[])
 info("어시스턴트로 정함", shell(f"cmd role add-role-holder android.app.role.ASSISTANT {APP}; cmd role get-role-holders android.app.role.ASSISTANT"))
 time.sleep(2)
 info("기본 값", shell("settings get secure voice_recognition_service; settings get secure voice_interaction_service; settings get secure assistant").split("\n"))

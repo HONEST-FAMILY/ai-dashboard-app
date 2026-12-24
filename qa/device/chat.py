@@ -25,7 +25,7 @@ def words():
 
 def phase():
     now = words()
-    for key, name in (("말씀하세요", "hearing"), ("알아보고", "thinking"), ("대답하고", "answering"), ("듣고 있어요", "waiting"), ("쉬", "resting")):
+    for key, name in (("말씀하세요", "hearing"), ("알아보고", "thinking"), ("대답하고", "answering"), ("듣고 있어요", "waiting"), ("다시 열어", "waiting"), ("쉬", "resting")):
         if key in now:
             return name
     return "off"
@@ -205,10 +205,13 @@ def unfold(part):
 
 
 def reveal(label, part):
-    for _ in range(3):
+    for _ in range(4):
         node = find(label)
         if node:
             return node
+        if not find(part, part=True):
+            shell("cmd statusbar expand-notifications")
+            time.sleep(1.2)
         unfold(part)
     return find(label)
 
@@ -219,6 +222,32 @@ def skips(since):
 
 def wakes(since):
     return [r["detail"] for r in rows(since) if r["event"] == "wake"]
+
+
+def clock():
+    return float(shell("echo $EPOCHREALTIME"))
+
+
+def planned(key):
+    return sum("Alarm{" in line for line in shell(f"dumpsys alarm | grep -B1 'tag=.*dashboard.{key}'").split("\n"))
+
+
+def rung(title):
+    raw = shell("dumpsys notification --noredact", 60)
+    for block in raw.split("NotificationRecord(")[1:]:
+        if f"pkg={APP} " in block[:400] and "channel=schedule_reminders" in block and f"({title})" in block:
+            at = re.search(r"mCreationTimeMs=(\d+)", block)
+            return int(at[1]) / 1000 if at else clock()
+    return None
+
+
+def lateness(title, due, spare=25):
+    while clock() < due + spare:
+        at = rung(title)
+        if at:
+            return round(at - due, 1)
+        time.sleep(1)
+    return None
 
 
 def showing():
@@ -306,7 +335,7 @@ class Chat:
 
 
 def tidy():
-    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False, begun=False, ago=0)
+    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False, begun=False, ago=0, alarms_down=False)
     shell("cmd statusbar collapse")
     if not settled(45):
         info("아직 안 끝남", words())
@@ -354,4 +383,5 @@ def scene(work):
 
 
 def errors():
+    info("기록에 남은 문제", [r["detail"] for r in rows() if r["event"] == "error"])
     info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in|AndroidRuntime: |HonestVoice' | tail -20"))

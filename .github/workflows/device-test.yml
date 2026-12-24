@@ -62,6 +62,8 @@ jobs:
           - { part: flow, nth: 1 }
           - { part: orders, nth: 1 }
           - { part: more, nth: 1 }
+          - { part: fresh, nth: 1 }
+          - { part: alarm, nth: 1 }
           - { part: away, nth: 1 }
           - { part: tv, nth: 1 }
           - { part: learn, nth: 1 }

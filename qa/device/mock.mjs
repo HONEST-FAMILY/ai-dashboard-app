@@ -7,6 +7,7 @@ const sound = (name) => fs.readFileSync(here + `sounds/${name}.wav`);
 const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf("data") + 8); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, late = "2919", busyCancel = false, begun = false, ago = 0;
+let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
 let turnNo = 0, changeNo = 0;
 const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
 const BEGUN = "벌써 시작한 이슈라 그대로 뒀어요. 멈추려면 종료해 달라고 말씀해 주세요.";
@@ -30,6 +31,8 @@ const TODAY = [item("s1", "장보기", "12월 24일 목요일 오후 6시"), ite
 const WEEK = ["장보기", "치과 예약", "도서관에 책 돌려주기", "화분에 물 주기", "자전거 바퀴에 바람 넣기", "겨울 이불 꺼내기", "사진 정리하기", "우체국에 들러 소포 보내기", "창문 틈 막기", "커피 원두 사기", "운동화 빨기", "책상 서랍 비우기"].map((title, i) => item(`w${i + 1}`, title, `12월 ${24 + Math.floor(i / 3)}일 오후 ${i % 6 + 1}시`, ["open", "late", "busy", "done", "muted"][i % 5], ["남음", "지남", "하는 중", "끝냄", "쉬는 중"][i % 5]));
 const ASK = "'치과 예약'을 12월 24일 목요일에서 12월 26일 토요일로 옮길까요?";
 const ROWS = [{ title: "치과 예약", before: "12월 24일 목요일", after: "12월 26일 토요일" }];
+const later = (at) => { const d = new Date(at + 9 * 3600e3); const h = d.getUTCHours(); return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시 ${d.getUTCMinutes()}분`; };
+const did = (kind, done) => makeChange({ status: "done", kind, ask: null, rows: [], code: null, undoable: true, done });
 const makeChange = (more = {}) => {
   const id = ++changeNo;
   const one = { id, status: "asked", kind: "move", ask: ASK, yes: "옮기기", no: "안 하기", code: `code-${id}-${late}`, at: clock(), expires_at: clock(600e3), rows: ROWS, undoable: false, done: null, error: null, approved_by: null, undone: false, dry_run: false, ...more };
@@ -60,6 +63,13 @@ const kinds = {
   money: () => ({ kind: "answer", private: true, heard: "이번 달 들어올 돈 얼마야?", say: "이번 달에 들어올 돈은 십이만 원이에요.", wav: "say_money", items: [{ ...item("m1", "강습비 돌려받기", "12월 30일 · 12만 원"), type: "money" }], listen_ms: 6000 }),
   money_long: () => ({ kind: "answer", private: true, heard: "이번 달 들어올 돈 얼마야?", say: "이번 달에 들어올 돈은 세 건, 모두 48만 원이에요. 제일 큰 것은 자전거 판 돈 30만 원이고, 12월 30일까지 다 들어와요.", wav: "say_money", items: [["m1", "자전거 판 돈", "12월 27일 · 30만 원"], ["m2", "강습비 돌려받기", "12월 29일 · 12만 원"], ["m3", "모임 회비", "12월 30일 · 6만 원"]].map(([ref, title, sub]) => ({ ...item(ref, title, sub), type: "money" })), listen_ms: 6000 }),
   build: () => ({ kind: "answer", heard: "우리회사 홈페이지 어디까지 됐어?", say: "오늘 마감인 일은 2개예요. 장보기와 치과 예약이에요.", wav: "say_answer", items: [{ ...item("b12", "우리회사 홈페이지", "시안 확인하는 중"), type: "build" }, { type: "leave", title: "연차", sub: "12월 28일 하루", state: "승인됨", tone: "muted", url: null }], listen_ms: 6000 }),
+  money_mixed: () => ({ kind: "answer", private: true, heard: "이번 주에 남은 일이랑 들어올 돈 알려 줘", say: "이번 주에 남은 일은 장보기예요. 이번 달에 들어올 돈은 모두 48만 원이에요.", wav: "say_money", aloud: "이번 주에 남은 일은 장보기 하나예요.", aloudWav: "say_aloud", items: [TODAY[0], { ...item("m1", "자전거 판 돈", "12월 27일 · 30만 원"), type: "money" }], listen_ms: 6000 }),
+  remind: () => { const one = { id: ++alarmNo, title: "약 먹기", at: Math.ceil(Date.now() / 1000 + soon) * 1000 }; alarms.push(one); const say = `${later(one.at)}에 '약 먹기' 알려 드릴게요.`; return { kind: "added", heard: "이따가 약 먹으라고 알려 줘", say, wav: "say_remind", items: [{ ...item(`r${one.id}`, "약 먹기", later(one.at)), type: "reminder" }], change: did("add", say), listen_ms: 5000 }; },
+  unremind: () => { alarms.pop(); return { kind: "cancelled", heard: "방금 그 알림은 지워 줘", say: "'약 먹기' 알림을 지웠어요.", wav: "say_unremind", change: did("cancel", "'약 먹기' 알림을 지웠어요."), listen_ms: 5000 }; },
+  added_ask: (c) => ({ kind: "change", heard: "우유 사는 것도 넣어 줘", say: `우유 사기를 일정에 넣었어요. ${ASK}`, wav: "say_added_ask", items: [item("n2", "우유 사기", "12월 25일 금요일")], ...waits(c), listen_ms: 8000 }),
+  order_ask: (c) => { const o = makeOrder(c.talk, "created", c.client); return { kind: "change", heard: "홈페이지 문의하기 버튼 고치라고 해", say: `이슈로 등록했어요. ${ASK}`, wav: "say_order_ask", order: o, ...waits(c), listen_ms: 8000 }; },
+  cancel_two: () => ({ kind: "cancelled", heard: "그건 하지 마", say: "이슈 두 개를 취소했어요.", wav: "say_cancel_two", change: did("cancel", "이슈 두 개를 취소했어요."), listen_ms: 5000 }),
+  begun: () => ({ kind: "ignored", heard: "어 그 뭐더라", listen_ms: 8000 }),
   empty: () => ({ kind: "empty" }),
   ignored: () => ({ kind: "ignored", heard: "오늘 점심 뭐 먹지" }),
   side: (c) => ({ kind: "ignored", ...waits(c), listen_ms: 8000 }),
@@ -114,7 +124,7 @@ post({kind:"page",path:location.pathname+location.search,bridge:typeof window.An
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
 const shown = (turn) => {
-  const { wav, ready, ...rest } = turn;
+  const { wav, aloudWav, ready, ...rest } = turn;
   if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, listen_ms: 0 };
   return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
 };
@@ -135,26 +145,27 @@ const hold = (f) => {
   turns.set(id, turn);
   return turn;
 };
-async function speak(res, turn) {
-  note({ kind: "speech", id: turn.id, mode: speech });
+async function speak(res, turn, part) {
+  note({ kind: "speech", id: turn.id, mode: speech, part });
   if (speech === "none" || limit) { await wait(300); return send(res, 503, { message: "지금은 읽어 줄 수 없어요." }); }
   if (speech === "slow") await wait(9000); else await wait(600);
-  const raw = pcm(turn.wav);
+  const raw = pcm(part === "aloud" ? turn.aloudWav : turn.wav);
   res.writeHead(200, { "Content-Type": "audio/l16; rate=24000; channels=1", "Cache-Control": "no-store" });
   const step = 9600; const end = speech === "cut" ? Math.floor(raw.length / 2) : raw.length;
   for (let at = 0; at < end; at += step) { res.write(raw.subarray(at, Math.min(end, at + step))); await wait(90); }
   if (speech === "cut") return res.destroy();
   res.end();
 }
-async function voice(req, res, p) {
+async function voice(req, res, p, part) {
   if (down) { note({ kind: "voice", p, down: true }); return req.destroy(); }
   const id = Number(p.match(/\/(\d+)(?:\/|$)/)?.[1] || 0); const what = p.split("/").pop();
   if (p === "/api/voice/turns" && req.method === "GET") return send(res, 200, { data: [...turns.values()].reverse().slice(0, 30).map(shown) });
   if (p === "/api/voice/changes" && req.method === "GET") return send(res, 200, { data: [...changes.values()].reverse() });
   if (p === "/api/voice/orders" && req.method === "GET") return send(res, 200, { data: [...orders.values()].reverse() });
   if (/^\/api\/voice\/turns\/\d+$/.test(p)) { const t = turns.get(id); note({ kind: "look", id, ready: t && t.ready <= Date.now() }); return t ? send(res, 200, { data: shown(t) }) : send(res, 404, {}); }
-  if (/^\/api\/voice\/turns\/\d+\/speech$/.test(p)) { const t = turns.get(id); return t?.say ? speak(res, t) : send(res, 404, {}); }
+  if (/^\/api\/voice\/turns\/\d+\/speech$/.test(p)) { const t = turns.get(id); return (part === "aloud" ? t?.aloud : t?.say) ? speak(res, t, part) : send(res, 404, {}); }
   if (/^\/api\/voice\/orders\/\d+\/speech$/.test(p)) { note({ kind: "voice", p }); const say = orders.get(id)?.say; return say ? send(res, 200, sound(ORDER_SOUNDS[say] || "said"), "audio/wav") : send(res, 404, {}); }
+  if (p === "/api/voice/alarms") { note({ kind: "alarms", down: alarmsDown }); return alarmsDown ? send(res, 500, {}) : send(res, 200, { data: alarms.filter((one) => one.at > Date.now()) }); }
   const raw = await body(req);
   if (p === "/api/voice/listening") { const b = JSON.parse(raw.toString()); note({ kind: "listening", device: b.device, os: b.os, app: b.app, rows: b.rows }); return send(res, 200, { data: { saved: b.rows.length } }); }
   if (refuse) { note({ kind: "voice", p, refuse }); return send(res, refuse, { message: "no" }); }
@@ -182,7 +193,7 @@ async function voice(req, res, p) {
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
-  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, own_match: f.own_match, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, text: f.text, bytes: f.audio?.data.length, file });
+  note({ kind: "voice", p, client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, own_match: f.own_match, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, alarms: f.alarms, text: f.text, bytes: f.audio?.data.length, file });
   const same = [...turns.values()].find((x) => x.client_id === f.client_id); if (same) return send(res, 200, { data: shown(same) });
   const step = script.length ? script.shift() : reply ? "unsure2" : "created"; const plan = typeof step === "string" ? { kind: step } : step;
   const held = hold(f); const over = () => !turns.delete(held.id);
@@ -198,8 +209,8 @@ async function api(req, res) {
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000;
-    if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; busyCancel = false; begun = false; }
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
+    if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; busyCancel = false; begun = false; alarmsDown = false; }
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
   if (p === "/log") return send(res, 200, log);
@@ -207,15 +218,16 @@ async function api(req, res) {
     const c = JSON.parse((await body(req)).toString()); const change = c.kinds.some((k) => ["changed", "declined", "unsure", "unsure2", "moved"].includes(k)) ? makeChange() : null;
     return send(res, 200, c.kinds.map((kind) => makeTurn(kind, {}, change).id));
   }
-  if (p === "/state") return send(res, 200, { turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
+  if (p === "/state") return send(res, 200, { alarms, turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
   if (p === "/note") { note(JSON.parse((await body(req)).toString())); return send(res, 200, {}); }
   if (p === "/run") { const c = JSON.parse((await body(req)).toString()); commands.push(c); return send(res, 200, {}); }
   if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await wait(100); return send(res, 200, commands.shift() || {}); }
   if (p === "/version.json") return version ? send(res, 200, version) : send(res, 404, {});
-  if (p.startsWith("/api/voice/")) return voice(req, res, p);
+  if (p.startsWith("/api/voice/")) return voice(req, res, p, url.searchParams.get("part"));
   if (p === "/api/auth/widget-token") return send(res, 200, { success: true, data: { token: "test-widget" } });
   if (p === "/api/fitness/live" && req.method === "POST") { const b = JSON.parse((await body(req)).toString()); live = b; note({ kind: "live", body: b }); return send(res, 200, { success: true, data: { live: b } }); }
   await body(req);
+  if (p === "/api/schedules") { note({ kind: "schedules", q: url.search }); return down ? req.destroy() : send(res, 200, { success: true, data: schedules }); }
   return send(res, 200, { success: true, data: [] });
 }
 const safe = (work) => (req, res) => work(req, res).catch((e) => { note({ kind: "broken", p: req.url, why: String(e.stack || e).slice(0, 400) }); if (!res.headersSent) send(res, 500, {}); else res.destroy(); });
