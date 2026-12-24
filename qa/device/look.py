@@ -588,7 +588,8 @@ def waiting(texts, pack):
             word("15880000", at(6), "[Web발신]\n[한빛은행] 입금 10,000원"), word("15770000", at(6), "상담 신청이 접수됐어요"), word("0312340063", at(6), "문의 주신 건 안내예요"),
             word(p(75), at(6), "(광고) 연말 특가"), word(p(76), at(6), "[Web발신]\n예약 안내예요"),
             word("01077770077", at(7), "홈페이지 보고 연락드려요"), word("01023450061", at(7, 30), "검수 끝났을까요?"), word("0312340062", at(7, 40), "오늘 방문하세요?"),
-            word(p(78), at(8), "통화 괜찮으세요?"), word(p(78), at(10), "아까 말씀드린 자료예요"), word(p(79), at(8, 10), "전화 부탁드려요"),
+            word(p(78), at(8), "통화 괜찮으세요?"), word(p(78), at(8, 20), "자료도 보냈어요"), word(p(79), at(8, 10), "전화 부탁드려요"),
+            word(p(90), at(8, 30), "통화 되세요?"), word(p(90), at(9, 30), "통화하고 나서 드리는 말씀이에요"),
             word(p(81), at(11), "내일 뵐게요"), word(p(81), at(110), "네 내일 봬요", 2), word(p(82), at(12), "사진 부탁드려요"), word(p(83), at(12), "채팅 되세요?"), word(p(84), at(12), "파일 주세요"),
         ],
         "mms": [
@@ -600,7 +601,7 @@ def waiting(texts, pack):
         "ft": [{"phone": p(84), "at": at(13), "type": 2, "path": "/sdcard/x.pdf", "name": "x.pdf", "size": 10}],
         "calls": [
             {"phone": p(72), "at": at(2), "sec": 60, "type": 1}, {"phone": p(78), "at": at(7), "sec": 30, "type": 1}, {"phone": p(78), "at": at(9), "sec": 65, "type": 2},
-            {"phone": p(79), "at": at(9), "sec": 1, "type": 2}, {"phone": p(79), "at": at(9, 10), "sec": 0, "type": 3},
+            {"phone": p(79), "at": at(9), "sec": 1, "type": 2}, {"phone": p(79), "at": at(9, 10), "sec": 0, "type": 3}, {"phone": p(90), "at": at(9), "sec": 80, "type": 1},
         ],
     }, 100)
     time.sleep(2)
@@ -608,12 +609,12 @@ def waiting(texts, pack):
     got = ask("messages", way="unanswered", **span)
     rows = grouped(got.get("rows", []))
     want = {
-        p(89): 1, p(87): 1, p(80): 1, p(78): 2, p(79): 1, "0312340062": 1, "01023450061": 1, "01077770077": 1, p(74): 1, p(73): 10, p(72): 1,
+        p(89): 1, p(87): 1, p(80): 1, p(90): 2, p(78): 2, p(79): 1, "0312340062": 1, "01023450061": 1, "01077770077": 1, p(74): 1, p(73): 10, p(72): 1,
     }
     check("답 안 한 사람만: 답함, 이어서 온 것, 먼저 보낸 것, 은행, 광고, 대표번호", {k: len(v) for k, v in rows.items()} == want, ({k: len(v) for k, v in rows.items()}, want))
     check("답한 뒤에 온 글만, 많아야 열 통", [x[1] for x in rows.get(p(74), [])] == ["네 보내 드릴게요"] and [x[1] for x in rows.get(p(73), [])] == [f"{i}번째 말씀이에요" for i in range(11, 1, -1)], (rows.get(p(74)), rows.get(p(73))))
     check("긴 문자가 안 잘림: 답 안 한 것", [x[1] for x in rows.get(p(80), [])] == [LONG], [len(x[1]) for x in rows.get(p(80), [])])
-    check("뒤에 통화한 사람만 called", {r["phone"]: r["called"] for r in got["rows"] if "called" in r} == {p(78): at(9)} and all("called" in r for r in got["rows"] if r["phone"] == p(78)), [(r["phone"], r.get("called")) for r in got["rows"] if "called" in r])
+    check("마지막 문자 뒤에 통화한 사람만 called", {r["phone"]: r["called"] for r in got["rows"] if "called" in r} == {p(78): at(9)} and all("called" in r for r in got["rows"] if r["phone"] == p(78)), [(r["phone"], r.get("called")) for r in got["rows"] if "called" in r])
     names = {r["phone"]: r["name"] for r in got["rows"]}
     check("이름과 최근 차례", names[p(72)] is None and names["01077770077"] is None and names["01023450061"] == "문서율 실장" and names["0312340062"] == "해오름 사무실" and all(x["at"] >= y["at"] for x, y in zip(got["rows"], got["rows"][1:])) and got["people"] == [], names)
     few = ask("messages", way="unanswered", limit=3, **span)
