@@ -43,9 +43,6 @@ def aside():
     check("딴 이야기 때문에 알림이 바뀌지 않음", notice(2935, "장보기와 치과") and not notice(2933), notices())
 
 
-LETTER = "안녕하세요, 자료는 금요일까지 보내 드릴게요."
-
-
 @scene
 def letter():
     helper()

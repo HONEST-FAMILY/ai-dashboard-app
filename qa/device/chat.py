@@ -216,6 +216,9 @@ def reveal(label, part):
     return find(label)
 
 
+LETTER = "안녕하세요, 자료는 금요일까지 보내 드릴게요."
+
+
 def helper():
     if "com.honestfamily.player" not in shell("pm list packages com.honestfamily.player"):
         info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
