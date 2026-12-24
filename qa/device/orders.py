@@ -156,9 +156,11 @@ def cancel_from_notice():
 
 @scene
 def cancel_with_listening_off():
+    shell(f"am start -n {APP}/.MainActivity")
+    time.sleep(2)
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
-    tap(find(rid="button_on"))
+    tap(find(rid="switch_voice"))
     off = until(lambda: not service("voice.VoiceService")["up"], 15, 0.5)
     home()
     t = Chat("o12_cancel_off", "created")
@@ -173,6 +175,8 @@ def cancel_with_listening_off():
     t.end()
     check("듣기를 꺼 둔 채 말하기로 시킨 이슈도 취소하면 소리로 알려 줌", off and gone and done and "cancelled" in t.said and shown.get("second") == "되돌리기", [off, gone, done, t.said, shown])
     back()
+    shell(f"am start -n {APP}/.MainActivity")
+    time.sleep(2)
     check("듣기를 다시 켬", switch_on(), state())
     home()
 
