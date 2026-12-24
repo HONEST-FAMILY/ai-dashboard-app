@@ -70,7 +70,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { part: ask, nth: 1 }
           - { part: orders, nth: 1 }
+          - { part: voice, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
