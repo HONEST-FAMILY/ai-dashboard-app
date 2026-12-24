@@ -1162,7 +1162,7 @@ class VoiceService : Service(), TalkHost {
                 val reply = job.get(ANSWER_CHECK_MS, TimeUnit.MILLISECONDS)
                 if (trace.answerMs == null) trace.answerMs = SystemClock.elapsedRealtime() - began
                 if (reply.limit != null) OrderWorker.limit(this) else if (reply.turn != null) VoicePrefs.setLimitedUntil(this, 0)
-                return Answer(reply.turn, reply.offline, reply.unreadable, limit = reply.limit)
+                return Answer(reply.turn, reply.offline, reply.unreadable, limit = reply.limit ?: if (reply.signedOut) getString(R.string.voice_signed_out) else null)
             } catch (e: TimeoutException) {
                 val passed = SystemClock.elapsedRealtime() - began
                 if (pressed) return Answer(null)

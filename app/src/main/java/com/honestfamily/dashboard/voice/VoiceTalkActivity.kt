@@ -269,7 +269,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         } else {
             clear()
             when {
-                state.note != null -> say(state.note, if (state.clip == VoiceTalk.SAVED) "하신 말씀은 저장해 뒀어요. 한도가 풀리면 알림으로 알려 드릴게요" else "")
+                state.note != null -> say(state.note, if (state.clip == VoiceTalk.SAVED) "하신 말씀은 저장해 뒀어요. 다시 되면 알림으로 알려 드릴게요" else "")
                 thinking -> say("알아보고 있어요", "")
                 listening -> say("듣고 있어요", "물어보거나 시켜 주세요")
                 state.clip == VoiceTalk.AGAIN -> say("잘 못 들었어요", "다시 말씀해 주세요")

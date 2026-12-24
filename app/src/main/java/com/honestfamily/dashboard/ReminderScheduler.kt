@@ -33,7 +33,9 @@ object ReminderScheduler {
 
     @Synchronized
     fun syncNow(context: Context): Boolean {
+        val renewed = AppConfig.renewWidgetToken(context)
         val token = AppConfig.widgetToken(context) ?: return true
+        if (renewed) WearSync.pushToken(context, token)
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
         val now = System.currentTimeMillis()
         val span = "from=${day.format(Date(now))}&to=${day.format(Date(now + AHEAD_MS))}"
