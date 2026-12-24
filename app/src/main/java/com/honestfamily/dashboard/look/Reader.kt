@@ -26,6 +26,9 @@ class Where {
         if (to < Long.MAX_VALUE) and("$column <= ?", to)
     }
 
+    fun spans(column: String, spans: List<LongRange>): Where =
+        if (spans.isEmpty()) this else and(spans.joinToString(" OR ", "(", ")") { "($column >= ${it.first} AND $column <= ${it.last})" })
+
     fun like(columns: List<String>, patterns: Collection<String>): Where = apply {
         if (patterns.isEmpty()) return@apply
         val both = columns.flatMap { column -> patterns.map { column to it } }

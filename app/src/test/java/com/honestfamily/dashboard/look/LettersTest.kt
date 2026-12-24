@@ -107,6 +107,54 @@ class LettersTest {
         assertTrue(Answers.letter(one, null, null, null, null).let { it.has("org") && it.isNull("org") })
     }
 
+    private val minute = 60_000L
+    private val asked = 1_766_550_000_000
+
+    private fun beside(matched: List<Letter>, vararg around: Letter) = Letters.beside(matched, around.toList()).map { it.ref }
+
+    @Test
+    fun `a photo sent just before the letter comes along`() {
+        val label = letter("mms:2", "라벨은 이걸로 해 주세요", asked)
+        val photo = letter("mms:1", "", asked - minute, pictures = 1)
+        val more = letter("im:3", "하나 더 있어요", asked + 3 * minute)
+        assertEquals(listOf("mms:1", "im:3"), beside(listOf(label), label, photo, more))
+    }
+
+    @Test
+    fun `only what the same person sent the same way comes along`() {
+        val label = letter("sms:1", "라벨은 이걸로 해 주세요", asked)
+        val other = letter("sms:2", "저는 다른 사람이에요", asked + minute, phone = "01099998888")
+        val mine = letter("sms:3", "네 볼게요", asked + minute, out = true)
+        val hidden = letter("notice:4", "", asked + minute, hidden = true)
+        assertEquals(emptyList<String>(), beside(listOf(label), other, mine, hidden))
+        assertEquals(listOf("sms:3"), beside(listOf(letter("sms:5", "라벨 보냈어요", asked, out = true)), mine, label))
+    }
+
+    @Test
+    fun `eleven minutes away is another story`() {
+        val label = letter("sms:1", "라벨은 이걸로 해 주세요", asked)
+        val around = listOf(-11L, -10L, 10L, 11L).map { letter("sms:${it + 100}", "$it", asked + it * minute) }
+        assertEquals(setOf("sms:90", "sms:110"), beside(listOf(label), *around.toTypedArray()).toSet())
+    }
+
+    @Test
+    fun `a letter between two that were found is given once`() {
+        val first = letter("sms:1", "라벨 하나", asked)
+        val second = letter("sms:2", "라벨 둘", asked + 4 * minute)
+        val between = letter("mms:3", "", asked + 2 * minute, pictures = 1)
+        val copy = letter("im:4", "라벨 하나", asked + 1_000)
+        assertEquals(listOf("mms:3"), beside(listOf(first, second), first, second, between, copy))
+    }
+
+    @Test
+    fun `no more than six for one letter and twenty in all come along`() {
+        val many = (1..9).map { letter("sms:$it", "$it", asked + it * minute) }
+        assertEquals((1..6).map { "sms:$it" }, beside(listOf(letter("sms:0", "라벨", asked)), *many.toTypedArray()))
+        val found = (0..4).map { letter("sms:${it}00", "라벨 $it", asked + it * 60 * minute) }
+        val around = found.flatMap { one -> (1..6).map { letter("${one.ref}$it", "$it", one.at + it * minute) } }
+        assertEquals(20, beside(found, *around.toTypedArray()).size)
+    }
+
     @Test
     fun `two of the same letter at the edge of a ten second slot are found`() {
         for (shift in listOf(-9_999L, -5_000L, -1L, 0L, 1L, 5_000L, 9_999L)) {

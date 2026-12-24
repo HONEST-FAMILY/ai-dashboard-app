@@ -41,8 +41,11 @@ class Ask(
     val album: String,
     val ext: List<String>,
     val ref: String,
+    val spans: List<LongRange> = emptyList(),
 ) {
     val period: LongRange get() = from..to
+
+    fun holds(at: Long): Boolean = at in period && (spans.isEmpty() || spans.any { at in it })
 
     companion object {
         const val ANY = "any"
@@ -55,6 +58,15 @@ class Ask(
 
         fun between(from: Long, to: Long, way: String = ANY, limit: Int = Int.MAX_VALUE): Ask =
             Ask("", "", null, emptyList(), from.coerceAtLeast(0L), to, way, limit, ANY, emptyList(), "")
+
+        fun around(times: List<Long>, reach: Long): Ask {
+            val spans = ArrayList<LongRange>()
+            for (at in times.sorted()) {
+                val last = spans.lastOrNull()?.takeIf { at - reach <= it.last }
+                if (last != null) spans[spans.lastIndex] = last.first..at + reach else spans.add(at - reach..at + reach)
+            }
+            return Ask("", "", null, emptyList(), spans.first().first, spans.last().last, ANY, Int.MAX_VALUE, ANY, emptyList(), "", spans)
+        }
 
         fun of(json: JSONObject): Ask {
             val who = json.optJSONObject("who")?.let { Who(texts(it.optJSONArray("names")), texts(it.optJSONArray("phones"))) }
