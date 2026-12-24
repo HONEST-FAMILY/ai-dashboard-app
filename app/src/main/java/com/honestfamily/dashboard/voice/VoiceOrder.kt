@@ -22,10 +22,13 @@ data class VoiceOrder(
     val startsAt: String? = null,
     val parked: Boolean = false,
     val refused: Boolean = false,
+    val change: VoiceChange? = null,
 ) {
     val made: Boolean get() = issueId != null
 
     val cancelled: Boolean get() = status == "cancelled"
+
+    val back: VoiceChange? get() = change?.takeIf { cancelled && it.status == "done" && it.undoable }
 
     fun cancelMs(now: Long): Long {
         if (!made || cancelled || refused) return 0
@@ -58,6 +61,7 @@ data class VoiceOrder(
                 createdAt = json.text("created_at"),
                 startsAt = json.text("starts_at"),
                 parked = json.optBoolean("parked"),
+                change = VoiceChange.parse(json.optJSONObject("change")),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 

@@ -196,6 +196,55 @@ class VoiceTurnTest {
         assertNull(turn("""{"id":54,"status":"done","kind":"answer","private":true,"say":"12만 원이에요.","aloud":null}""")!!.aloud)
     }
 
+    @Test
+    fun `words to send by hand stand apart from what is said about them`() {
+        val draft = "안녕하세요, 자료는 금요일까지 보내 드릴게요. 늦어서 죄송해요."
+        fun words(say: String?) = turn(JSONObject().put("id", 55).put("status", "done").put("kind", "answer").put("say", say ?: JSONObject.NULL).put("draft", draft).toString())!!.words
+        assertEquals("오전은 바쁘시니 오후에 보내세요.", words("오전은 바쁘시니 오후에 보내세요. $draft"))
+        assertEquals("이렇게 보내 보세요", words("이렇게 보내 보세요: “안녕하세요 자료는 금요일까지 보내 드릴게요, 늦어서 죄송해요”"))
+        assertEquals("이렇게 보내 보세요", words(draft))
+        assertEquals("이렇게 보내 보세요", words("‘$draft’라고 보내세요"))
+        assertEquals("이렇게 보내 보세요", words(null))
+        assertEquals("오후에 보내세요.", words("오후에 보내세요. ${draft.take(20)}…"))
+        assertEquals("두 가지로 써 봤어요.", words("두 가지로 써 봤어요."))
+        val plain = turn("""{"id":56,"status":"done","kind":"answer","say":"오늘은 2개예요.","draft":null}""")!!
+        assertEquals("오늘은 2개예요.", plain.words)
+        assertNull(plain.draft)
+    }
+
+    @Test
+    fun `words to send by hand stay on the card after they are waved off`() {
+        val off = turn("""{"id":57,"status":"done","kind":"declined","clip":"kept","say":null,"draft":"자료는 금요일까지 보내 드릴게요."}""")!!
+        assertEquals(listOf("그대로 뒀어요", "자료는 금요일까지 보내 드릴게요.", 18), listOf(off.words, off.draft, off.letters))
+        val heard = turn("""{"id":58,"status":"done","kind":"ignored","say":"네, 알겠어요.","draft":"자료는 금요일까지 보내 드릴게요."}""")!!
+        assertTrue(heard.misheard)
+        assertEquals("네, 알겠어요.", heard.words)
+        val long = turn("""{"id":59,"status":"done","kind":"answer","say":"오후에 보내세요. 자료는 금요일까지 보내 드릴게요.","draft":"자료는 금요일까지 보내 드릴게요."}""")!!
+        assertEquals(28, long.letters)
+    }
+
+    @Test
+    fun `a line that only adds something has no arrow`() {
+        assertEquals("→ 26일", ChangeRow("치과 예약", "24일", "26일").next)
+        assertEquals("덧붙일 말: 주차가 안 돼요", ChangeRow("치과 예약", null, "덧붙일 말: 주차가 안 돼요").next)
+        assertNull(ChangeRow("치과 예약", "24일", null).next)
+    }
+
+    @Test
+    fun `an issue taken back by the button can be put back`() {
+        val made = turn("""{"id":60,"status":"done","kind":"order","clip":"created","listen_ms":5000,"order":{"id":7,"status":"created","title":"로그인 고치기","issue":{"id":4}}}""")!!
+        val back = """"change":{"id":12,"status":"done","kind":"cancel","done":"'로그인 고치기' 이슈를 취소했어요.","undoable":true}"""
+        val gone = order("""{"id":7,"status":"cancelled","clip":"cancelled","say":null,"title":"로그인 고치기","issue":null,$back}""")
+        assertEquals(12L, gone.back!!.id)
+        assertEquals(12L, made.after(gone).change!!.id)
+        assertEquals(listOf<Any?>("cancelled", 12L, 5_000L), made.withdrawn(gone, 5_000).let { listOf(it.kind, it.change!!.id, it.listenMs) })
+        val asked = made.copy(change = VoiceChange.parse(JSONObject("""{"id":9,"status":"asked","ask":"옮길까요?"}""")))
+        assertEquals(9L, asked.after(gone).question!!.id)
+        assertNull(made.after(order("""{"id":7,"status":"cancelled","change":null}""")).change)
+        assertNull(order("""{"id":7,"status":"cancelled","change":{"id":12,"status":"done","kind":"cancel","undoable":false}}""").back)
+        assertNull(order("""{"id":7,"status":"ended","issue":{"id":4},$back}""").back)
+    }
+
     private fun order(text: String) = VoiceOrder.parse(JSONObject(text))!!
 
     private val noon = 1_798_081_200_000L
