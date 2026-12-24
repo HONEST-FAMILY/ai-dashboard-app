@@ -10,7 +10,8 @@ KEPT = {
 
 
 def same_person():
-    renewed = [one["who"] for one in log("renew")]
+    shown = min([one["t"] for one in log("page")] or [1 << 60])
+    renewed = [one["who"] for one in log("renew") if one["t"] < shown]
     return [TOKEN, RENEWED] if renewed and renewed[0] == TOKEN and set(renewed) <= {TOKEN, RENEWED} else [TOKEN]
 
 

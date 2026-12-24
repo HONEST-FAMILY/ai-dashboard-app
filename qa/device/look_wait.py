@@ -49,7 +49,7 @@ def tape_late_then_slow_server():
     check("녹음이 아직 없어 3.5초 기다렸다가 보냄", one.get("why") == "writing" and one["call"]["at"] == call["at"] and 3300 <= got[0]["waited"] <= 4600, [got and got[0]["waited"], one])
     check("서버 답이 5초 더 걸려도 대화 안에서 소리로 답함", "say_found" in t.said and "looking" not in t.said and after["say_found"] >= 9.5, [after, t.heard])
     check("'잠시만요'는 한 번만 말함", len(t.times("moment")) == 1, t.heard)
-    check("답이 알림으로 밀리지 않음", not notice(2935, "", 5), notices())
+    check("답이 늦은 것으로 넘어가지 않음", [r["result"] for r in talks(t.since)] == ["answer"], talks(t.since))
     check("답한 뒤에도 이어서 들음", again, t.marks)
 
 
@@ -67,7 +67,7 @@ def server_very_late():
     check("답이 아주 늦으면 찾아보고 알려 드린다고 하고 끝냄", "looking" in t.said and "say_found" not in t.said and 7 <= after["looking"] <= 16.5, [after, t.heard])
     check("'잠시만요'는 한 번만 말함: 아주 늦을 때", len(t.times("moment")) == 1, t.heard)
     check("그때까지 답 알림은 없음", not early, early)
-    check("늦은 답은 알림으로 옴", late and "1월 5일" in late[0]["text"], late or notices())
+    check("늦은 답은 알림으로 옴", late and "1월 5일" in late[0]["text"] and [r["result"] for r in talks(t.since)] == ["late"], [late or notices(), talks(t.since)])
 
 
 errors()
