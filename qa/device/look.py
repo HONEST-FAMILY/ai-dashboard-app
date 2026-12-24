@@ -95,6 +95,11 @@ STRANGERS = [
     {"phone": "01077770001", "text": "안녕하세요 모래시계 노대리입니다.\n시안 확인 부탁드려요", "at": NOW - 40 * MIN - 5000, "type": 1},
     {"phone": "01077770002", "text": "한빛은행 최유리 계장입니다.\n번호가 바뀌었어요", "at": NOW - 3 * DAY - 7000, "type": 1},
 ]
+NOTICES = {
+    "은행": {"phone": "15889901", "text": "[Web발신]\n[KB]12/22 14:05\n123456**789\n가온테크\n입금\n132,000\n잔액22,446,480", "at": NOW - 3 * DAY - 2 * HOUR, "type": 1},
+    "카드": {"phone": "15888701", "text": "[Web발신]\n삼성8840승인 한*윤\n12,000원 일시불\n12/22 12:41 국밥집\n누적520,100원", "at": NOW - 3 * DAY - 4 * HOUR, "type": 1},
+    "택배": {"phone": "15881256", "text": "[Web발신]\n[CJ대한통운]\n오늘 배송 완료했습니다.\n운송장번호: 5712-1029-4410", "at": NOW - 3 * DAY - 5 * HOUR, "type": 1},
+}
 
 
 def jpeg(width, height, color, turn=1, mark=True):
@@ -115,7 +120,7 @@ def letters():
         text = SAYS[i % len(SAYS)] if i % 25 else LONG
         sender = "15881234" if text.startswith("[Web발신]") else PHONE[name]
         rows.append({"phone": sender, "text": text + (f" {i}" if text in ("네", "ㅇㅇ 알겠어") else ""), "at": NOW - 10 * MIN - i * 97 * MIN - rnd.randrange(50_000), "type": 2 if i % 4 == 3 and sender != "15881234" else 1})
-    return rows + STRANGERS
+    return rows + STRANGERS + list(NOTICES.values())
 
 
 def norm(name):
@@ -268,17 +273,24 @@ def picking(texts):
 def places(texts):
     day = {"from": NOW - 4 * DAY, "to": NOW - 3 * DAY}
     clerk = "한빛은행 성수 최유리 계장"
-    want = sorted(t["text"] for t in texts if day["from"] <= t["at"] <= day["to"] and t["type"] == 1 and ("은행" in t["text"] or t["phone"] == PHONE[clerk]))
+    want = sorted(t["text"] for t in texts if day["from"] <= t["at"] <= day["to"] and t["type"] == 1 and ("은행" in t["text"] or t["phone"] in (PHONE[clerk], NOTICES["은행"]["phone"])))
     for label, more in (("", {}), (", 낱말까지 은행이어도", {"words": ["은행"]})):
         got = ask("messages", who=who("은행"), way="in", limit=20, **day, **more)
         mine = [r for r in got["rows"] if r["person"] is not None]
         others = [r for r in got["rows"] if r["person"] is None]
         check(f"어제 은행에서 온 문자: 은행 사람과 은행 알림을 함께{label}", [p["name"] for p in got["people"]][:1] == [clerk] and sorted(r["text"] for r in got["rows"]) == want and len(mine) == 1 and mine[0]["phone"] == PHONE[clerk]
-              and {r["phone"] for r in others} == {"15881234", "01077770002"} and all(r["by"] == "text" for r in others), ([(p["name"], p["score"]) for p in got["people"]], [(r["phone"], r.get("by"), r["person"], r["text"][:14]) for r in got["rows"]], len(want)))
+              and {r["phone"] for r in others} == {"15881234", "01077770002", NOTICES["은행"]["phone"]} and all(r["by"] == "text" for r in others), ([(p["name"], p["score"]) for p in got["people"]], [(r["phone"], r.get("by"), r["person"], r["text"][:14]) for r in got["rows"]], len(want)))
     got = ask("messages", who=who("최유리 계장"), limit=5, **{"from": NOW - 3 * DAY - HOUR, "to": NOW - 3 * DAY})
     check("사람은 있는데 그때 온 글이 없으면 글에서 한 번 더", got["status"] == "ok" and [p["name"] for p in got["people"]] == [clerk] and [(r["phone"], r["by"], r["person"]) for r in got["rows"]] == [("01077770002", "text", None)], got)
     got = ask("messages", who=who("최유리 계장"), limit=5, **{"from": NOW - 4 * DAY, "to": NOW - 3 * DAY - HOUR})
     check("사람 글이 있으면 그것만", got["rows"] and all(r["person"] == got["people"][0]["id"] and "by" not in r for r in got["rows"]), got["rows"])
+    parcels = sorted(t["text"] for t in texts if day["from"] <= t["at"] <= day["to"] and ("새벽택배" in t["text"] or t is NOTICES["택배"]))
+    wrong = []
+    for said, want in (("국민은행", [NOTICES["은행"]["text"]]), ("카드", [NOTICES["카드"]["text"]]), ("카드사", [NOTICES["카드"]["text"]]), ("삼성카드", [NOTICES["카드"]["text"]]), ("현대카드", []), ("택배", parcels)):
+        got = ask("messages", who=who(said), limit=20, **day)
+        if sorted(r["text"] for r in got["rows"]) != want or (got["status"] == "ok") != bool(want):
+            wrong.append((said, len(want), got["status"], [(p["name"], p["score"]) for p in got["people"]], [(r["phone"], r["text"][:16]) for r in got["rows"]]))
+    check("은행·카드·택배라는 말이 없는 알림도 찾음", not wrong and len(parcels) > 1, wrong)
     got = ask("messages", who=who("택배 기사님"), way="in", limit=2)
     check("택배 기사님은 택배 글로", len(got["rows"]) == 2 and all("택배" in r["text"] for r in got["rows"]), got["rows"])
 
@@ -368,8 +380,10 @@ def talking(tapes, calls):
     check("통화 녹음", got["status"] == "ok" and row.get("at") == at and row["file"].startswith("통화 녹음 김휘균 대리_") and row["phone"] == PHONE["김휘균 대리"] and row["name"] == "김휘균 대리" and row["person"] == got["people"][0]["id"] and row["way"] == "in" and got["why"] is None, got)
     got = ask("recordings", limit=10)
     check("모든 녹음", len(got["rows"]) == 5 and got["seen"]["count"] == 5, (len(got["rows"]), got["seen"]))
+    got = ask("recordings", who=who("한우리 치과"), limit=1)
+    check("녹음이 없는 통화", got["status"] == "none" and got["why"] == "none" and got.get("call", {}).get("phone") == PHONE["한우리 치과"] and got["call"]["recording"] is None, got)
     got = ask("recordings", who=who("엄마"), limit=1)
-    check("녹음이 없는 통화", got["status"] == "none" and got["why"] == "none" and got.get("call", {}).get("phone") == PHONE["엄마"], got)
+    check("받지 않은 통화만 있으면 통화도 안 줌", got["status"] == "none" and got["why"] == "none" and "call" not in got, got)
     source = probe("source", {"ref": row.get("ref", "rec:0")})
     size = os.path.getsize(HERE + "/look/call.m4a")
     check("녹음 원본", source.get("real") == size == source.get("size") and source.get("mime", "").startswith("audio/") and pull("source") == open(HERE + "/look/call.m4a", "rb").read(), source)
