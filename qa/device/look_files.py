@@ -29,6 +29,10 @@ def went(part, since):
     return [line for line in shell(f"logcat -d -v epoch -T {since} -s ActivityTaskManager:I | grep START").split("\n") if part in line]
 
 
+def wipe():
+    shell("service call notification 1")
+
+
 def order(name, kind, **more):
     t = Chat(name, kind, **more)
     t.call()
@@ -76,10 +80,10 @@ def killed():
 @scene
 def airplane():
     t = order("f3_airplane", "with_call", files=[503])
-    first = until(lambda: ups(t.since), 25, 0.5)
+    first = until(lambda: ups(t.since, 503), 25, 0.5)
     shell("cmd connectivity airplane-mode enable")
     time.sleep(45)
-    quiet = len(ups(t.since))
+    quiet = len([u for u in ups(t.since) if u.get("key")])
     shell("cmd connectivity airplane-mode disable")
     again = until(lambda: ups(t.since, 200), 150, 1)
     check("서버가 잠깐 안 되면 조금 뒤 다시 올림", first and again and first[0]["key"] == again[0]["key"] and again[0]["sha"] == sha(3_000_000), [first, again])
@@ -106,15 +110,29 @@ def dropped_issue():
 
 
 @scene
+def restored():
+    t = order("f5_cancelled", "with_call", files=[410])
+    gone = until(lambda: sends(t.since) and ups(t.since), 25, 0.5) or []
+    again = order("f5_back", "back_call")
+    sent = until(lambda: ups(again.since, 200), 30, 0.5) or []
+    turn = server()["turns"][-1]
+    check("취소해서 버렸던 파일도 이슈를 되살리면 처음부터 다시 올림", len(gone) == 1 and gone[0]["code"] == 410 and sent and sent[0]["key"] == gone[0]["key"] and sent[0]["sha"] == sha(3_000_000) and turn["kind"] == "changed" and turn["order"] is None, [gone, sent])
+    more = order("f5_twice", "back_call")
+    time.sleep(8)
+    check("벌써 올라간 파일은 또 와도 안 올림", server()["turns"][-1]["send"] and not ups(more.since), ups(more.since))
+
+
+@scene
 def not_taken():
     t = order("f6_422", "with_call", files=[422])
     told = notice(2937, "", 25)
     check("서버가 안 받으면 알림 하나", told and told[0]["title"] == "통화 녹음을 이슈에 올리지 못했어요" and len(ups(t.since)) == 1, [notices(), ups(t.since)])
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
+    unfold("통화 녹음을 이슈에")
     shot("f6_shade")
     since = int(time.time() * 1000)
-    tap(reveal("통화 녹음을 이슈에 올리지 못했어요", "통화 녹음을 이슈에"))
+    tap(find("통화 녹음을 이슈에 올리지 못했어요"))
     page = until(lambda: [p for p in log("page", since) if "/issues/" in p["path"]], 15)
     check("누르면 그 이슈가 열림", page, log("page", since))
     home()
@@ -141,14 +159,30 @@ def long_call():
 @scene
 def missing():
     t = order("f9_missing", "with_gone")
-    told = notice(2937, "", 170)
+    told = notice(2937, "사진을", 170)
     row = sends(t.since)
     check("폰에 없는 파일은 세 번 찾아보고 알림", told and told[0]["title"] == "사진을 이슈에 올리지 못했어요" and row and row[-1]["code"] == 0 and row[-1]["tries"] == 3 and not ups(t.since), [notices(), row])
 
 
 @scene
+def dozing():
+    dark()
+    shell("dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle")
+    time.sleep(3)
+    deep = shell("dumpsys deviceidle get deep")
+    t = order("f10_doze", "with_call")
+    got = until(lambda: ups(t.since, 200), 60, 1)
+    still = shell("dumpsys deviceidle get deep")
+    wait = round((got[0]["t"] - t.turns()[0]["t"]) / 1000, 1) if got else None
+    check("폰이 오래 놓여 깊이 잠들어 있어도 바로 올림", deep == still == "IDLE" and got and wait < 20, [deep, still, wait, got])
+    shell("dumpsys deviceidle unforce; dumpsys battery reset")
+    unlock()
+
+
+@scene
 def news():
     since = int(time.time() * 1000)
+    wipe()
 
     def visit():
         seen = len(log("notices"))
@@ -161,21 +195,22 @@ def news():
 
     visit()
     check("옛 서버(404)면 조용함", log("notices", since) and not notice(2939), notices())
-    one = {"id": "credit-20261225", "title": "AI 잔액이 4만 8천 원 남았어요", "text": "눌러서 충전하는 곳을 열 수 있어요", "url": "https://aistudio.google.com/billing", "at": int(time.time() * 1000)}
+    one = {"id": f"credit-{since}", "title": "AI 잔액이 4만 8천 원 남았어요", "text": "눌러서 충전하는 곳을 열 수 있어요", "url": "https://aistudio.google.com/billing", "at": int(time.time() * 1000)}
     ctl(notices=[one])
     visit()
     told = notice(2939, "", 5)
     check("서버가 준 잔액 알림을 보여 줌", told and told[0]["title"] == one["title"] and told[0]["text"] == one["text"], notices())
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
+    shot("f12_news")
     begun = shell("echo $EPOCHREALTIME")[:14]
-    tap(reveal(one["title"], "4만 8천"))
+    tap(find(one["title"]))
     time.sleep(2)
     check("누르면 충전하는 곳이 바깥 브라우저로 열림", went("aistudio.google.com", begun), went("", begun)[-3:])
     home()
     visit()
     check("한 번 알린 것은 다시 안 알림", not notice(2939), notices())
-    ctl(notices=[one, {**one, "id": "credit-20261226", "title": "AI 잔액이 1만 원 남았어요"}])
+    ctl(notices=[one, {**one, "id": f"credit-{since}-2", "title": "AI 잔액이 1만 원 남았어요"}])
     visit()
     told = notice(2939, "", 5)
     check("새 알림은 또 알림", len(told) == 1 and told[0]["title"] == "AI 잔액이 1만 원 남았어요", notices())

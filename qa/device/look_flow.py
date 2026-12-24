@@ -31,6 +31,15 @@ def went(part, since):
     return [line for line in shell(f"logcat -d -v epoch -T {since} -s ActivityTaskManager:I | grep START").split("\n") if part in line]
 
 
+def box(name):
+    return list(map(int, re.findall(r"\d+", spots[name]["bounds"])))
+
+
+def opened(name="title", seconds=8):
+    until(lambda: card().get(name), seconds, 0.4)
+    return card()
+
+
 def front():
     return shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -3")
 
@@ -178,6 +187,7 @@ def line_cut():
 
 @scene
 def line_dead():
+    wipe()
     t = Chat("k8_dead", looking("bank_end", BANK), found_down=2)
     t.call()
     t.say("today")
@@ -190,6 +200,7 @@ def line_dead():
 
 @scene
 def too_late():
+    wipe()
     t = Chat("k9_gone", looking("bank", BANK), "bank_end", found_gone=True)
     t.call()
     t.say("today")
@@ -238,6 +249,23 @@ def quits():
 
 
 @scene
+def closes_early():
+    t = Chat("k11_close", looking("bank_end", BANK, foundDelay=12000))
+    t.call()
+    open_card()
+    t.say("today")
+    began = (until(lambda: founds(t.since), 8, 0.1) or [{"t": 0}])[0]["t"]
+    card()
+    until(lambda: time.time() * 1000 > began + 7000, 9, 0.02)
+    press("close", True)
+    t.mark("닫음")
+    gone = until(lambda: not showing(), 5, 0.2)
+    t.end()
+    late = notice(2935, "", 15)
+    check("찾아보고 알려 준다고 할 때 화면을 닫아도 찾던 것을 이어서 알려 줌", began and gone and late and len(t.turns()) == 1 and not t.posts("/turns/cancel"), [began / 1000 - t.rec.first, t.marks, t.said, late, t.posts()])
+
+
+@scene
 def by_button():
     check("듣기를 끔", switch_off(), state())
     t = Chat("k12_button", looking("bank", BANK, foundDelay=1500))
@@ -276,6 +304,35 @@ def dials():
 
 
 @scene
+def long_letter():
+    made = call("/make", {"kinds": ["bank_long"]})[0]
+    head, body = server()["turns"][-1]["say"].split("\n\n", 1)
+    open_card(made)
+    shown = card()
+    shot("k14_long")
+    check("긴 문자는 위에 한마디, 아래에 온 그대로 줄바꿈까지 보임", shown.get("title") == head and shown.get("detail") == body and len(body) > 2000, [shown.get("title"), shown.get("detail", "")[:80], len(body)])
+    top, low = box("voice_scroll")[1::2]
+    for _ in range(12):
+        shell(f"input swipe 540 {low - 60} 540 {top + 60} 200")
+    time.sleep(1)
+    card()
+    shot("k14_long_end")
+    check("손으로 밀면 끝까지 내려감", "list_voice_rows" in spots and box("list_voice_rows")[3] <= box("voice_scroll")[3] and box("text_voice_detail")[1] <= top + 5, {k: spots[k]["bounds"] for k in ("voice_scroll", "text_voice_detail", "list_voice_rows") if k in spots})
+    place = box("text_voice_detail")
+    x, y = 300, place[3] - 200
+    shell(f"input swipe {x} {y} {x} {y} 900")
+    time.sleep(1.2)
+    shot("k14_long_pick")
+    card()
+    still = box("text_voice_detail")
+    shell("input keyevent 278")
+    time.sleep(0.5)
+    kept = copied()
+    check("글을 길게 누르면 그 자리에서 골라 복사할 수 있음", still == place and kept[-1] and kept[-1] in body, [place, still, kept])
+    back()
+
+
+@scene
 def while_locked():
     wipe()
     lock()
@@ -298,8 +355,7 @@ def while_locked():
     press("first", True)
     time.sleep(1.5)
     enter_pin()
-    time.sleep(1)
-    shown = card()
+    shown = opened()
     check("잠금을 풀면 카드에 내용이 보임", hidden.get("title") == "잠금을 풀면 보여요" and "32,000원" in shown.get("title", ""), [hidden, shown])
     dark()
     t = Chat("k16_locked_ask", "own_ask")
@@ -364,9 +420,11 @@ def no_credit():
     t = Chat("k21_cap", limit="cap")
     t.call()
     t.say("today")
+    shown = opened("need_first", 20)
     t.end()
     told = notice(2938, "", 6)
     check("화면이 꺼져 있을 때 한도에 걸리면 한도 올리는 단추가 달린 알림", told and told[0]["title"] == "AI 사용 한도가 찼어요" and "한도 올리러 가기" in actions("2938"), [notices(), actions("2938")])
+    check("켜진 카드에도 한도 올리는 단추가 있음", shown.get("need_first") == "한도 올리러 가기", shown)
     unlock()
     t = Chat("k22_open", "answer", limit=False)
     t.call()

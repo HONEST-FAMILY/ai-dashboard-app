@@ -107,11 +107,14 @@ const kinds = {
   added: () => ({ kind: "added", heard: "내일 오후 세 시에 치과 예약 일정 넣어줘", say: "내일 오후 3시 치과 예약을 일정에 넣었어요.", wav: "say_added", items: [item("n1", "치과 예약", "12월 25일 금요일 오후 3시")], change: makeChange({ status: "done", kind: "add", ask: null, rows: [], code: null, undoable: true, done: "내일 오후 3시 치과 예약을 일정에 넣었어요." }), listen_ms: 5000 }),
 };
 const SMS = "[Web발신]\n김하늘님, 12월 24일 14:02 카드 32,000원 승인";
+const BOOKS = ["[Web발신]", "안녕하세요, 하늘도서관입니다.", "빌리신 책을 돌려주실 날이 다가와서 알려 드려요.", "", ...Array.from({ length: 60 }, (_, i) => `${i + 1}. 겨울에 읽는 이야기 ${i + 1}권 (12월 ${i % 28 + 1}일까지 돌려주세요)`), "", "맡기실 곳: 하늘도서관 1층 안내 자리", "고맙습니다."].join("\n");
 const CALLER = [{ ref: "p1", type: "person", title: "박서준 과장", sub: "010-5555-0147", state: null, tone: "muted", url: "tel:01055550147" }, { ref: "sms:7", type: "message", title: "내일 두 시에 뵐게요", sub: "오늘 오전 11시", state: null, tone: "muted", url: "sms:01055550147" }];
 const file = (ref, what, id) => ({ ref, key: `file-${ref.replace(":", "-")}-${id}-${late}`, to: `/voice/orders/${id}/files`, what });
 Object.assign(kinds, {
   bank: () => ({ kind: "answer", personal: true, heard: "어제 은행에서 온 문자 뭐야?", say: `은행 문자는 하나예요. ${SMS}`, wav: "say_found", items: [{ ref: "sms:1", type: "message", title: "은행", sub: "어제 오후 2시", state: null, tone: "muted", url: "sms:15885555" }], listen_ms: 6000 }),
   bank_end: () => ({ ...kinds.bank(), listen_ms: 0 }),
+  bank_long: () => ({ ...kinds.bank_end(), heard: "어제 도서관에서 온 문자 그대로 보여 줘", say: `어제 오후 2시에 하늘도서관에서 온 문자예요.\n\n${BOOKS}`, spoken: "어제 오후 2시에 하늘도서관에서 온 문자예요. 뒷부분은 화면에 남겨 뒀어요." }),
+  back_call: () => { const o = [...orders.values()].pop(); Object.assign(o, { status: "created", waits_file: true }); return { kind: "changed", heard: "방금 거 되돌려 줘", say: "'문의하기 버튼 고치기' 이슈를 다시 올렸어요.", wav: "say_changed", change: did("undo", "'문의하기 버튼 고치기' 이슈를 다시 올렸어요."), send: [file("rec:456", "recording", o.id)], listen_ms: 0 }; },
   no_sms: () => ({ kind: "answer", heard: "어제 은행에서 온 문자 뭐야?", say: "문자를 볼 수 있게 허용해 주시면 찾아 드릴게요.", wav: "say_unknown", needs: ["messages"], listen_ms: 0 }),
   no_three: () => ({ kind: "answer", heard: "박서준 과장이랑 통화한 거 이슈로 올려 줘", say: "통화 기록과 통화 녹음, 받은 파일을 볼 수 있게 허용해 주세요.", wav: "say_unknown", needs: ["calls", "recordings", "files"], listen_ms: 0 }),
   no_all: () => ({ kind: "answer", heard: "내 폰에서 박서준 과장 찾아 줘", say: "폰 안을 볼 수 있게 허용해 주세요.", wav: "say_unknown", needs: ["contacts", "messages", "calls", "recordings", "photos", "files", "voice"], listen_ms: 0 }),
@@ -212,7 +215,7 @@ async function voice(req, res, p, part) {
     const f = parts(raw, req.headers["content-type"] || ""); const data = JSON.parse(f.data || "{}"); const t = turns.get(id);
     const attached = Object.entries(f).filter(([, v]) => v?.data).map(([k, v]) => [k, v.file, v.data.length]);
     note({ kind: "found", id, key: data.key, right: data.key === t?.look?.key, locked: data.locked, answers: data.answers, attached, waited: t?.lookAt ? Date.now() - t.lookAt : null, down: foundDown > 0 });
-    if (foundDown > 0) { foundDown--; return req.destroy(); }
+    if (foundDown > 0) { foundDown--; return req.socket.destroy(); }
     if (foundGone || !t) { if (t) Object.assign(t, { look: null, status: "failed", kind: "failed", clip: null }); return send(res, 409, { message: "기다리는 것이 없어요." }); }
     if (!t.look || data.key !== t.look.key) return send(res, 200, { data: shown(t) });
     const { plan, sent } = t; nextLook(t);

@@ -8,7 +8,7 @@ VIEWS = [
     ("big", 1080, 2340, 480, False, 1.3),
     ("huge", 1080, 2340, 480, True, 2.0),
 ]
-CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added", "letter", "no_three", "no_ask")
+CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added", "letter", "bank_long", "no_three", "no_ask")
 NEEDS = ("button_voice_need_first", "button_voice_need_second", "button_voice_need_third")
 
 
@@ -43,10 +43,10 @@ begin()
 adb("root")
 time.sleep(2)
 boot_wait()
-ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added", "letter", "no_three", "no_ask"]})
+ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added", "letter", "bank_long", "no_three", "no_ask"]})
 more = call("/make", {"kinds": ["unsure"]})
 done = call("/make", {"kinds": ["changed"]})
-turns = dict(zip(["answer", "list", "change", "money", "created", "added", "letter", "no_three", "no_ask"], ids), unsure=more[0], changed=done[0])
+turns = dict(zip(["answer", "list", "change", "money", "created", "added", "letter", "bank_long", "no_three", "no_ask"], ids), unsure=more[0], changed=done[0])
 
 for name, width, height, density, night, font in VIEWS:
     dress(width, height, density, night, font)
