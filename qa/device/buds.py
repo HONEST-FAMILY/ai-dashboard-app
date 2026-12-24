@@ -45,9 +45,6 @@ def fit():
     for name, text in texts.items():
         info(name, re.findall(r'<module name="[^"]+"|href="[^"]+"|<devicePort tagName="[^"]+"', text))
     where = next((name for name, text in texts.items() if '<module name="r_submix"' in text), None)
-    main = next((name for name, text in texts.items() if "<audioPolicyConfiguration" in text), None)
-    if main:
-        print(texts[main][:5000], flush=True)
     if not where:
         return False
     text = texts[where]
@@ -68,9 +65,16 @@ def fit():
     return "QA Buds" in shell("dumpsys media.audio_policy")
 
 
+how = [""]
+
+
 def plug(on):
     path = shell("pm path com.honestfamily.player").replace("package:", "")
-    return shell(f"CLASSPATH={path} app_process /system/bin com.honestfamily.player.Plug {'on' if on else 'off'} le {NAME} 2>&1 | tail -4")
+    return shell(f"CLASSPATH={path} app_process /system/bin com.honestfamily.player.Plug {'on' if on else 'off'} le {NAME} {how[0]} 2>&1 | tail -6")
+
+
+def seen():
+    return "26:" + NAME in ear("list")
 
 
 def reacts(tries=3):
@@ -108,11 +112,18 @@ if not check("소리 설정에 가짜 버즈 자리를 더함", fit()):
 shell(f"am start-foreground-service -n com.honestfamily.player/.PlayerService --ei door {DOOR}")
 time.sleep(2)
 info("꽂기", plug(True))
+time.sleep(1)
 info("앱들이 보는 장치", ear("list"))
-info("소리 정책", shell("dumpsys media.audio_policy | head -60"))
+if not seen():
+    info("뽑기", plug(False))
+    how[0] = "policy"
+    info("다르게 꽂기", plug(True))
+    time.sleep(1)
+    info("앱들이 보는 장치", ear("list"))
+info("소리 정책", shell("dumpsys media.audio_policy | grep -iE 'buds|ble_headset|submix' | head -30"))
 info("오디오 서비스", shell("dumpsys audio | grep -iE 'buds|ble_headset|communication' | head -30"))
-if not check("가짜 버즈가 연결됨", "26:" + NAME in ear("list"), ear("list")):
-    info("소리 기록", shell("logcat -d | grep -iE 'APM|AudioPolicy|AudioFlinger|AS.AudioDevice|submix|DevicesFactory' | tail -60"))
+if not check("가짜 버즈가 연결됨", seen(), ear("list")):
+    info("소리 기록", shell("logcat -d | grep -iE 'APM_|AudioPolicy|AudioFlinger|AS.AudioDevice|submix|DevicesFactory|AudioSystem' | grep -v getService | tail -60"))
     finish()
 info("버즈 마이크 소리", ear("hum 8"))
 info("뽑기", plug(False))
