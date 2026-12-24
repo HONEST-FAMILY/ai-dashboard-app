@@ -95,8 +95,11 @@ def scene(work):
 
 
 def shade():
-    shell("cmd statusbar expand-notifications")
-    time.sleep(1.8)
+    for _ in range(3):
+        shell("cmd statusbar expand-notifications")
+        if until(lambda: find(TITLE), 6, 0.5):
+            break
+    time.sleep(0.7)
 
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
@@ -179,13 +182,14 @@ def face(name, width, height, density, night, font):
         check(f"{name}: 알림이 보임", row, texts()[:12])
         tap(row)
         check(f"{name}: 누르면 까는 방법이 열림", opened(GUIDE), on_top())
-        time.sleep(1.5)
+        until(lambda: find("맥미니가 워치에 대신", part=True), 10, 0.5)
+        time.sleep(0.5)
         shot(f"n_{name}_1_guide")
         seen = texts()
         wrong = outside(width, height)
         check(f"{name}: 지금 버전과 새 버전이 맨 위에 나옴", TITLE in seen and "지금 2.0 → 새 버전 2.1" in seen, seen)
         check(f"{name}: 알림은 눌러서 사라짐", WATCH not in told(), told())
-        steps = [reach(part, width, height, True) for part in ("같은 와이파이", "무선", "워치 새 버전 깔아 줘", "꺼도 돼요")]
+        steps = [reach(part, width, height, True) for part in ("같은 와이파이", "‘설정’", "워치 새 버전 깔아 줘", "꺼도 돼요")]
         check(f"{name}: 차례 네 줄이 다 있음", all(steps), [s and s["text"] for s in steps])
         command = reach(COMMAND, width, height)
         wrong += outside(width, height)
@@ -197,8 +201,11 @@ def face(name, width, height, density, night, font):
         clip = copied()
         check(f"{name}: 복사를 누르면 명령이 복사됨", clip == ("open", COMMAND), clip)
         check(f"{name}: 복사한 뒤에도 그 화면 그대로", opened(GUIDE), on_top())
-        small = find("폰에서 직접 깔아 보기")
-        check(f"{name}: 맨 아래에 두 번째 방법 단추", small and box(small)[3] <= height, small and box(small))
+        until(lambda: "ClipboardOverlay" not in shell("dumpsys window windows | grep 'Window #'"), 20, 1)
+        small = reach("폰에서 직접 깔아 보기", width, height)
+        shot(f"n_{name}_3_bottom")
+        lowest = max((box(n)[3] for n in nodes() if n.get("package") == APP and n.get("text") and n["text"] != "폰에서 직접 깔아 보기"), default=0)
+        check(f"{name}: 맨 아래에 두 번째 방법 단추", small and lowest <= box(small)[1] and box(small)[3] <= height, [small and box(small), lowest])
         tap(small)
         check(f"{name}: 누르면 폰에서 까는 화면이 열림", opened(INSTALL), on_top())
         time.sleep(1)

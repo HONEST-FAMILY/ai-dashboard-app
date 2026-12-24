@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apk
-          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'qa/wear/probe/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
       - &java
         if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
@@ -95,6 +95,7 @@ jobs:
           "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext
           "$BT/aapt2" dump xmltree --file AndroidManifest.xml $R | grep -i cleartext | grep -q '=false' && echo "PASS 보통 빌드는 암호화 안 된 연결을 막음" || echo "FAIL 보통 빌드의 연결 설정"
           mkdir -p /tmp/x && unzip -q -o $R 'classes*.dex' -d /tmp/x && (strings -a /tmp/x/*.dex | grep -m1 'api.dashboard.honest-family.com' && ! strings -a /tmp/x/*.dex | grep -q '10.0.2.2' && echo "PASS 보통 빌드는 실제 주소를 씀" || echo "FAIL 보통 빌드의 주소")
+          mkdir -p wear/src/release && cp -R qa/wear/probe/. wear/src/release/
           gradle :wear:assembleRelease -PapiBase=http://10.0.2.2:18929/api --console=plain
           mkdir -p "$HOME/.android"; [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
           "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out apk/wear-release.apk $R
@@ -118,7 +119,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: apk
-          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
+          key: wear-${{ env.KIND }}-${{ hashFiles('wear/**', 'qa/wear/probe/**', 'build.gradle', 'settings.gradle', 'gradle.properties') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |

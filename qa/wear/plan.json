@@ -4,16 +4,6 @@
    "size": 454,
    "part": "version",
    "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "tour-a",
-   "os": "w6"
   }
  ],
  "release": [

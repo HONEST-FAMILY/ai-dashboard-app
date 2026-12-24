@@ -55,6 +55,20 @@ def twice():
     info("처음부터 열리는 시간(ms)", times)
 
 
+def version():
+    front()
+
+    def look():
+        key = f"k{int(time.time() * 1000)}"
+        shell(f"am broadcast -n {PKG}/com.honestfamily.dashboard.wear.RawProbeReceiver --es key {key}")
+        got = until(lambda: re.search(rf"{key} (.*)", shell("logcat -d -s QaProbe:I")), 40, 1)
+        return got[1] if got else ""
+
+    seen = until(lambda: (lambda raw: raw if "/hf/watch" in raw else "")(look()), 40, 2) or look()
+    check("R8 로 줄인 앱도 폰이 볼 자리에 워치 버전을 써 둠", re.search(r"/hf/watch \[[^\]]*2\.1", seen) and "code" in seen, seen)
+
+
 step(whole)
+step(version)
 step(twice)
 finish()
