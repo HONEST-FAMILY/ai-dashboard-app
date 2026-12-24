@@ -401,7 +401,7 @@ class Chat:
 
 
 def tidy():
-    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, delay=1500, busy_cancel=False, begun=False, ago=0, alarms_down=False)
+    ctl(script=[], down=False, refuse=0, speech="ok", limit=False, signed_out=False, delay=1500, busy_cancel=False, begun=False, ago=0, alarms_down=False)
     shell("cmd statusbar collapse")
     if not settled(45):
         info("아직 안 끝남", words())

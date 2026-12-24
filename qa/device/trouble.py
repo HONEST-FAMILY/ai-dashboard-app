@@ -149,6 +149,27 @@ def limit():
 
 
 @scene
+def signed_out():
+    t = Chat("t12_signed_out", signed_out=True)
+    t.call()
+    t.say("order")
+    thinking = t.at("order")
+    t.wait("answering", seconds=12)
+    open_card()
+    shown = card()
+    shot("t12_signed_out")
+    t.end()
+    check("로그인이 풀리면 앱을 열어 로그인하라고 보임", "로그인" in shown.get("title", ""), shown)
+    spoken = loud(t.x, t.said.get("working", (thinking + 1, 0))[0] + 1.7, len(t.x) / RATE)
+    check("로그인이 풀렸다고 소리로도 알려 줌", spoken > 1.0, [f"소리가 난 시간 {spoken}초", t.said])
+    check("하신 말은 지우지 않고 맡아 둠", len(waiting_files()) == 1, waiting_files())
+    since = int(time.time() * 1000)
+    ctl(signed_out=False, script=["created"])
+    late = stored(since, 150)
+    check("다시 로그인되면 맡아 둔 말을 보냄", late and until(lambda: not waiting_files(), 20), [late, waiting_files()])
+
+
+@scene
 def limit_buttons():
     t = Chat("t11_limit_buttons", "change")
     t.call()

@@ -6,7 +6,7 @@ fs.mkdirSync(out + "up", { recursive: true });
 const sound = (name) => fs.readFileSync(here + `sounds/${name}.wav`);
 const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf("data") + 8); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, late = "2919", busyCancel = false, begun = false, ago = 0;
+let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, signedOut = false, late = "2919", busyCancel = false, begun = false, ago = 0;
 let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
 let turnNo = 0, changeNo = 0;
 const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
@@ -197,6 +197,7 @@ async function voice(req, res, p, part) {
   }
   if (p === "/api/voice/turns/cancel") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "voice", p, client: b.client_id }); const t = [...turns.values()].find((x) => x.client_id === b.client_id); if (busyCancel) return send(res, 200, { data: shown(makeTurn("already", { client_id: b.client_id })) }); if (t?.order) Object.assign(orders.get(t.order.id), { status: "cancelled", clip: "cancelled", say: null, listen_ms: 0 }); return send(res, 200, { data: t ? { ...shown(t), kind: "cancelled", clip: "cancelled", say: null, listen_ms: 0 } : null }); }
   const f = parts(raw, req.headers["content-type"] || ""); const reply = /^\/api\/voice\/changes\/\d+\/reply$/.test(p);
+  if (signedOut) return send(res, 401, { message: "Unauthenticated." });
   const file = `${Date.now()}_${reply ? "reply" : "turn"}.aac`;
   if (f.audio) fs.writeFileSync(out + "up/" + file, f.audio.data);
   note({ kind: "voice", p, who: (req.headers.authorization || "").replace("Bearer ", ""), client: f.client_id, talk: f.talk_id, spoken: f.spoken_at, trigger: f.trigger, cut: f.cut, late: f.late, screen: f.screen, ears: f.ears, learned: f.learned, match: f.match, match_ms: f.match_ms, own_match: f.own_match, asker_match: f.asker_match, asker_ms: f.asker_ms, loud: f.loud, mic: f.mic, alarms: f.alarms, text: f.text, bytes: f.audio?.data.length, file });
@@ -215,8 +216,8 @@ async function api(req, res) {
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
-    if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; busyCancel = false; begun = false; alarmsDown = false; }
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("signed_out" in c) signedOut = c.signed_out; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
+    if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; signedOut = false; busyCancel = false; begun = false; alarmsDown = false; }
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
   if (p === "/log") return send(res, 200, log);
@@ -230,6 +231,7 @@ async function api(req, res) {
   if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await wait(100); return send(res, 200, commands.shift() || {}); }
   if (p === "/version.json") return version ? send(res, 200, version) : send(res, 404, {});
   if (p.startsWith("/api/voice/")) return voice(req, res, p, url.searchParams.get("part"));
+  if (p === "/api/auth/widget-token") note({ kind: "renew", who: (req.headers.authorization || "").replace("Bearer ", "") });
   if (p === "/api/auth/widget-token") return send(res, 200, { success: true, data: { token: "test-widget" } });
   if (p === "/api/fitness/live" && req.method === "POST") { const b = JSON.parse((await body(req)).toString()); live = b; note({ kind: "live", body: b }); return send(res, 200, { success: true, data: { live: b } }); }
   await body(req);
