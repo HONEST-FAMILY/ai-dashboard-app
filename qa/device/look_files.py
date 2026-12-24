@@ -70,10 +70,10 @@ def killed():
     again = until(lambda: ups(t.since, 200), 150, 1)
     check("올리는 중에 앱을 강제로 꺼도 다시 켜면 처음부터 다시 올림", (not cut or not cut[0]["whole"]) and again and again[0]["sha"] == sha(3_000_000), [cut, again])
     time.sleep(3)
-    before = len(ups(t.since))
+    before = len(ups(t.since, 200))
     open_card(server()["turns"][-1]["id"])
     time.sleep(6)
-    check("그 답을 다시 열어도 또 올리지 않음", len(ups(t.since)) == before, ups(t.since))
+    check("그 답을 다시 열어도 또 올리지 않음", len(ups(t.since, 200)) == before, ups(t.since))
     back()
     home()
 
