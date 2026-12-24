@@ -109,4 +109,37 @@ class AskTest {
         assertTrue(Who(listOf("씨"), emptyList()).inText().packed.size <= 1)
         assertTrue(Who(emptyList(), listOf("0212345678")).inText().empty)
     }
+
+    @Test
+    fun `a surname with a title is looked for the way it is said`() {
+        fun packed(name: String) = Who(listOf(name), emptyList()).inText().packed
+        assertEquals(listOf("이대리"), packed("이 대리"))
+        assertEquals(listOf("오과장"), packed("오 과장"))
+        assertEquals(listOf("김대리"), packed("김 대리님"))
+        assertEquals(listOf("가온테크이대리", "가온테크", "이대리"), packed("가온테크 이 대리"))
+        assertEquals(listOf("세무사"), packed("세무사님"))
+        assertTrue(Who(listOf("세무사님"), emptyList()).inText(vague = false).empty)
+        assertFalse(Who(listOf("이 대리"), emptyList()).inText(vague = false).empty)
+    }
+
+    @Test
+    fun `places are looked for in people and in letters`() {
+        fun place(name: String) = Who(listOf(name), emptyList()).place
+        listOf("은행", "국민은행", "국민 은행", "택배", "택배 기사님", "카드", "카드사", "병원", "하나치과").forEach { assertTrue(it, place(it)) }
+        listOf("김휘균", "이 대리", "엄마", "가온테크").forEach { assertFalse(it, place(it)) }
+        fun packed(name: String) = Who(listOf(name), emptyList()).inText().packed
+        assertEquals(listOf("카드"), packed("카드사"))
+        assertEquals(listOf("택배"), packed("택배회사"))
+        assertEquals(listOf("택배"), packed("택배 기사님"))
+        assertEquals(listOf("신한카드"), packed("신한 카드"))
+    }
+
+    @Test
+    fun `a word that only says the name again does not narrow the letters`() {
+        assertTrue(ask("""{"who":{"names":["은행"]},"words":["은행"]}""").words.isEmpty())
+        assertTrue(ask("""{"who":{"names":["국민 은행"]},"words":["은행"]}""").words.isEmpty())
+        assertEquals(listOf("은행", "입금"), ask("""{"who":{"names":["은행"]},"words":["은행","입금"]}""").words)
+        assertEquals(listOf("은행"), ask("""{"words":["은행"]}""").words)
+        assertEquals(listOf("견적"), ask("""{"who":{"phones":["01012345678"]},"words":["견적"]}""").words)
+    }
 }

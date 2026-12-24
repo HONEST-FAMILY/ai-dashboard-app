@@ -153,13 +153,7 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun messages(): JSONObject {
         val messages = Messages(read, people) { Notices.letters(context, people) }
-        val rows = ArrayList<Triple<Letter, Person?, String?>>()
-        val found = each(
-            person = { person -> messages.find(ask, person.phones.toSet(), names = setOf(Called.of(person.name).whole)).forEach { rows.add(Triple(it, person, null)) } },
-            number = { phones -> messages.find(ask, phones).forEach { rows.add(Triple(it, null, "phone")) } },
-            text = { said -> messages.find(ask, null, said).forEach { rows.add(Triple(it, null, "text")) } },
-            anyone = { messages.find(ask, null).forEach { rows.add(Triple(it, null, null)) } },
-        )
+        val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
         val shown = rows.distinctBy { it.first.ref }.sortedByDescending { it.first.at }
         val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
@@ -168,13 +162,7 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun calls(): JSONObject {
         val calls = Calls(read, people, true, LookPermissions.granted(context, "recordings"))
-        val rows = ArrayList<Triple<Call, Person?, String?>>()
-        val found = each(
-            person = { person -> calls.find(ask, person.phones.toSet()).forEach { rows.add(Triple(it, person, null)) } },
-            number = { phones -> calls.find(ask, phones).forEach { rows.add(Triple(it, null, "phone")) } },
-            text = { said -> calls.find(ask, null, said).forEach { rows.add(Triple(it, null, "text")) } },
-            anyone = { calls.find(ask, null).forEach { rows.add(Triple(it, null, null)) } },
-        )
+        val (found, rows) = each<Call>({ it.phone }) { phones, said, _ -> calls.find(ask, phones, said) }
         val shown = rows.distinctBy { it.first.id }.sortedByDescending { it.first.at }
         val tapes = calls.tapesOf(shown.map { it.first })
         return answer(found, shown.map { (one, person, by) -> Answers.call(one, calls.name(one), person, tapes[one.id], by) }, calls.seen(ask))
@@ -196,18 +184,27 @@ private class Search(private val context: Context, private val read: Reader, pri
         return answer
     }
 
-    private fun each(person: (Person) -> Unit, number: (Set<String>) -> Unit, text: (Needles) -> Unit, anyone: () -> Unit): List<Person> {
+    private fun <T> each(phone: (T) -> String, find: (Set<String>?, Needles, Set<String>) -> List<T>): Pair<List<Person>, List<Triple<T, Person?, String?>>> {
+        val rows = ArrayList<Triple<T, Person?, String?>>()
+        val any = Needles(emptyList())
         val who = ask.who
         if (who == null) {
-            anyone()
-            return emptyList()
+            find(null, any, emptySet()).forEach { rows.add(Triple(it, null, null)) }
+            return emptyList<Person>() to rows
         }
         val found = persons(who)
-        found.take(NEAREST).filter { it.phones.isNotEmpty() }.forEach(person)
+        val near = found.take(NEAREST).filter { it.phones.isNotEmpty() }
+        near.forEach { person -> find(person.phones.toSet(), any, setOf(Called.of(person.name).whole)).forEach { rows.add(Triple(it, person, null)) } }
         val strange = who.phones.map { PhoneNumbers.normalize(it) }.filter { it.isNotEmpty() && found.none { one -> it in one.phones } }.toSet()
-        if (strange.isNotEmpty()) number(strange)
-        if (found.isEmpty()) who.inText().takeIf { !it.empty }?.let(text)
-        return found
+        if (strange.isNotEmpty()) find(strange, any, emptySet()).forEach { rows.add(Triple(it, null, "phone")) }
+        val sure = found.firstOrNull()?.takeIf { it.score >= NameMatch.STRONG }
+        val said = who.inText(vague = sure == null)
+        if (!said.empty && (sure == null || who.place || rows.none { it.second == sure })) {
+            val others = if (found.size > NEAREST) people.named(said) - near.flatMap { it.phones }.toSet() else emptySet()
+            val written = find(null, said, emptySet()) + if (others.isEmpty()) emptyList() else find(others, any, emptySet())
+            written.forEach { one -> rows.add(Triple(one, found.firstOrNull { phone(one) in it.phones }, "text")) }
+        }
+        return found to rows
     }
 
     private fun answer(found: List<Person>, rows: List<JSONObject>, seen: Pair<Int, Long?>, why: String? = null): JSONObject =

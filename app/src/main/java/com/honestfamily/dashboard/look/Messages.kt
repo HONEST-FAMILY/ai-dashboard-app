@@ -62,18 +62,19 @@ class Messages(private val read: Reader, private val people: People, private val
     fun last(phones: Set<String>): Map<String, Long> {
         val found = HashMap<String, Long>()
         if (phones.isEmpty()) return found
+        val enough = minOf(phones.size, People.FEW)
         fun offer(phone: String, at: Long) {
             if (phone in phones && at > (found[phone] ?: 0L)) found[phone] = at
         }
         val mine = HashMap<Long, String>()
         threads.forEach { (id, numbers) -> numbers.singleOrNull()?.takeIf { it in phones }?.let { mine[id] = it } }
-        read.rows(SMS, listOf("address", "date", "thread_id"), Where().among("type", listOf(1)).like(listOf("address"), tails(phones)), "date DESC") { row ->
+        read.rows(SMS, listOf("address", "date", "thread_id"), Where().among("type", listOf(1)).near("address", phones), "date DESC") { row ->
             val phone = Letters.number(row.getString(0))
             if (phone in phones) {
                 offer(phone, row.getLong(1))
                 mine.putIfAbsent(row.getLong(2), phone)
             }
-            found.size < phones.size
+            found.size < enough
         }
         val unsure = if (threads.isEmpty()) phones.filter { it !in mine.values }.take(People.MOST).flatMap { threadsBy(it).orEmpty() }.toSet() - mine.keys else emptySet()
         if (mine.isNotEmpty() || unsure.isNotEmpty()) {
@@ -86,13 +87,13 @@ class Messages(private val read: Reader, private val people: People, private val
                     offer(phone, row.getLong(1) * 1000)
                     seen.add(phone)
                 }
-                seen.size < phones.size
+                seen.size < enough
             }
         }
         val address = chat.address
         val type = chat.type
         if (chat.usable && address != null && type != null) {
-            read.rows(CHAT, chat.columns, Where().among(type, listOf(1)).like(listOf(address), tails(phones)), "${chat.date} DESC") { row ->
+            read.rows(CHAT, chat.columns, Where().among(type, listOf(1)).near(address, phones), "${chat.date} DESC") { row ->
                 offer(Letters.number(chat.text(row, address)), millis(chat.long(row, chat.date)))
                 true
             }
@@ -154,7 +155,7 @@ class Messages(private val read: Reader, private val people: People, private val
 
     private fun sms(ask: Ask, phones: Set<String>?, said: Needles, words: Needles): List<Letter> {
         val where = smsWhere(ask)
-        phones?.let { where.like(listOf("address"), tails(it)) }
+        phones?.let { where.near("address", it) }
         where.like(listOf("address", "body"), said.likes()).like(listOf("body"), words.likes())
         val found = ArrayList<Letter>()
         read.rows(SMS, listOf("_id", "address", "body", "date", "type"), where, "date DESC") { row ->
@@ -253,7 +254,7 @@ class Messages(private val read: Reader, private val people: People, private val
         val type = table.type
         if (!table.usable || address == null || date == null || type == null) return emptyList()
         val where = Where().among(type, boxes(ask)).and("(($date >= ? AND $date <= ?) OR ($date >= ? AND $date <= ?))", ask.from, ask.to, ask.from / 1000, ask.to / 1000)
-        phones?.let { where.like(listOf(address), tails(it)) }
+        phones?.let { where.near(address, it) }
         table.body?.let { where.like(listOf(address, it), said.likes()).like(listOf(it), words.likes()) }
         val found = ArrayList<Letter>()
         read.rows(uri, table.columns, where, "$date DESC") { row ->
@@ -282,7 +283,7 @@ class Messages(private val read: Reader, private val people: People, private val
 
     private fun threadsOf(phones: Set<String>): Mine {
         val ids = threads.filterValues { numbers -> numbers.any { it in phones } }.keys.toHashSet()
-        read.rows(SMS, listOf("address", "thread_id"), Where().like(listOf("address"), tails(phones))) { row ->
+        read.rows(SMS, listOf("address", "thread_id"), Where().near("address", phones)) { row ->
             if (Letters.number(row.getString(0)) in phones) ids.add(row.getLong(1))
             true
         }
@@ -335,7 +336,8 @@ class Messages(private val read: Reader, private val people: People, private val
 
     private fun way(ask: Ask, out: Boolean): Boolean = ask.way == Ask.ANY || (ask.way == Ask.OUT) == out
 
-    private fun tails(phones: Set<String>): Set<String> = phones.map { "%" + Letters.tail(it) }.toSet()
+    private fun Where.near(column: String, phones: Set<String>): Where =
+        if (phones.size > People.FEW) this else like(listOf(column), phones.map { "%" + Letters.tail(it) }.toSet())
 
     private fun millis(at: Long): Long = if (at in 1 until SECONDS_END) at * 1000 else at
 

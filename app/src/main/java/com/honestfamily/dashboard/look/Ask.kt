@@ -5,12 +5,25 @@ import org.json.JSONObject
 
 data class Who(val names: List<String>, val phones: List<String>) {
     val empty: Boolean get() = names.isEmpty() && phones.isEmpty()
+    val place: Boolean get() = names.any { name -> Needles.pack(name).let { said -> PLACES.any { it in said } } }
 
-    fun inText(): Needles {
-        val said = names.map { Called.of(it).written }
-        val whole = said.map { it.joinToString("") }.filter { it.length >= 2 }
+    fun inText(vague: Boolean = true): Needles {
+        val said = names.map { Called.of(it) }.filter { vague || !it.nameless }.map { it.written }
+        val whole = said.map { it.joinToString("") }.filter { it.length >= 2 }.map { FIRM.replace(it, "$1") }
         val parts = said.filter { it.size > 1 }.flatten().filter { it.length >= 3 }
         return Needles(whole + parts)
+    }
+
+    fun says(word: String): Boolean = Needles.pack(word).let { said -> names.any { said in Needles.pack(it) } }
+
+    companion object {
+        private val FIRM = Regex("^(은행|카드|택배|보험|증권|통신|항공|캐피탈)(사|회사|업체)$")
+        private val PLACES = listOf(
+            "은행", "금고", "신협", "농협", "수협", "카드", "증권", "보험", "캐피탈", "택배", "우체국", "배달", "퀵", "병원", "의원", "치과", "약국", "보건소",
+            "학교", "대학", "학원", "유치원", "어린이집", "구청", "시청", "군청", "도청", "센터", "세무서", "국세청", "홈택스", "경찰", "법원", "공단", "공사",
+            "통신", "쇼핑", "마트", "백화점", "편의점", "호텔", "펜션", "항공", "여행사", "렌트카", "렌터카", "정비소", "주유소", "부동산", "관리사무소",
+            "관리실", "경비실", "식당", "카페", "미용실", "세탁소", "헬스장", "교회", "성당",
+        )
     }
 }
 
@@ -48,7 +61,7 @@ class Ask(
                 id = json.optString("id"),
                 what = json.optString("what"),
                 who = who?.takeIf { !it.empty },
-                words = texts(json.optJSONArray("words")),
+                words = texts(json.optJSONArray("words")).let { said -> if (who != null && said.all { who.says(it) }) emptyList() else said },
                 from = minOf(from, to),
                 to = maxOf(from, to),
                 way = word(json, "way"),

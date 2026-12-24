@@ -144,6 +144,87 @@ class NameMatchTest {
         assertTrue(score("한빛디자인 김민수", "한빛디자인 박보람") < 0.7)
     }
 
+    private fun family(said: String, name: String, company: String? = null): Double =
+        NameMatch.family(Called.of(said), Called.of(name), company?.let { Called.of(it) })
+
+    @Test
+    fun `a surname and a title find everyone with both`() {
+        listOf(
+            "이 대리" to "이준혁 대리", "이 대리" to "한컴 이소민 대리", "이대리님" to "이준혁대리", "이 대리" to "이대리님 가온테크",
+            "오 과장" to "오세진 과장(가온)", "김 대리님" to "김민서 대리", "문 팀장님" to "문정아 팀장", "서 대표님" to "꽃집 서동희 대표",
+            "서 대표님" to "서동희 대표이사", "강 교수님" to "강만석 교수님 한라대", "강 교수님" to "강만석 부교수", "양 실장님" to "성수 부동산 양실장",
+            "김 상무님" to "김철수 상무이사", "박 원장님" to "박보람 대표원장", "이 사장님" to "이민호 사장", "이사장님" to "이민호 사장님",
+            "김 부사장님" to "김철수 부사장", "최 PD님" to "최민재 피디", "유 주무관님" to "조달 유세라 주무관", "이 선배" to "이광호 선배",
+            "이 대리" to "이솔 대리",
+        ).forEach { (said, name) -> assertEquals("$said / $name", 0.96, score(said, name), 0.0) }
+        same("이 대리", "이대리님")
+        same("이대리", "이 대리")
+        same("이사장님", "이 사장")
+    }
+
+    @Test
+    fun `the title may be written with the company`() {
+        assertEquals(0.96, score("이 대리", "이준혁", company = "한컴 대리"), 0.0)
+        assertEquals(0.96, score("문 팀장님", "문정아", company = "디자인팀 팀장"), 0.0)
+        assertEquals(0.96, score("서 대표님", "서동희", company = "대표이사"), 0.0)
+        strong("세무사님", "이정미", company = "세무법인 한결 세무사")
+        assertEquals(0.0, score("한 대리", "김철수", company = "한빛샵 대리"), 0.0)
+    }
+
+    @Test
+    fun `the same surname with another title is only a last resort`() {
+        listOf("이 대리" to "이준혁 과장", "이대리" to "이대표", "김 사장님" to "김차장", "이 대리" to "이 과장", "오 과장" to "오세진", "김 대리님" to "박소율 대리", "이 대리" to "김이박").forEach { (said, name) ->
+            assertEquals("$said / $name", 0.0, score(said, name), 0.0)
+        }
+        assertEquals(0.64, family("이 대리", "이준혁 과장"), 0.0)
+        assertEquals(0.64, family("오 과장", "오세진"), 0.0)
+        assertEquals(0.0, family("김 대리님", "박소율 대리"), 0.0)
+        assertEquals(0.0, family("김휘균 대리", "김민수 대리"), 0.0)
+        assertEquals(0.0, family("대리님", "김민수 대리"), 0.0)
+    }
+
+    @Test
+    fun `a surname that sounds alike comes with the same title only`() {
+        alike("전 대리님", "정민수 대리")
+        alike("신 과장", "심우진 과장")
+        alike("최 팀장님", "채은수 팀장")
+        assertEquals(0.0, score("전 대리님", "정민수 과장"), 0.0)
+    }
+
+    @Test
+    fun `the company tells two people with one surname and title apart`() {
+        assertEquals(0.96, score("가온테크 이 대리", "이준혁 대리", company = "(주)가온테크"), 0.0)
+        assertEquals(0.96, score("가온테크 이대리님", "가온테크 이준혁 대리"), 0.0)
+        assertEquals(0.96, score("가온테크 이 대리", "이준혁", company = "가온테크 대리"), 0.0)
+        assertEquals(0.9, score("가온테크 이 대리", "이소민 대리"), 0.0)
+        assertEquals(0.8, score("가온테크 이 대리", "이소민 대리", company = "새벽유통"), 0.0)
+        assertEquals(0.8, score("가온테크 이 대리", "새벽유통 이소민 대리"), 0.0)
+        assertEquals(0.66, score("가온테크 이 대리", "김민수 과장", company = "가온테크"), 0.0)
+        assertEquals(0.8, family("가온테크 이 대리", "이도연 과장", "가온테크"), 0.0)
+        assertEquals(0.0, family("가온테크 이 대리", "이도연 과장", "새벽유통"), 0.0)
+    }
+
+    @Test
+    fun `a company and a title point at the one with that title`() {
+        assertEquals(0.96, score("새벽유통 대표님", "서동희", company = "새벽유통 대표"), 0.0)
+        assertEquals(0.96, score("새벽유통 대표님", "새벽유통 서동희 대표"), 0.0)
+        assertEquals(0.9, score("새벽유통 대표님", "정민수 과장", company = "새벽유통"), 0.0)
+        assertEquals(0.9, score("새벽유통 대표님", "정민수", company = "새벽유통"), 0.0)
+        assertEquals(0.96, score("휘균 대리님", "김휘균 대리"), 0.0)
+        assertEquals(0.9, score("휘균 대리님", "이휘균 과장"), 0.0)
+        same("하나치과 원장님", "하나치과")
+        same("최민 대리", "최민")
+    }
+
+    @Test
+    fun `a full name is not taken for a surname and a title`() {
+        same("박보람 이사장님", "박보람 이사장")
+        assertTrue(score("이 사장님", "박보람 이사장") <= 0.9)
+        assertEquals(0.0, score("박보람 이사장님", "이민호 사장"), 0.0)
+        same("김철수 상무이사", "김철수")
+        same("김휘균 책임연구원", "김휘균 책임")
+    }
+
     @Test
     fun `five thousand names are compared quickly`() {
         val first = "김이박최정강조윤장임한오서신권황안송류전"
