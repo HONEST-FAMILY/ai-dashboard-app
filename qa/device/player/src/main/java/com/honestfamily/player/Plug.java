@@ -7,6 +7,8 @@ import java.lang.reflect.Method;
 public class Plug {
     private static final int[] LE = {0x20000000, 0xA0000000};
     private static final int[] SCO = {0x20, 0x80000008};
+    private static final int FOR_MEDIA = 1;
+    private static final int FORCE_NONE = 0;
 
     public static void main(String[] args) throws Exception {
         boolean on = args[0].equals("on");
@@ -32,5 +34,6 @@ public class Plug {
             }
             System.out.println("plug " + (on ? "on " : "off ") + device);
         }
+        if (on) Class.forName("android.media.AudioSystem").getMethod("setForceUse", int.class, int.class).invoke(null, FOR_MEDIA, FORCE_NONE);
     }
 }

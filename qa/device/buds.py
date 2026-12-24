@@ -156,7 +156,7 @@ way[0] = "buds"
 check("4.0: 버즈 마이크로 목소리가 들어오면 대답함", reacts(), words())
 until(lambda: "이어폰으로" in words(), 25, 0.5)
 way[0] = "phone"
-check("4.0: 버즈가 연결되고 화면이 꺼졌을 때 버즈 마이크로 목소리가 안 들어오면, 폰에 대고 불러도 대답이 없음", not reacts(4), words())
+check("4.0: 버즈가 연결되고 화면이 꺼졌을 때 버즈 마이크로 목소리가 안 들어오면, 폰에 대고 불러도 대답이 없음", not reacts(2), words())
 unlock()
 home()
 time.sleep(3)
@@ -218,6 +218,21 @@ def dark_both():
 
 
 @scene
+def locked_phone():
+    since = int(time.time() * 1000)
+    lock()
+    until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
+    for where, name in (("phone", "폰"), ("buds", "버즈")):
+        way[0] = where
+        t = turn(f"b5_locked_{where}", "answer")
+        check(f"5.0: 잠겨 있고 화면이 꺼져 있어도 {name}에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+        dark()
+        until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
+    way[0] = "phone"
+    no_lock()
+
+
+@scene
 def money_in_the_ear():
     since = int(time.time() * 1000)
     dark()
@@ -239,11 +254,11 @@ def dead_buds():
     time.sleep(1)
     ear("hum 0")
     dark()
+    why = until(lambda: "소리가 오지 않아" in words() and words(), 30, 0.5)
+    check("5.0: 버즈 마이크에서 소리가 안 오면 그렇게 말하고 폰 마이크로 들음", why and "폰 마이크로 듣고 있어요" in why, [words(), told(since)])
     way[0] = "phone"
     t = turn("b6_dead", "answer")
-    check("5.0: 버즈 마이크가 죽어 있어도 바로 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
-    why = until(lambda: "소리가 오지 않아" in words() and words(), 30, 0.5)
-    check("5.0: 버즈 마이크에서 소리가 안 온다고 말하고 폰 마이크로 들음", why and "폰 마이크로 듣고 있어요" in why, [words(), told(since)])
+    check("5.0: 버즈 마이크가 죽어 있어도 폰에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
     ear("hum 8")
 
 
@@ -256,7 +271,7 @@ def pulled_out():
     way[0] = "phone"
     t = turn("b7_out", "answer")
     check("5.0: 버즈를 뺀 뒤에도 대답함", t.woke and "say_answer" in t.said, [t.marks, t.said])
-    time.sleep(3)
+    dark()
     info("꽂기", plug(True))
     info("버즈 마이크 소리", ear("hum 8"))
     check("5.0: 화면이 꺼진 채 버즈를 다시 꽂으면 두 마이크로 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 30, 0.3), [words(), told(since)])

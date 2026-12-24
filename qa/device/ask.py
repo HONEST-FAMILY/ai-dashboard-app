@@ -43,6 +43,101 @@ def aside():
     check("딴 이야기 때문에 알림이 바뀌지 않음", notice(2935, "장보기와 치과") and not notice(2933), notices())
 
 
+LETTER = "안녕하세요, 자료는 금요일까지 보내 드릴게요."
+
+
+@scene
+def letter():
+    helper()
+    t = Chat("q13_letter", "letter", "letter_heard")
+    t.call()
+    t.say("today")
+    t.wait("answering")
+    open_card()
+    shown = card()
+    shot("q13_letter")
+    check("보낼 말은 따로 상자에 복사 단추와 함께 보이고, 위에는 그 앞말만 보임", shown.get("title") == "이렇게 보내시면 돼요." and shown.get("draft") == LETTER and shown.get("copy") == "복사", shown)
+    t.say("no")
+    t.wait("waiting", "resting", "off")
+    time.sleep(2.7)
+    stays = showing()
+    shown = card()
+    press("copy", seen=True)
+    said = toasted("복사했어요")
+    kept = copied()
+    t.end()
+    check("귀로는 보낼 말까지 다 읽어 줌", "say_draft" in t.said, t.said)
+    check("됐다고 해도 상자가 그대로 있고 카드가 금방 안 닫힘", stays and shown.get("draft") == LETTER, [stays, shown])
+    check("복사를 누르면 보낼 말만 복사되고 복사했다고 알려 줌", said and kept == ("open", LETTER), [said, kept])
+    got = notice(2935, "이렇게 보내시면")
+    raw = shell("dumpsys notification --noredact | grep -c '금요일까지'")
+    check("알림에는 보낼 말이 없고, 누르면 복사할 수 있다고 적힘", got and "금요일" not in got[0]["title"] + got[0]["text"] and raw.strip() == "0", [got, raw])
+
+
+@scene
+def letter_waved_off():
+    t = Chat("q14_letter_off", "letter", "letter_off")
+    t.call()
+    t.say("today")
+    t.say("no")
+    t.wait("answering")
+    open_card()
+    t.wait("waiting", "resting", "off")
+    time.sleep(3)
+    stays = showing()
+    shown = card()
+    shot("q14_letter_off")
+    left = closed()
+    t.end()
+    check("그대로 두겠다고 한 뒤에도 보낼 말 상자가 남고, 답 카드만큼 있다가 닫힘", "kept" in t.said and stays and shown.get("draft") == LETTER and shown.get("title") == "그대로 뒀어요" and left, [t.said, stays, shown, left])
+
+
+@scene
+def letter_locked():
+    helper()
+    lock()
+    t = Chat("q15_letter_locked", "letter_money")
+    t.call()
+    t.say("money")
+    t.end()
+    shown = card()
+    if not shown.get("first"):
+        open_card(server()["turns"][-1]["id"])
+        shown = card()
+    seen = " ".join(texts())
+    shot("q15_letter_locked")
+    check("잠긴 화면에는 돈이 든 보낼 말이 안 보임", locked() and "draft" not in shown and "copy" not in shown and "3만" not in seen, shown)
+    press("first")
+    time.sleep(1.5)
+    enter_pin()
+    shown = card()
+    press("copy", seen=True)
+    kept = copied()
+    check("잠금을 풀면 보이고, 복사한 돈 이야기는 폰이 미리 보여 주지 않게 표시함", shown.get("title") == "모임 전날 보내 보세요." and "3만 원" in shown.get("draft", "") and kept[0] == "secret" and "3만 원" in kept[1], [shown, kept])
+    no_lock()
+
+
+@scene
+def still_open():
+    t = Chat("q16_still_open", "change")
+    t.call()
+    t.say("move")
+    t.wait("hearing")
+    open_card()
+    before = card()
+    t.wait("waiting", "resting", "off")
+    shown = card()
+    shot("q16_still_open")
+    t.end()
+    line = "아직 안 했어요. 지금 누르면 해 드려요"
+    check("대답이 없으면 아직 안 했고 지금 누르면 된다고 카드에 적음", "kept" in t.said and before.get("more", line) != line and shown.get("more") == line and (shown.get("first"), shown.get("second")) == ("옮기기", "안 하기"), [t.said, before, shown])
+    press("first")
+    done = until(lambda: server()["changes"][-1]["status"] == "done", 8)
+    after = card()
+    check("그때 누르면 되고, 그 줄은 사라짐", done and "옮겼어요" in after.get("title", "") and "more" not in after, [server()["changes"][-1]["status"], after])
+    back()
+
+
 @scene
 def waved_away():
     t = Chat("q12_waved", "answer", "waved")

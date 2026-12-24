@@ -286,6 +286,11 @@ class VoiceService : Service(), TalkHost {
         later { tell(order) }
     }
 
+    fun confirm(clip: String) {
+        hush()
+        later { speaking { speaker.play(clip) } }
+    }
+
     fun press(next: Press): Boolean = synchronized(pressing) {
         if (!pressable || interrupted || closing) return false
         VoiceCenter.change { it.copy(pressing = true, note = null) }

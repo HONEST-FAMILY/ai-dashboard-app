@@ -100,6 +100,84 @@ def cancel_locked():
 
 
 @scene
+def put_back():
+    t = Chat("o9_put_back", "created")
+    t.call()
+    t.say("order")
+    t.wait("answering")
+    open_card()
+    t.wait("waiting", "resting", "off")
+    press("second")
+    gone = until(lambda: last()["status"] == "cancelled", 8)
+    time.sleep(1.5)
+    shown = card()
+    shot("o9_put_back")
+    t.end()
+    check("대화가 끝난 카드에서 등록 취소를 누르면 취소했다고 말하고 되돌리기와 확인을 보여 줌", gone and "cancelled" in t.said and shown.get("title") == "취소했어요" and (shown.get("first"), shown.get("second")) == ("확인", "되돌리기"), [gone, t.said, shown])
+    press("second")
+    asked = until(lambda: t.posts("/undo"), 8, 0.5)
+    time.sleep(1)
+    shown = card()
+    check("되돌리기를 누르면 다시 올릴지 물음", asked and "다시 올릴까요" in shown.get("title", "") and shown.get("first") == "다시 올리기", [asked, shown])
+    check("앞의 값이 없는 줄에는 화살표가 없음", "우리회사 홈페이지" in shown["rows"], shown)
+    back()
+
+
+@scene
+def cancel_while_heard():
+    t = Chat("o10_cancel_heard", "created")
+    t.call()
+    t.say("order")
+    t.wait("answering")
+    open_card()
+    t.wait("hearing")
+    press("second")
+    gone = until(lambda: last()["status"] == "cancelled", 8)
+    t.wait("hearing")
+    shown = card()
+    shot("o10_cancel_heard")
+    t.end()
+    check("듣는 중에 등록 취소를 눌러도 취소했다고 말하고 되돌리기와 확인을 보여 줌", gone and "cancelled" in t.said and shown.get("title") == "취소했어요" and (shown.get("first"), shown.get("second")) == ("확인", "되돌리기"), [gone, t.said, shown])
+    check("취소한 이슈는 시작시키지 않음", not t.posts("/start"), t.posts("/orders/"))
+
+
+@scene
+def cancel_from_notice():
+    t = Chat("o11_cancel_notice", "created")
+    t.call()
+    t.say("order")
+    t.end()
+    shell("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    tap(reveal("등록 취소", "문의하기 버튼"))
+    said = toasted("취소했어요", 6)
+    check("알림에서 누르면 전처럼 짧게 알려 주고 알림만 없앰", said and until(lambda: not notice(2931), 8, 0.5) and not showing(), [said, notices()])
+
+
+@scene
+def cancel_with_listening_off():
+    js("AndroidApp.openVoiceSettings()")
+    time.sleep(2)
+    tap(find(rid="button_on"))
+    off = until(lambda: not service("voice.VoiceService")["up"], 15, 0.5)
+    home()
+    t = Chat("o12_cancel_off", "created")
+    shell(f"am start -n {CARD}")
+    t.say("order")
+    t.wait("off")
+    gone = until(lambda: not service("voice.VoiceService")["up"], 8, 0.3)
+    press("second")
+    done = until(lambda: last()["status"] == "cancelled", 8)
+    time.sleep(1.5)
+    shown = card()
+    t.end()
+    check("듣기를 꺼 둔 채 말하기로 시킨 이슈도 취소하면 소리로 알려 줌", off and gone and done and "cancelled" in t.said and shown.get("second") == "되돌리기", [off, gone, done, t.said, shown])
+    back()
+    check("듣기를 다시 켬", switch_on(), state())
+    home()
+
+
+@scene
 def money_in_full():
     t = Chat("o7_money", "money_long")
     t.call()

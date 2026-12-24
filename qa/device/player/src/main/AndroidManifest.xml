@@ -12,6 +12,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ClipActivity" android:exported="true" />
         <service android:name=".PlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback|microphone" />
     </application>
 </manifest>

@@ -452,6 +452,15 @@ class VoiceTalkTest {
     }
 
     @Test
+    fun `words to send by hand stay on the card when they are waved off`() {
+        val draft = "자료는 금요일까지 보내 드릴게요."
+        val first = Answer(turn("answer", "오후에 보내세요. $draft", listen = 6_000).turn!!.copy(draft = draft))
+        val heard = Answer(turn("ignored", "네, 알겠어요.").turn!!.copy(draft = draft))
+        val log = run(FakeHost(listOf(true, true), listOf(first, heard)))
+        assertEquals(listOf("show answer", "speak 오후에 보내세요. $draft", "listen more 6000", "send c2", "drop c2", "speak 네, 알겠어요."), log.takeLast(6))
+    }
+
+    @Test
     fun `the cancel button takes the issue back and the talk goes on`() {
         val gone = turn("cancelled", clip = "cancelled", listen = 5_000, order = order("cancelled")).turn!!
         val listening = FakeHost(listOf(true, true, false), listOf(made, answer), presses = mapOf("listen more" to gone))
