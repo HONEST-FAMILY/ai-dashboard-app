@@ -103,12 +103,12 @@ object VoiceApi {
             SystemClock::elapsedRealtime,
             SystemClock::sleep,
             { turn(context, it) },
-            { found(context, it, stopped) },
+            { found(context, it, stopped, looked) },
             stopped,
             looked,
         ).run(first, limitMs)
 
-    private fun found(context: Context, turn: VoiceTurn, stopped: () -> Boolean): Reply? {
+    private fun found(context: Context, turn: VoiceTurn, stopped: () -> Boolean, looked: () -> Unit): Reply? {
         val look = turn.look ?: JSONObject()
         val began = SystemClock.elapsedRealtime()
         val locked = (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
@@ -120,6 +120,7 @@ object VoiceApi {
         val asks = look.optJSONArray("asks") ?: JSONArray()
         ListenLog.look(context, turn.id, asks, SystemClock.elapsedRealtime() - began, seen?.log)
         if (stopped()) return null
+        looked()
         val fields = mapOf("data" to (seen?.data ?: unfound(look, asks, locked)).toString())
         val files = seen?.files.orEmpty()
         val work = { turnOf(context, stream(context, "$TURNS/${turn.id}/found", fields, files, READ_MS, stopped, ::answer)) }
