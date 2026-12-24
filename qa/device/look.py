@@ -317,6 +317,8 @@ def called(tapes):
     check("성만 같고 직함이 다른 사람은 넣지 않음", got["status"] == "ok" and not {p["name"] for p in got["people"]} & {"이강산 과장", "이도현 대표님", "이도연"}, [(p["name"], p["score"]) for p in got["people"]])
     got = ask("contacts", who=who("강 대리"))["people"]
     check("직함까지 같은 사람이 없으면 성이 같은 사람을 낮은 점수로", {p["name"] for p in got if p["score"] == 0.64} == {"강채원", "강하람 교수"} and all(p["score"] < 0.9 for p in got), [(p["name"], p["score"]) for p in got])
+    got = ask("contacts", who=who("윤 대표님"))["people"]
+    check("대표라고 불러도 사장으로 적힌 사람이 앞", [(p["name"], p["score"]) for p in got] == [("윤재호 사장님", 0.8), ("윤제호", 0.64)], [(p["name"], p["score"]) for p in got])
     got = ask("contacts", who=who("새벽유통 이 대리"))["people"]
     check("회사까지 말하면 그 사람이 앞", [(p["name"], p["score"]) for p in got][:2] == [("이안나", 0.96), ("이서진 대리", 0.9)], [(p["name"], p["score"]) for p in got])
     got = ask("contacts", who=who("가온테크 과장님"))["people"]
