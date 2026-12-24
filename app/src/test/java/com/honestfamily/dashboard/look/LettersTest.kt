@@ -63,6 +63,43 @@ class LettersTest {
         assertEquals(emptyList<String>(), veiled(""))
     }
 
+    private fun owed(replied: Long, vararg letters: Letter) = Letters.owed(letters.toList(), replied).map { it.ref }
+
+    @Test
+    fun `only what came after the last answer is waiting`() {
+        val asked = letter("sms:1", "견적 언제쯤 될까요?", 1_000_000)
+        val again = letter("mms:2", "급해서 다시 여쭤요", 2_000_000)
+        assertEquals(listOf("sms:1"), owed(0, asked))
+        assertEquals(emptyList<String>(), owed(1_500_000, asked))
+        assertEquals(listOf("mms:2", "sms:1"), owed(0, asked, again))
+        assertEquals(listOf("mms:2"), owed(1_500_000, asked, again))
+        assertEquals(emptyList<String>(), owed(0, letter("sms:3", "제가 보낸 글", 3_000_000, out = true), letter("notice:4", "", 3_000_000, hidden = true)))
+        assertEquals(listOf("sms:1"), owed(0, asked, letter("im:9", "견적 언제쯤 될까요?", 1_004_000)))
+        val many = (1..12).map { letter("sms:$it", "$it 번째", it * 60_000L) }
+        assertEquals((12 downTo 3).map { "sms:$it" }, owed(0, *many.toTypedArray()))
+        val long = "가나다라마바사 ".repeat(400)
+        assertEquals(long, Letters.owed(listOf(letter("mms:5", long, 5_000_000)), 0).single().text)
+    }
+
+    @Test
+    fun `what was sent to many people is not waiting for an answer`() {
+        for (text in listOf(bank, "[Web발신]\n(광고) 연말 특가", "(광고) 연말 특가\n무료거부 080-123-4567", "[WEB발신] 배송 완료", "\u200b[Web 발신]\n안내", "[웹발신]\n안내")) {
+            assertEquals(text, emptyList<String>(), owed(0, letter("sms:1", text)))
+        }
+        assertEquals(emptyList<String>(), owed(0, letter("mms:1", "송년 행사 안내\n[Web발신]\n(광고) 초대합니다")))
+        assertEquals(listOf("sms:1"), owed(0, letter("sms:1", "이런 문자가 왔는데 뭐예요?\n[Web발신]\n(광고) 특가")))
+        assertEquals(listOf("sms:1"), owed(0, letter("sms:1", "배너에 (광고) 표시 넣어 주세요")))
+    }
+
+    @Test
+    fun `a call that came after the letter is told`() {
+        val rows = listOf(letter("sms:2", "통화 되세요?", 2_000_000), letter("sms:1", "안녕하세요", 1_000_000), letter("sms:3", "자료 보냈어요", 1_500_000, "01099998888"))
+        fun call(phone: String, at: Long, sec: Long) = Call(at, phone, null, Ask.OUT, at, sec)
+        assertEquals(mapOf("01012345678" to 3_000_000L), Letters.called(rows, listOf(call("01012345678", 1_200_000, 40), call("01012345678", 3_000_000, 2), call("01099998888", 1_400_000, 90))))
+        assertEquals(mapOf("01012345678" to 1_200_000L), Letters.called(rows, listOf(call("01012345678", 1_200_000, 40))))
+        assertEquals(emptyMap<String, Long>(), Letters.called(rows, listOf(call("01012345678", 3_000_000, 1), call("01099998888", 1_600_000, 0), call("0215881234", 3_000_000, 60))))
+    }
+
     @Test
     fun `two of the same letter at the edge of a ten second slot are found`() {
         for (shift in listOf(-9_999L, -5_000L, -1L, 0L, 1L, 5_000L, 9_999L)) {

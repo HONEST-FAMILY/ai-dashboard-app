@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.look
 
 import android.database.Cursor
 import android.net.Uri
+import com.honestfamily.dashboard.PhoneNumbers
 import java.util.Locale
 import kotlin.math.abs
 
@@ -60,6 +61,33 @@ class Messages(private val read: Reader, private val people: People, private val
     }
 
     fun veiled(ask: Ask): List<Letter> = Letters.veiled(shown, ask).filter { !kept(it) }
+
+    fun unanswered(ask: Ask, phones: Set<String>?, said: Needles = Needles(emptyList())): List<Letter> {
+        val none = Needles(emptyList())
+        val replied = replies(ask.from)
+        val mail = Ask.between(ask.from, ask.to, Ask.IN)
+        fun owed(phone: String, at: Long): Boolean =
+            phone.isNotEmpty() && (phones == null || phone in phones) && at > (replied[phone] ?: 0L) && (PhoneNumbers.isMobile(phone) || people.name(phone) != null)
+        val letters = (sms(mail, phones, said, none) + chats(mail, phones, said, none)).filter { owed(it.phone, it.at) } +
+            shown.filter { !it.hidden && it.at in mail.period && said.from(it.text, it.phone) && owed(it.phone, it.at) && !kept(it) }
+        val texts = letters.groupBy { it.phone }
+        val packs = HashMap<String, MutableList<Pack>>()
+        read.rows(MMS, PACK, mmsWhere(mail), "date DESC") { row ->
+            val pack = pack(row)
+            val phone = threads[pack.thread]?.singleOrNull() ?: party(pack.id).from
+            if (owed(phone, pack.at)) packs.getOrPut(phone) { ArrayList() }.add(pack)
+            true
+        }
+        if (read.late) return emptyList()
+        val newest = (texts.keys + packs.keys).associateWith { phone -> maxOf(texts[phone]?.maxOf { it.at } ?: 0L, packs[phone]?.first()?.at ?: 0L) }
+        val found = ArrayList<List<Letter>>()
+        for (phone in newest.keys.sortedByDescending { newest[it] }) {
+            if (found.size == ask.limit || read.late) break
+            val opened = packs[phone].orEmpty().take(Letters.EACH).mapNotNull { open(it, null) }.filter { said.from(it.text, it.phone) }
+            Letters.owed(texts[phone].orEmpty() + opened, replied[phone] ?: 0L).takeIf { it.isNotEmpty() }?.let { found.add(it) }
+        }
+        return found.flatten()
+    }
 
     fun last(phones: Set<String>): Map<String, Long> {
         val found = HashMap<String, Long>()
@@ -126,6 +154,34 @@ class Messages(private val read: Reader, private val people: People, private val
         )
     }
 
+    private fun replies(from: Long): Map<String, Long> {
+        val found = HashMap<String, Long>()
+        fun reply(phone: String, at: Long) {
+            if (at > (found[phone] ?: 0L)) found[phone] = at
+        }
+        val sent = Ask.between(from, Long.MAX_VALUE, Ask.OUT)
+        read.rows(SMS, listOf("address", "date"), smsWhere(sent)) { row ->
+            reply(Letters.number(row.getString(0)), row.getLong(1))
+            true
+        }
+        read.rows(MMS, listOf("_id", "date", "thread_id"), mmsWhere(sent)) { row ->
+            val at = row.getLong(1) * 1000
+            (threads[row.getLong(2)] ?: party(row.getLong(0)).to).forEach { reply(it, at) }
+            true
+        }
+        listOf(CHAT to chat, CHAT_FILES to chatFiles).forEach { (uri, table) ->
+            val type = table.type
+            if (table.usable && type != null) {
+                read.rows(uri, table.columns, Where().among(type, SENT)) { row ->
+                    val at = millis(table.long(row, table.date))
+                    if (at >= from) reply(Letters.number(table.text(row, table.address)), at)
+                    true
+                }
+            }
+        }
+        return found
+    }
+
     private fun kept(notice: Letter): Boolean = stored.getOrPut(notice.ref) {
         val near = Ask.between(notice.at - NOTICE_MS, notice.at + NOTICE_MS, Ask.IN, NEAR)
         val none = Needles(emptyList())
@@ -176,21 +232,23 @@ class Messages(private val read: Reader, private val people: People, private val
         val ids = if (needles.empty) null else holding(needles)
         val mine = phones?.let { threadsOf(it) }
         val found = ArrayList<Letter>()
-        read.rows(MMS, listOf("_id", "date", "msg_box", "thread_id", "sub", "sub_cs", "tr_id"), mmsWhere(ask), "date DESC") { row ->
-            val pack = Pack(
-                id = row.getLong(0),
-                at = row.getLong(1) * 1000,
-                out = row.getInt(2) != 1,
-                thread = row.getLong(3),
-                subject = Letters.subject(row.getString(4), row.getInt(5)),
-                chat = row.getString(6).orEmpty().startsWith("proto:"),
-            )
+        read.rows(MMS, PACK, mmsWhere(ask), "date DESC") { row ->
+            val pack = pack(row)
             val likely = (mine == null || pack.thread in mine.threads || (!mine.sure && pack.thread !in threads)) && (ids == null || pack.id in ids || needles.from(pack.subject, ""))
             if (likely) open(pack, phones)?.let { if (said.from(it.text, it.phone) && words.inside(it.text)) found.add(it) }
             found.size < ask.limit
         }
         return found
     }
+
+    private fun pack(row: Cursor): Pack = Pack(
+        id = row.getLong(0),
+        at = row.getLong(1) * 1000,
+        out = row.getInt(2) != 1,
+        thread = row.getLong(3),
+        subject = Letters.subject(row.getString(4), row.getInt(5)),
+        chat = row.getString(6).orEmpty().startsWith("proto:"),
+    )
 
     private fun open(pack: Pack, phones: Set<String>?): Letter? {
         if (phones != null && pack.thread !in threads) {
@@ -354,6 +412,7 @@ class Messages(private val read: Reader, private val people: People, private val
         private val ADDRESSES: Uri = Uri.parse("content://mms-sms/canonical-addresses")
         private val BY_PHONE: Uri = Uri.parse("content://mms-sms/messages/byphone")
         private val SENT = listOf(2, 4, 6)
+        private val PACK = listOf("_id", "date", "msg_box", "thread_id", "sub", "sub_cs", "tr_id")
         private const val SELF = "insert-address-token"
         private const val CHAT_ROOM = "@rcs.google.com"
         private const val FROM = 137

@@ -96,7 +96,8 @@ class People(private val read: Reader, private val allowed: Boolean) {
 
     fun name(phone: String): String? {
         if (!allowed || phone.isEmpty() || phone.any { it.isLetter() }) return null
-        return names.getOrPut(phone) { owners(phone).firstOrNull()?.second }
+        if (phone !in names) names[phone] = owners(phone).firstOrNull()?.second
+        return names[phone]
     }
 
     fun phones(name: String): List<String> {

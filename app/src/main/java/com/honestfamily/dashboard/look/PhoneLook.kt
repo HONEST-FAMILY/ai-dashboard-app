@@ -153,11 +153,30 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun messages(): JSONObject {
         val messages = Messages(read, people) { Notices.letters(context, people) }
+        if (ask.way == Ask.UNANSWERED) return unanswered(messages)
         val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
         val shown = (rows + messages.veiled(ask).map { Triple(it, null, null) }).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
         val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
         return answer
+    }
+
+    private fun unanswered(messages: Messages): JSONObject {
+        val who = ask.who
+        val found = who?.let { persons(it) }.orEmpty()
+        val near = found.take(NEAREST)
+        val phones = who?.let { near.flatMap { person -> person.phones } + it.phones.map { phone -> PhoneNumbers.normalize(phone) } }?.filter { it.isNotEmpty() }?.toSet()
+        val said = if (who != null && phones.isNullOrEmpty()) who.inText() else Needles(emptyList())
+        val rows = if (who != null && phones.isNullOrEmpty() && said.empty) emptyList() else messages.unanswered(ask, phones?.ifEmpty { null }, said)
+        val calls = if (rows.isEmpty() || !LookPermissions.granted(context, "calls")) emptyList() else
+            Calls(read, people, true, false).find(Ask.between(rows.minOf { it.at }, Long.MAX_VALUE), rows.map { it.phone }.toSet())
+        val called = Letters.called(rows, calls)
+        val by = if (who == null) null else if (said.empty) "phone" else "text"
+        val shown = rows.sortedByDescending { it.at }.map { one ->
+            val person = near.firstOrNull { one.phone in it.phones }
+            Answers.letter(one, one.name ?: people.name(one.phone), person, by.takeIf { person == null }, called[one.phone])
+        }
+        return answer(found, shown, messages.seen(Ask.between(ask.from, ask.to, Ask.IN)))
     }
 
     private fun calls(): JSONObject {
