@@ -79,6 +79,7 @@ PEOPLE = [
     ("이서진 대리", "010-2345-0041", {}), ("이안나", "010-2345-0042", {"org": "새벽유통", "title": "대리"}), ("이강산 과장", "010-2345-0043", {}), ("문하온", "010-2345-0044", {"org": "모래시계", "title": "팀장"}),
     ("서이든", "010-2345-0045", {"org": "달빛서점", "title": "대표이사"}), ("강하람 교수", "010-2345-0046", {}), ("한빛은행 성수 최유리 계장", "010-2345-0047", {}), ("성수 부동산 양실장", "010-2345-0048", {}),
 ]
+STUCK = [("대성설비곽동현부장", "010-2345-0049", {})]
 PHONE = {name: re.sub(r"^\+82 ?", "0", phone).replace("-", "") for name, phone, _ in PEOPLE}
 SAYS = [
     "[Web발신]\n[한빛은행] 12/24 14:03\n입금 1,250,000원\n(주)가온테크\n잔액 9,870,000원",
@@ -304,6 +305,7 @@ def called(tapes):
     want = {
         "이 대리": ["이서진 대리", "이안나"], "이대리님": ["이서진 대리", "이안나"], "오 과장": ["오지훈 과장"], "김 대리님": ["김휘균 대리"], "문 팀장님": ["문하온"], "서 대표님": ["서이든"],
         "강 교수님": ["강하람 교수"], "양 실장님": ["성수 부동산 양실장"], "이 대표님": ["이도현 대표님"], "윤 사장님": ["윤재호 사장님"],
+        "곽 부장님": ["대성설비곽동현부장"], "대성설비 곽 부장": ["대성설비곽동현부장"],
     }
     wrong = []
     for said, names in want.items():
@@ -348,7 +350,7 @@ def people(texts):
     got = ask("contacts", who=who(phones=["+82-10-2345-0003"]))
     check("번호로 사람 찾기", [(p["name"], p["by"], p["score"]) for p in got["people"]] == [("박소율 실장", "phone", 1)], got["people"])
     got = ask("contacts", who=who("없는사람이름"))
-    check("없는 사람", got["status"] == "none" and got["people"] == [] and got["seen"]["count"] == len(PEOPLE), got)
+    check("없는 사람", got["status"] == "none" and got["people"] == [] and got["seen"]["count"] == len(PEOPLE + STUCK), got)
     got = ask("contacts", who=who("가온테크"))
     check("회사 이름으로", {p["name"] for p in got["people"]} >= {"김휘균 대리", "정민수"}, [(p["name"], p["score"]) for p in got["people"]])
     got = ask("messages", who=who("김휘균"), limit=3)
@@ -610,7 +612,7 @@ def prepare():
     texts, pack = small()
     tapes, calls, shots, papers = media()
     calls += [{"phone": PHONE[PEOPLE[i % 40][0]], "at": NOW - 6 * HOUR - i * 173 * MIN, "sec": 0 if i % 5 in (3, 4) else 20 + i, "type": [1, 2, 1, 3, 5][i % 5], "name": PEOPLE[i % 40][0]} for i in range(55)]
-    made = filled("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE], "sms": texts, "calls": calls, **pack}, 300)
+    made = filled("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE + STUCK], "sms": texts, "calls": calls, **pack}, 300)
     info("넣기", made)
     info("앱이 볼 수 있는 것", {k[-40:]: v[:24] for k, v in probe("threads").items()})
     time.sleep(3)
