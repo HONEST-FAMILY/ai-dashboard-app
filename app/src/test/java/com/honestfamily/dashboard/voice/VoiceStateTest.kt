@@ -23,9 +23,10 @@ class VoiceStateTest {
             turn = turn,
             clip = VoiceTalk.KEPT,
             note = "말",
+            limit = Limit("말", Limit.CREDIT),
         )
-        assertEquals(VoiceState(turn = turn, clip = VoiceTalk.KEPT, note = "말"), talking.over())
-        assertEquals(VoiceState(gone = true), talking.copy(turn = null, clip = null, note = null, gone = true).over())
+        assertEquals(VoiceState(turn = turn, clip = VoiceTalk.KEPT, note = "말", limit = Limit("말", Limit.CREDIT)), talking.over())
+        assertEquals(VoiceState(gone = true), talking.copy(turn = null, clip = null, note = null, limit = null, gone = true).over())
         assertEquals(VoiceState(), VoiceState(phase = Phase.WAITING, mic = Mic.PHONE).over())
     }
 }

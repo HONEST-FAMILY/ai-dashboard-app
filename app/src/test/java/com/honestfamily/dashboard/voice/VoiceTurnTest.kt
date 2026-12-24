@@ -287,4 +287,75 @@ class VoiceTurnTest {
         assertNull(VoiceTurn.parse(null))
         assertNotNull(turn("""{"id":1,"status":"done"}"""))
     }
+
+    @Test
+    fun `the server asks to look in the phone`() {
+        val turn = turn(
+            """{"id":51,"client_id":"c","status":"look","kind":null,"heard":"어제 은행에서 온 문자 뭐야?",
+            "look":{"key":"h2k","asks":[{"id":"a1","what":"messages","who":{"names":["은행"],"phones":[]},"words":["은행"],"limit":20}]}}"""
+        )!!
+        assertTrue(turn.looking)
+        assertTrue(turn.pending)
+        assertFalse(turn.thinking)
+        assertFalse(turn.addressed)
+        assertFalse(turn.misheard)
+        assertEquals("h2k", turn.look!!.getString("key"))
+        assertTrue(turn("""{"id":1,"status":"thinking"}""")!!.pending)
+        assertFalse(turn("""{"id":1,"status":"done","kind":"answer"}""")!!.pending)
+    }
+
+    @Test
+    fun `an answer about the phone is covered like money`() {
+        val own = turn("""{"id":1,"status":"done","kind":"answer","say":"문자가 왔어요.","personal":true}""")!!
+        assertTrue(own.personal)
+        assertTrue(own.covered)
+        assertFalse(own.private)
+        assertTrue(turn("""{"id":1,"status":"done","private":true}""")!!.covered)
+        val plain = turn("""{"id":1,"status":"done","kind":"answer"}""")!!
+        assertFalse(plain.covered)
+        assertEquals(emptyList<String>(), plain.needs)
+        assertEquals(emptyList<TurnFile>(), plain.send)
+        assertNull(plain.look)
+    }
+
+    @Test
+    fun `what has to be pressed and what is sent after it`() {
+        val turn = turn(
+            """{"id":1,"status":"done","kind":"order","needs":["recordings","voice",""],"send":[
+            {"ref":"rec:456","key":"k1","to":"/voice/orders/12/files","what":"recording"},
+            {"ref":"img:9","key":"k2","to":"https://elsewhere/files","what":"photo"},{"ref":"img:10","to":"/voice/orders/12/files"}]}"""
+        )!!
+        assertEquals(listOf("recordings", "voice"), turn.needs)
+        assertEquals(listOf(TurnFile("rec:456", "k1", "/voice/orders/12/files", "recording")), turn.send)
+    }
+
+    @Test
+    fun `why the AI cannot answer`() {
+        fun limit(text: String) = Limit.of(JSONObject(text))
+        val credit = limit("""{"message":"AI 잔액이 없어요.","reason":"limit","limit":"credit","url":"https://pay.example/1"}""")!!
+        assertEquals(Limit("AI 잔액이 없어요.", "credit", "https://pay.example/1"), credit)
+        assertEquals("no_credit", credit.clip)
+        val cap = limit("""{"message":"한도가 찼어요.","reason":"limit","limit":"cap"}""")!!
+        assertEquals("https://aistudio.google.com/spend", cap.url)
+        assertEquals("over_cap", cap.clip)
+        val old = limit("""{"message":"회사 AI 사용 한도가 차서 지금은 답할 수 없어요.","reason":"limit"}""")!!
+        assertNull(old.kind)
+        assertNull(old.url)
+        assertNull(old.clip)
+        assertNull(limit("""{"reason":"limit","limit":"rate"}""")!!.kind)
+        assertTrue(limit("""{"reason":"limit"}""")!!.words.isNotEmpty())
+        assertNull(limit("""{"message":"잠깐 안 돼요."}"""))
+        assertEquals("https://aistudio.google.com/billing", Limit.url("credit", "javascript:1"))
+    }
+
+    @Test
+    fun `news from the server`() {
+        val news = VoiceNews.read(
+            """{"data":[{"id":"credit-20261225","title":"AI 잔액이 4만 8천 원 남았어요","text":"눌러서 충전하는 곳을 열 수 있어요",
+            "url":"https://aistudio.google.com/billing","at":1766670000000},{"id":"x"},{"title":"이름 없음"}]}"""
+        )
+        assertEquals(listOf("credit-20261225"), news.map { it.id })
+        assertEquals("눌러서 충전하는 곳을 열 수 있어요", news.single().text)
+        assertEquals(emptyList<VoiceNews>(), VoiceNews.read("""{"data":[]}"""))
+    }
 }

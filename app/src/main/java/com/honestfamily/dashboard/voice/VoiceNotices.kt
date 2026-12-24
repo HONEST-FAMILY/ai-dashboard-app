@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +39,11 @@ class VoiceNotices(private val context: Context) {
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(NEWS, "AI 잔액과 한도", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "AI 잔액이 적거나 떨어졌을 때, 사용 한도가 찼을 때 알려 줍니다"
             }
         )
         manager.createNotificationChannel(
@@ -88,7 +94,7 @@ class VoiceNotices(private val context: Context) {
         val change = turn.change
         if (turn.kind == "declined" || (change != null && !change.asked)) manager.cancel(QUESTION_ID)
         if (turn.kind == "cancelled" && order == null) manager.cancel(ANSWER_ID)
-        if (order != null) order(order, spoken, cut, turn.told)
+        if (order != null) order(order, spoken, cut, turn.told, Need.left(context, turn.needs))
         when {
             turn.question != null -> question(turn, turn.question!!, spoken)
             order != null || turn.kind == "cancelled" -> Unit
@@ -101,19 +107,31 @@ class VoiceNotices(private val context: Context) {
     private fun answer(turn: VoiceTurn, spoken: Boolean) {
         val words = turn.words ?: turn.items.firstOrNull()?.title ?: "다 했어요"
         val lines = listOf(words) + listed(turn)
+        val need = Need.left(context, turn.needs).ifEmpty { null }?.let { Need.together(it) }
+        val whole = !turn.covered && turn.items.isEmpty() && turn.draft == null
         val notice = base(RESULT)
-            .setContentTitle(if (turn.private) "돈 이야기라서 화면에 적어 뒀어요" else turn.heard ?: "헤이 어니스트")
-            .setContentText(if (turn.private) context.getString(R.string.voice_locked) else words)
+            .setContentTitle(title(turn))
+            .setContentText(if (turn.covered) context.getString(R.string.voice_locked) else words)
             .setAutoCancel(true)
             .setSilent(spoken)
-            .setContentIntent(card(turn, 18))
-        if (!turn.private) notice.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setContentIntent(if (need != null && whole) screen(need, 29) else card(turn, 18))
+        if (!turn.covered) notice.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+        if (need != null) notice.addAction(0, context.getString(need.words), screen(need, 29))
         val change = turn.change
         if (change != null && change.undoable && change.status == "done") {
             notice.addAction(0, context.getString(R.string.voice_undo), change(ChangeReceiver.UNDO, change, 23))
         }
         notify(ANSWER_ID, notice.build())
     }
+
+    private fun title(turn: VoiceTurn): String = when {
+        turn.private -> context.getString(R.string.voice_private)
+        turn.personal -> context.getString(R.string.voice_title)
+        else -> turn.heard ?: context.getString(R.string.voice_title)
+    }
+
+    private fun screen(need: Need, code: Int, url: String? = null): PendingIntent =
+        PendingIntent.getActivity(context, code, need.screen(context, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS)
 
     private fun listed(turn: VoiceTurn): List<String> {
         val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
@@ -129,8 +147,8 @@ class VoiceNotices(private val context: Context) {
             .setSilent(spoken)
             .setTimeoutAfter(maxOf(change.openMs - SPARE_MS, SPARE_MS))
             .setContentIntent(card(turn, 19))
-        if (turn.private) {
-            notice.setContentTitle(context.getString(R.string.voice_private)).setContentText(context.getString(R.string.voice_locked))
+        if (turn.covered) {
+            notice.setContentTitle(title(turn)).setContentText(context.getString(R.string.voice_locked))
         } else {
             val press = context.getString(if (VoiceProfile.learned(context)) R.string.voice_press_or_call else R.string.voice_press_only)
             val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.next).joinToString(if (it.before == null) " · " else " ") }
@@ -173,6 +191,56 @@ class VoiceNotices(private val context: Context) {
         notify(UNREADABLE_ID, notice)
     }
 
+    fun unattached(what: String, url: String?) {
+        val name = FILES[what] ?: "파일을"
+        val notice = base(RESULT)
+            .setContentTitle("$name 이슈에 올리지 못했어요")
+            .setContentText("누르면 이슈가 열려요. 거기서 직접 올려 주세요")
+            .setAutoCancel(true)
+            .setContentIntent(page(url, 27))
+            .build()
+        notify(UNATTACHED_ID, notice)
+    }
+
+    fun limit(limit: Limit, spoken: Boolean) {
+        val kind = limit.kind ?: return
+        if (VoicePrefs.limitTold(context) == kind) return
+        VoicePrefs.setLimitTold(context, kind)
+        val need = Need(kind)
+        val open = screen(need, 28, limit.url)
+        val notice = base(NEWS)
+            .setContentTitle(context.getString(if (kind == Limit.CREDIT) R.string.voice_credit else R.string.voice_cap))
+            .setContentText(limit.words)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(limit.words))
+            .setAutoCancel(true)
+            .setSilent(spoken)
+            .setContentIntent(open)
+            .addAction(0, context.getString(need.words), open)
+            .build()
+        notify(LIMIT_ID, notice)
+    }
+
+    fun hideLimit() = manager.cancel(LIMIT_ID)
+
+    fun news(news: VoiceNews): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
+        val outside = news.url?.takeIf { it.startsWith("https://") && !it.startsWith(AppConfig.BASE_WEB) }
+        val code = news.id.hashCode()
+        val open = if (outside == null) {
+            page(news.url, code)
+        } else {
+            PendingIntent.getActivity(context, code, Intent(Intent.ACTION_VIEW, Uri.parse(outside)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS)
+        }
+        val notice = base(NEWS)
+            .setContentTitle(news.title)
+            .setContentText(news.text)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+        if (news.text != null) notice.setStyle(NotificationCompat.BigTextStyle().bigText(news.text))
+        manager.notify(news.id, NEWS_ID, notice.build())
+        return true
+    }
+
     fun hideResult() = manager.cancel(RESULT_ID)
 
     fun off(why: String? = null) {
@@ -188,14 +256,18 @@ class VoiceNotices(private val context: Context) {
 
     fun clearOff() = manager.cancel(OFF_ID)
 
-    private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false, told: String? = null) {
+    private fun order(order: VoiceOrder, spoken: Boolean, cut: Boolean = false, told: String? = null, needs: List<Need> = emptyList()) {
         if (order.cancelled) manager.cancel(RESULT_ID)
         if (order.cancelled || !order.made) return
         val now = System.currentTimeMillis()
         val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
-        val where = told ?: listOfNotNull(made, order.project, order.begins(now)).joinToString(" · ")
+        val hidden = VoiceCenter.personal(order.id)
+        val where = when {
+            hidden -> context.getString(R.string.voice_locked)
+            else -> told ?: listOfNotNull(made, order.project, order.begins(now)).joinToString(" · ")
+        }
         val builder = base(RESULT)
-            .setContentTitle(order.title ?: made)
+            .setContentTitle(order.title?.takeIf { !hidden } ?: made)
             .setContentText(where)
             .setAutoCancel(true)
             .setSilent(spoken)
@@ -212,7 +284,8 @@ class VoiceNotices(private val context: Context) {
             )
             closeCancelIn(left, order.id)
         }
-        order.transcript?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText("$where\n“$it”")) }
+        if (needs.isNotEmpty()) Need.together(needs).let { builder.addAction(0, context.getString(it.words), screen(it, 30)) }
+        order.transcript?.takeIf { !hidden }?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText("$where\n“$it”")) }
         notify(RESULT_ID, builder.build())
     }
 
@@ -251,11 +324,11 @@ class VoiceNotices(private val context: Context) {
         }
     }
 
-    private fun page(url: String?): PendingIntent {
+    private fun page(url: String?, code: Int = 15): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(AppConfig.EXTRA_OPEN_URL, url ?: AppConfig.BASE_WEB)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(context, 15, intent, FLAGS)
+        return PendingIntent.getActivity(context, code, intent, FLAGS)
     }
 
     private fun screen(activity: Class<*>, code: Int): PendingIntent = PendingIntent.getActivity(
@@ -290,13 +363,18 @@ class VoiceNotices(private val context: Context) {
         private const val TALKING_ID = 2934
         private const val ANSWER_ID = 2935
         private const val QUESTION_ID = 2936
+        private const val UNATTACHED_ID = 2937
+        private const val LIMIT_ID = 2938
+        private const val NEWS_ID = 2939
         private const val LISTENING = "voice_listening"
         private const val RESULT = "voice_result"
         private const val TALKING = "voice_talking"
         private const val STOPPED = "voice_stopped"
+        private const val NEWS = "voice_news"
         private const val LINES = 4
         private const val TALKING_MS = 90_000L
         private const val SPARE_MS = 30_000L
+        private val FILES = mapOf("recording" to "통화 녹음을", "picture" to "사진을", "photo" to "사진을")
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }
