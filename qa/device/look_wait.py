@@ -67,7 +67,7 @@ def server_very_late():
     check("답이 아주 늦으면 찾아보고 알려 드린다고 하고 끝냄", "looking" in t.said and "say_found" not in t.said and 7 <= after["looking"] <= 16.5, [after, t.heard])
     check("'잠시만요'는 한 번만 말함: 아주 늦을 때", len(t.times("moment")) == 1, t.heard)
     check("그때까지 답 알림은 없음", not early, early)
-    check("늦은 답은 알림으로 옴", late and "1월 5일" in late[0]["text"] and [r["result"] for r in talks(t.since)] == ["late"], [late or notices(), talks(t.since)])
+    check("늦은 답은 알림으로 옴", late and "1월 5일" in late[0]["text"] and [(r["result"], r["by"]) for r in talks(t.since)] == [("late", "wake"), ("answer", "late")], [late or notices(), talks(t.since)])
 
 
 errors()
