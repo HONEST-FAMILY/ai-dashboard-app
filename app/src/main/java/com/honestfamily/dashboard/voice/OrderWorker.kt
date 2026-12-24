@@ -16,6 +16,7 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
 
     override fun doWork(): Result {
         val app = applicationContext
+        OrderStore.settle(WAIT_MS) { isStopped }
         if (VoiceCenter.talking) return Result.retry()
         if (limited(app) > 0) {
             schedule(app)
@@ -61,10 +62,10 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         fun limited(context: Context): Long =
             (VoicePrefs.limitedUntil(context) - System.currentTimeMillis()).coerceIn(0, LIMIT_MS)
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context, afterMs: Long = SOON_MS) {
             val request = OneTimeWorkRequestBuilder<OrderWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInitialDelay(maxOf(SOON_MS, limited(context)), TimeUnit.MILLISECONDS)
+                .setInitialDelay(maxOf(afterMs, limited(context)), TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)

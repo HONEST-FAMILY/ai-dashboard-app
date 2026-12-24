@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import android.content.Context
+import android.os.SystemClock
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -20,6 +21,7 @@ class StoredOrder(
 
 object OrderStore {
     private const val FOLDER = "voice-orders"
+    private const val CHECK_MS = 200L
     private val sending = ConcurrentHashMap.newKeySet<String>()
 
     fun soundFile(context: Context, clientId: String): File = File(folder(context), "$clientId.aac")
@@ -45,6 +47,11 @@ object OrderStore {
     fun begin(clientId: String): Boolean = sending.add(clientId)
 
     fun end(clientId: String) = sending.remove(clientId)
+
+    fun settle(limitMs: Long, stopped: () -> Boolean) {
+        val until = SystemClock.elapsedRealtime() + limitMs
+        while (sending.isNotEmpty() && !stopped() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(CHECK_MS)
+    }
 
     fun waiting(context: Context): List<StoredOrder> = folder(context).listFiles().orEmpty()
         .filter { it.name.endsWith(".json") }
