@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 
 object VoiceApi {
     const val OFFLINE = -1
+    const val SIGNED_OUT = 401
     const val UNREADABLE = 422
     private const val ORDERS = "/voice/orders"
     private const val TURNS = "/voice/turns"
@@ -42,6 +43,7 @@ object VoiceApi {
     class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null, val why: String? = null) {
         val offline: Boolean get() = code == OFFLINE
         val unreadable: Boolean get() = code == UNREADABLE
+        val signedOut: Boolean get() = code == SIGNED_OUT
     }
 
     fun send(context: Context, stored: StoredOrder, now: Attention?): Reply {
@@ -197,7 +199,7 @@ object VoiceApi {
     }
 
     private fun post(context: Context, path: String, body: JSONObject, readMs: Int): Answer {
-        val token = AppConfig.widgetToken(context) ?: return Answer(401, null)
+        val token = AppConfig.widgetToken(context) ?: return Answer(SIGNED_OUT, null)
         var conn: HttpURLConnection? = null
         return try {
             conn = open(path, token, "POST", readMs)
@@ -228,7 +230,7 @@ object VoiceApi {
     }
 
     private fun upload(context: Context, path: String, sound: File, fields: Map<String, String?>): Reply {
-        val token = AppConfig.widgetToken(context) ?: return Reply(401, null)
+        val token = AppConfig.widgetToken(context) ?: return Reply(SIGNED_OUT, null)
         var conn: HttpURLConnection? = null
         return try {
             conn = open(path, token, "POST", READ_MS)

@@ -11,6 +11,8 @@ object AppConfig {
     private const val PREFS = "hf_dashboard"
     private const val KEY_TOKEN = "token"
     private const val KEY_WIDGET_TOKEN = "widget_token"
+    private const val KEY_WIDGET_TOKEN_AT = "widget_token_at"
+    private const val RENEW_AFTER_MS = 24 * 60 * 60_000L
 
     private const val SESSION_MAX_AGE = 60 * 60 * 24 * 30 // 30일
 
@@ -34,7 +36,7 @@ object AppConfig {
 
     private fun saveWidgetToken(context: Context, token: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_WIDGET_TOKEN, token).apply()
+            .edit().putString(KEY_WIDGET_TOKEN, token).putLong(KEY_WIDGET_TOKEN_AT, System.currentTimeMillis()).apply()
     }
 
     fun syncTokenFromCookies(context: Context) {
@@ -48,14 +50,28 @@ object AppConfig {
 
     fun syncWidgetToken(context: Context) {
         val session = savedToken(context) ?: return
-        val body = Api.get("/auth/widget-token", session) ?: return
-        try {
-            val token = JSONObject(body).optJSONObject("data")?.optString("token", "")
-            if (!token.isNullOrBlank()) {
-                saveWidgetToken(context, token)
-                writeSessionCookie(token)
-            }
+        val token = issued(session) ?: return
+        saveWidgetToken(context, token)
+        writeSessionCookie(token)
+    }
+
+    fun renewWidgetToken(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString(KEY_WIDGET_TOKEN, null)
+        val age = System.currentTimeMillis() - prefs.getLong(KEY_WIDGET_TOKEN_AT, 0)
+        if (token.isNullOrBlank() || age in 0 until RENEW_AFTER_MS) return false
+        val fresh = issued(token) ?: return false
+        if (prefs.getString(KEY_WIDGET_TOKEN, null) != token) return false
+        saveWidgetToken(context, fresh)
+        return true
+    }
+
+    private fun issued(session: String): String? {
+        val body = Api.get("/auth/widget-token", session) ?: return null
+        return try {
+            JSONObject(body).optJSONObject("data")?.optString("token", "")?.ifBlank { null }
         } catch (e: Exception) {
+            null
         }
     }
 

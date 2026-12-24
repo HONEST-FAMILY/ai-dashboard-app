@@ -98,6 +98,7 @@
     <string name="voice_unlock">잠금 풀고 보기</string>
     <string name="voice_private">돈 이야기라서 화면에 적어 뒀어요</string>
     <string name="voice_locked">잠금을 풀면 보여요</string>
+    <string name="voice_signed_out">로그인이 풀려서 지금은 못 해요. 폰에서 AI 대시보드 앱을 열어 로그인해 주세요.</string>
     <string name="voice_with_earphones">돈 이야기예요. 이어폰을 끼면 말로 알려 드려요.</string>
     <string name="voice_not_done">연결이 안 돼서 못 했어요. 다시 눌러 주세요</string>
     <string name="voice_not_cancelled">연결이 안 돼서 취소를 못 했어요. 이슈 화면에서 취소해 주세요</string>

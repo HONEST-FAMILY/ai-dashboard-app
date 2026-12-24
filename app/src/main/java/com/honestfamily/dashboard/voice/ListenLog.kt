@@ -38,6 +38,7 @@ object ListenLog {
             reply == null || reply.offline -> "offline"
             reply.unreadable -> "misheard"
             reply.limit != null -> "limit"
+            reply.signedOut -> "signed_out"
             else -> reply.turn?.takeIf { !it.failed && !it.thinking }?.kind ?: "refused"
         },
         "by" to by,
