@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.look
 
+import com.honestfamily.dashboard.PhoneNumbers
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,12 +12,13 @@ data class Who(val names: List<String>, val phones: List<String>) {
         val said = names.map { Called.of(it) }.filter { vague || !it.nameless }.map { it.written }
         val whole = said.map { it.joinToString("") }.filter { it.length >= 2 }.map { FIRM.replace(it, "$1") }
         val parts = said.filter { it.size > 1 }.flatten().filter { it.length >= 3 }
-        return Needles(whole + parts)
+        return Needles(whole + parts + whole.flatMap { ALSO[it].orEmpty() }, whole.mapNotNull { Mark.of(it) })
     }
 
     fun says(word: String): Boolean = Needles.pack(word).let { said -> names.any { said in Needles.pack(it) } }
 
     companion object {
+        private val ALSO = mapOf("은행" to listOf("뱅크", "농협", "신협", "금고"), "택배" to listOf("대한통운"), "병원" to listOf("의원", "치과"))
         private val FIRM = Regex("^(은행|카드|택배|보험|증권|통신|항공|캐피탈)(사|회사|업체)$")
         private val PLACES = listOf(
             "은행", "금고", "신협", "농협", "수협", "카드", "증권", "보험", "캐피탈", "택배", "우체국", "배달", "퀵", "병원", "의원", "치과", "약국", "보건소",
@@ -80,7 +82,28 @@ class Ask(
     }
 }
 
-class Needles(words: List<String>) {
+class Mark private constructor(private val brands: List<String>, val words: List<String>) {
+    fun inside(whole: String): Boolean = (brands.isEmpty() || brands.any { it in whole }) && words.any { it in whole }
+
+    companion object {
+        private val WORDS = mapOf(
+            "은행" to listOf("입금", "출금", "잔액", "이체"),
+            "카드" to listOf("승인", "일시불", "할부"),
+            "택배" to listOf("배송", "운송장", "송장"),
+            "병원" to listOf("진료", "검진"),
+        )
+        private val BRANDS = mapOf("국민" to "kb", "농협" to "nh", "기업" to "ibk", "비씨" to "bc", "제일" to "sc")
+
+        fun of(name: String): Mark? {
+            val said = Needles.pack(name)
+            val (place, words) = WORDS.entries.firstOrNull { said.endsWith(it.key) } ?: return null
+            val brand = said.removeSuffix(place)
+            return Mark(if (brand.isEmpty()) emptyList() else listOfNotNull(brand, BRANDS[brand]), words)
+        }
+    }
+}
+
+class Needles(words: List<String>, private val marks: List<Mark> = emptyList()) {
     val packed: List<String> = words.map { pack(it) }.filter { it.isNotEmpty() }.distinct()
     val empty: Boolean get() = packed.isEmpty()
 
@@ -91,9 +114,20 @@ class Needles(words: List<String>) {
         return packed.any { it in whole }
     }
 
-    fun likes(): List<String> = packed.map { word -> word.filter { it !in "%_" }.toList().joinToString("%", "%", "%") }
+    fun from(text: String?, phone: String): Boolean = inside(text) || inside(phone) || notice(text, phone)
+
+    private fun notice(text: String?, phone: String): Boolean {
+        if (marks.isEmpty() || text.isNullOrEmpty() || PhoneNumbers.isMobile(phone)) return false
+        val whole = pack(text)
+        return AD !in whole && marks.any { it.inside(whole) }
+    }
+
+    fun likes(): List<String> =
+        (packed + marks.flatMap { it.words }).distinct().map { word -> word.filter { it !in "%_" }.toList().joinToString("%", "%", "%") }
 
     companion object {
+        private const val AD = "(광고)"
+
         fun pack(text: String): String {
             val out = StringBuilder(text.length)
             for (letter in text) if (!letter.isWhitespace() && letter != '\u200b' && letter != '\ufeff') out.append(letter.lowercaseChar())

@@ -58,7 +58,11 @@ class People(private val read: Reader, private val allowed: Boolean) {
                 true
             }
         }
-        if (found.values.none { it.score >= NameMatch.STRONG }) family.forEach { offer(it.id, it.name, it.score, it.by) }
+        if (found.values.none { it.score >= NameMatch.STRONG }) {
+            family.forEach { offer(it.id, it.name, it.score, it.by) }
+        } else if (said.isNotEmpty() && said.all { it.rank != null }) {
+            found.values.removeAll { it.score < NameMatch.SHORTENED }
+        }
         val close = found.values.sortedByDescending { it.score }
         val least = close.getOrNull(CLOSE - 1)?.score ?: 0.0
         return people(close.filter { it.score >= least })

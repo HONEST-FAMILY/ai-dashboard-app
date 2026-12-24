@@ -137,6 +137,7 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
 object NameMatch {
     const val LEAST = 0.62
     const val STRONG = 0.9
+    const val SHORTENED = 0.8
     private const val SAME = 1.0
     private const val OTHER_TITLE = 0.98
     private const val WITHIN = 0.96
@@ -145,7 +146,6 @@ object NameMatch {
     private const val NO_SURNAME = 0.93
     private const val COMPANY = 0.92
     private const val PART = 0.91
-    private const val SHORTENED = 0.8
     private const val COMPANY_ONLY = 0.66
     private const val FAMILY_ONLY = 0.64
     private const val ALIKE = 0.89
@@ -164,7 +164,7 @@ object NameMatch {
             best = maxOf(best, minOf(COMPANY, pair(said, company)))
             if (name != null && said.words.size > 1) best = maxOf(best, pair(said, name + company))
         }
-        if (best >= STRONG && best < OTHER_TITLE && said.titles.isNotEmpty() && !said.nameless && said.words.none { it.person }) {
+        if (best >= STRONG && best < OTHER_TITLE && said.titles.isNotEmpty() && !titled && !person(said, name)) {
             best = if (listOfNotNull(name, nickname, company).any { common(said, it) }) maxOf(best, WITHIN) else STRONG
         }
         return if (best < LEAST) 0.0 else best
@@ -215,6 +215,9 @@ object NameMatch {
         if (rank.family in saved.families) return if (placed) WITHIN else if (saved.words.size > 1) SHORTENED else STRONG
         return if (placed) saved.families.maxOfOrNull { alike(rank.sound, Sounds.of(it + rank.text.drop(1))) } ?: 0.0 else 0.0
     }
+
+    private fun person(said: Called, name: Called?): Boolean =
+        said.words.any { it.person } && name?.words.orEmpty().filter { it.person }.all { saved -> said.words.any { word(it, saved) >= LEAST } }
 
     private fun common(said: Called, saved: Called): Boolean = said.titles.any { it in saved.titles }
 
