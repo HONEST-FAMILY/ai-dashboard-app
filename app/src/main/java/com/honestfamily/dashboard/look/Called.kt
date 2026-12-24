@@ -3,18 +3,26 @@ package com.honestfamily.dashboard.look
 import java.text.Normalizer
 import java.util.Locale
 
-class Called private constructor(val words: List<Word>, val titles: Set<String>, val plain: String, val written: List<String>) {
+class Called private constructor(val words: List<Word>, val titles: Set<String>, val plain: String, val families: Set<String>, val nameless: Boolean) {
     val whole: String = words.joinToString("") { it.text }
     val sound: String by lazy { Sounds.of(whole) }
+    val written: List<String> get() = words.map { it.written }
+    val rank: Word? = words.firstOrNull { it.title != null }
+    val others: List<Word> get() = words.filter { it.title == null }
 
-    operator fun plus(other: Called): Called = Called(words + other.words, titles + other.titles, plain + other.plain, written + other.written)
+    operator fun plus(other: Called): Called {
+        val named = listOf(this, other).filter { !it.nameless }.ifEmpty { listOf(this) }
+        return Called(named.flatMap { it.words }, titles + other.titles, plain + other.plain, families, nameless && other.nameless)
+    }
 
-    class Word(val text: String) {
-        val given: String? = given(text)
+    class Word(val written: String, val title: String? = null) {
+        val text: String = spelled(written)
+        val given: String? = if (title == null) given(text) else null
+        val family: String? = if (title == null) given?.let { text.dropLast(it.length) } else text.take(1)
         val bare: String? = NICKNAME.find(text)?.takeIf { it.range.first >= 2 }?.let { text.substring(0, it.range.first) }
         val sound: String by lazy { Sounds.of(text) }
         val givenSound: String? by lazy { given?.let { Sounds.of(it) } }
-        val person: Boolean get() = given != null
+        val person: Boolean get() = given != null || title != null
     }
 
     companion object {
@@ -36,26 +44,50 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
             "대리", "주임", "계장", "사원", "팀장", "실장", "국장", "부원장", "원장", "센터장", "소장", "지점장", "점장", "지사장", "매니저",
             "선생", "교수", "박사", "변호사", "세무사", "회계사", "노무사", "법무사", "변리사", "기사", "반장", "총무", "간사", "위원장", "위원",
             "의원", "목사", "집사", "권사", "장로", "전도사", "작가", "감독", "피디", "기자", "디자이너", "개발자", "책임", "선임", "수석", "연구원",
-            "코치", "관장", "총장", "학장", "조교", "이장", "통장", "프로",
+            "코치", "관장", "총장", "학장", "조교", "이장", "통장", "프로", "부팀장", "파트장", "사무장", "처장", "단장", "교장", "교감", "강사", "고문",
+            "주무관", "사무관", "서기관", "조사관", "간호사", "약사", "중개사", "설계사", "지배인", "담당자", "담당",
+            "사모", "여사", "아저씨", "아줌마", "선배", "후배", "누나", "언니", "오빠",
         )
-        private val COURTESIES = setOf(
-            "사모", "여사", "아저씨", "아줌마", "선배", "후배", "씨", "님", "형", "누나", "언니", "오빠", "쌤", "군", "양",
-        )
-        private val ENDINGS = (TITLES + COURTESIES).filter { it.length > 1 }.sortedByDescending { it.length }.groupBy { it.last() }
+        private val ALIASES = mapOf("대표이사" to "대표", "pd" to "피디")
+        private val COURTESIES = setOf("씨", "님", "형", "쌤", "군", "양")
+        private val ENDINGS = (TITLES + ALIASES.keys).sortedByDescending { it.length }.groupBy { it.last() }
+        private const val CHAIR = "이사장"
 
         fun of(text: String): Called {
             val joined = if (text.any { it in '\u1100'..'\u11ff' }) Normalizer.normalize(text, Normalizer.Form.NFC) else text
             val clean = joined.lowercase(Locale.ROOT).let { if (it.any { letter -> letter in "(㈜㈔회" }) COMPANY.replace(it, " ") else it }
-            val parts = split(clean)
+            val parts = join(split(clean))
             val titles = LinkedHashSet<String>()
-            val words = parts.mapNotNull { part ->
-                val (name, title) = untitled(part)
-                if (title in TITLES) titles.add(title!!)
-                name
-            }
-            val kept = words.ifEmpty { parts.map { if (it.length > 2) it.removeSuffix("님") else it } }
-            return Called(kept.map { Word(spelled(it)) }, if (words.isEmpty()) emptySet() else titles, parts.joinToString(""), kept)
+            val words = parts.mapNotNullTo(ArrayList()) { (part, apart) -> word(part, apart, titles) }
+            if (CHAIR in titles && words.none { it.person }) words.add(Word(CHAIR, "사장").also { titles.add("사장") })
+            val families = words.mapNotNull { it.family }.ifEmpty { words.map { it.text }.filter { it.length == 2 && it[0] in SURNAMES }.map { it.take(1) } }.toSet()
+            val kept = words.ifEmpty { parts.map { (part) -> Word(if (part.length > 2) part.removeSuffix("님") else part) } }
+            return Called(kept, titles, parts.joinToString("") { it.first }, families, words.isEmpty())
         }
+
+        private fun join(parts: List<String>): List<Pair<String, Boolean>> {
+            val joined = ArrayList<Pair<String, Boolean>>()
+            for (part in parts) {
+                val family = joined.lastOrNull()?.first?.takeIf { it.length == 1 && it[0] in SURNAMES }
+                val titles = LinkedHashSet<String>()
+                val called = family != null && untitled(part, titles) == null && titles.isNotEmpty()
+                if (called) joined[joined.lastIndex] = family + part to true else joined.add(part to false)
+            }
+            return joined
+        }
+
+        private fun word(part: String, apart: Boolean, titles: MutableSet<String>): Word? {
+            val polite = polite(part)
+            val title = if (apart || polite !in TITLES) ranked(polite) else null
+            val name = if (title != null) polite else untitled(part, titles) ?: return null
+            return Word(name, (title ?: ranked(name))?.also { titles.add(it) })
+        }
+
+        private fun ranked(name: String): String? = if (name.length >= 3 && name[0] in SURNAMES) title(name.drop(1)) else null
+
+        private fun title(text: String): String? = ALIASES[text] ?: text.takeIf { it in TITLES }
+
+        private fun polite(part: String): String = if (part.length > 1) part.removeSuffix("님") else part
 
         private fun split(text: String): List<String> {
             val parts = ArrayList<String>()
@@ -71,14 +103,22 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
             return parts
         }
 
-        private fun untitled(part: String): Pair<String?, String?> {
-            val polite = if (part.length > 1) part.removeSuffix("님") else part
-            if (polite in TITLES || polite in COURTESIES) return null to polite
-            val title = ENDINGS[polite.last()]?.firstOrNull { polite.length >= it.length + 2 && polite.endsWith(it) }
-            if (title != null) return polite.dropLast(title.length) to title
-            if (polite.length >= 3 && polite.last() in "씨쌤") return polite.dropLast(1) to null
-            if (polite.length >= 4 && polite.last() == '형') return polite.dropLast(1) to null
-            return (if (polite.length >= 2) polite else part) to null
+        private fun untitled(part: String, titles: MutableSet<String>): String? {
+            var left = polite(part)
+            while (true) {
+                val whole = title(left)
+                if (whole != null) titles.add(whole)
+                if (whole != null || left in COURTESIES) return null
+                val end = ENDINGS[left.last()]?.firstOrNull { left.length >= it.length + 2 && left.endsWith(it) } ?: break
+                titles.add(ALIASES[end] ?: end)
+                left = left.dropLast(end.length)
+            }
+            return when {
+                left.length >= 3 && left.last() in "씨쌤" -> left.dropLast(1)
+                left.length >= 4 && left.last() == '형' -> left.dropLast(1)
+                left.length >= 2 -> left
+                else -> part
+            }
         }
 
         private fun spelled(part: String): String = if (part.none { it in 'a'..'z' }) part else LETTERS.replace(part) { found ->
@@ -96,6 +136,7 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
 
 object NameMatch {
     const val LEAST = 0.62
+    const val STRONG = 0.9
     private const val SAME = 1.0
     private const val OTHER_TITLE = 0.98
     private const val WITHIN = 0.96
@@ -104,23 +145,36 @@ object NameMatch {
     private const val NO_SURNAME = 0.93
     private const val COMPANY = 0.92
     private const val PART = 0.91
-    private const val STRONG = 0.9
     private const val SHORTENED = 0.8
     private const val COMPANY_ONLY = 0.66
+    private const val FAMILY_ONLY = 0.64
     private const val ALIKE = 0.89
     private const val SLOPE = 0.24
     private const val EXTRA = 0.04
 
     fun score(said: Called, name: Called?, nickname: Called?, company: Called?): Double {
         if (said.whole.isEmpty()) return 0.0
-        var best = 0.0
-        name?.let { best = maxOf(best, pair(said, it)) }
-        nickname?.let { best = maxOf(best, pair(said, it)) }
-        if (company != null) {
+        val titled = said.nameless || said.rank != null
+        var best = nickname?.let { pair(said, it) } ?: 0.0
+        if (name != null) {
+            val own = pair(said, name)
+            best = maxOf(best, if (company != null && own < SAME && titled) pair(said, name + company) else own)
+        }
+        if (company != null && !titled) {
             best = maxOf(best, minOf(COMPANY, pair(said, company)))
             if (name != null && said.words.size > 1) best = maxOf(best, pair(said, name + company))
         }
+        if (best >= STRONG && best < OTHER_TITLE && said.titles.isNotEmpty() && !said.nameless && said.words.none { it.person }) {
+            best = if (listOfNotNull(name, nickname, company).any { common(said, it) }) maxOf(best, WITHIN) else STRONG
+        }
         return if (best < LEAST) 0.0 else best
+    }
+
+    fun family(said: Called, name: Called, company: Called?): Double {
+        val rank = said.rank ?: return 0.0
+        if (rank.family !in name.families) return 0.0
+        if (said.others.isEmpty()) return FAMILY_ONLY
+        return if (placed(said, if (company == null) name else name + company)) SHORTENED else 0.0
     }
 
     fun alike(one: String, other: String): Double {
@@ -142,15 +196,29 @@ object NameMatch {
     private fun pair(said: Called, saved: Called): Double {
         if (saved.whole.isEmpty()) return 0.0
         if (said.whole == saved.whole || said.plain == saved.plain) {
-            return if (said.titles.isNotEmpty() && saved.titles.isNotEmpty() && said.titles.none { it in saved.titles }) OTHER_TITLE else SAME
+            return if (said.titles.isNotEmpty() && saved.titles.isNotEmpty() && !common(said, saved)) OTHER_TITLE else SAME
         }
         if (said.whole.length < 2) return 0.0
-        if (said.whole in saved.titles) return STRONG
+        val rank = said.rank
+        if (rank != null) ranked(said, rank, saved).let { if (it > 0) return it }
+        if (said.whole in saved.titles || (said.nameless && common(said, saved))) return STRONG
         var best = words(said, saved)
         if (saved.whole.contains(said.whole)) best = maxOf(best, PART)
-        if (said.words.size > 1 || saved.words.size > 1) best = maxOf(best, alike(said.sound, saved.sound))
+        val rivals = rank != null && saved.rank != null && rank.title != saved.rank.title
+        if (!rivals && (said.words.size > 1 || saved.words.size > 1)) best = maxOf(best, alike(said.sound, saved.sound))
         return best
     }
+
+    private fun ranked(said: Called, rank: Called.Word, saved: Called): Double {
+        if (!common(said, saved)) return 0.0
+        val placed = placed(said, saved)
+        if (rank.family in saved.families) return if (placed) WITHIN else if (saved.words.size > 1) SHORTENED else STRONG
+        return if (placed) saved.families.maxOfOrNull { alike(rank.sound, Sounds.of(it + rank.text.drop(1))) } ?: 0.0 else 0.0
+    }
+
+    private fun common(said: Called, saved: Called): Boolean = said.titles.any { it in saved.titles }
+
+    private fun placed(said: Called, saved: Called): Boolean = said.others.all { one -> saved.words.any { word(one, it) >= LEAST } }
 
     private fun words(said: Called, saved: Called): Double {
         val marks = said.words.map { word -> saved.words.maxOf { word(word, it) } }
@@ -177,6 +245,7 @@ object NameMatch {
         val other = saved.text
         if (one == other) return SAME
         if (one.length < 2 || other.length < 2) return 0.0
+        if (said.title != null && saved.title != null && said.title != saved.title) return 0.0
         if (one == saved.given) return GIVEN
         if (one == saved.bare || said.bare == other || (said.bare != null && said.bare == saved.bare)) return NICKNAME
         if (said.given != null && (said.given == other || said.given == saved.bare)) return NO_SURNAME

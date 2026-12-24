@@ -14,15 +14,15 @@ class Calls(private val read: Reader, private val people: People, private val lo
 
     fun find(ask: Ask, phones: Set<String>?, said: Needles = Needles(emptyList())): List<Call> {
         val where = where(ask)
-        phones?.let { where.like(listOf(CallLog.Calls.NUMBER), it.map { phone -> "%" + Letters.tail(phone) }) }
+        phones?.let { where.near(it) }
         where.like(listOf(CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER), said.likes())
         val found = ArrayList<Call>()
         read.rows(CALLS, COLUMNS, where, "${CallLog.Calls.DATE} DESC") { row ->
             val phone = PhoneNumbers.normalize(row.getString(1)).takeIf { it.length >= 3 }.orEmpty()
             val at = row.getLong(4)
             val sec = row.getLong(5)
-            if (phones == null || phone in phones) {
-                val name = row.getString(2)?.takeIf { it.isNotBlank() }
+            val name = row.getString(2)?.takeIf { it.isNotBlank() }
+            if ((phones == null || phone in phones) && (said.inside(name) || said.inside(phone))) {
                 val usual = at + sec * 1000
                 found.add(Call(row.getLong(0), phone, name, way(row.getInt(3)), at, sec, row.getLong(6).coerceIn(usual, usual + RINGING_MS)))
             }
@@ -36,11 +36,12 @@ class Calls(private val read: Reader, private val people: People, private val lo
     fun last(phones: Set<String>): Map<String, Long> {
         val found = HashMap<String, Long>()
         if (!logged || phones.isEmpty()) return found
-        val where = Where().among(CallLog.Calls.TYPE, INCOMING).like(listOf(CallLog.Calls.NUMBER), phones.map { "%" + Letters.tail(it) })
+        val enough = minOf(phones.size, People.FEW)
+        val where = Where().among(CallLog.Calls.TYPE, INCOMING).near(phones)
         read.rows(CALLS, listOf(CallLog.Calls.NUMBER, CallLog.Calls.DATE), where, "${CallLog.Calls.DATE} DESC") { row ->
             val phone = PhoneNumbers.normalize(row.getString(0))
             if (phone in phones) found.putIfAbsent(phone, row.getLong(1))
-            found.size < phones.size
+            found.size < enough
         }
         return found
     }
@@ -135,6 +136,9 @@ class Calls(private val read: Reader, private val people: People, private val lo
         }
         return Where().among(CallLog.Calls.TYPE, types).span(CallLog.Calls.DATE, ask.from, ask.to)
     }
+
+    private fun Where.near(phones: Set<String>): Where =
+        if (phones.size > People.FEW) this else like(listOf(CallLog.Calls.NUMBER), phones.map { "%" + Letters.tail(it) })
 
     private fun way(type: Int): String = when (type) {
         CallLog.Calls.OUTGOING_TYPE -> Ask.OUT

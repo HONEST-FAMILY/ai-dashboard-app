@@ -28,38 +28,66 @@ class People(private val read: Reader, private val allowed: Boolean) {
     fun find(who: Who): List<Person> {
         if (!allowed) return emptyList()
         val found = LinkedHashMap<Long, Rough>()
+        val family = ArrayList<Rough>()
         fun offer(id: Long, name: String, score: Double, by: String) {
             if (score >= NameMatch.LEAST && score > (found[id]?.score ?: 0.0)) found[id] = Rough(id, name, score, by)
         }
         who.phones.forEach { phone -> owners(phone).forEach { (id, name) -> offer(id, name, 1.0, "phone") } }
         val said = who.names.map { Called.of(it) }.filter { it.whole.isNotEmpty() }
         if (said.isNotEmpty()) {
+            val nicknames = HashMap<Long, Called>()
+            val companies = HashMap<Long, Called>()
+            read.rows(
+                ContactsContract.Data.CONTENT_URI,
+                listOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1, ContactsContract.Data.DATA4),
+                Where().and("${ContactsContract.Data.MIMETYPE} IN (?, ?)", Nickname.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE),
+            ) { row ->
+                val company = row.getString(1) == Organization.CONTENT_ITEM_TYPE
+                val more = listOfNotNull(row.getString(2), if (company) row.getString(3) else null).joinToString(" ")
+                if (more.isNotBlank()) (if (company) companies else nicknames).merge(row.getLong(0), Called.of(more), Called::plus)
+                true
+            }
             read.rows(ContactsContract.Contacts.CONTENT_URI, listOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)) { row ->
+                val id = row.getLong(0)
                 val name = row.getString(1).orEmpty()
                 if (name.isNotBlank()) {
                     val saved = Called.of(name)
-                    offer(row.getLong(0), name, said.maxOf { NameMatch.score(it, saved, null, null) }, "name")
-                }
-                true
-            }
-            read.rows(
-                ContactsContract.Data.CONTENT_URI,
-                listOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1, ContactsContract.Data.DISPLAY_NAME_PRIMARY),
-                Where().and("${ContactsContract.Data.MIMETYPE} IN (?, ?)", Nickname.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE),
-            ) { row ->
-                val more = row.getString(2)
-                if (!more.isNullOrBlank()) {
-                    val name = row.getString(3).orEmpty()
-                    val other = Called.of(more)
-                    val company = row.getString(1) == Organization.CONTENT_ITEM_TYPE
-                    val saved = if (company && name.isNotBlank()) Called.of(name) else null
-                    val score = said.maxOf { if (company) NameMatch.score(it, saved, null, other) else NameMatch.score(it, null, other, null) }
-                    offer(row.getLong(0), name.ifBlank { more }, score, "name")
+                    offer(id, name, said.maxOf { NameMatch.score(it, saved, nicknames[id], companies[id]) }, "name")
+                    said.maxOf { NameMatch.family(it, saved, companies[id]) }.takeIf { it > 0 }?.let { family.add(Rough(id, name, it, "name")) }
                 }
                 true
             }
         }
-        return people(found.values.sortedByDescending { it.score }.take(CLOSE))
+        if (found.values.none { it.score >= NameMatch.STRONG }) family.forEach { offer(it.id, it.name, it.score, it.by) }
+        val close = found.values.sortedByDescending { it.score }
+        val least = close.getOrNull(CLOSE - 1)?.score ?: 0.0
+        return people(close.filter { it.score >= least })
+    }
+
+    fun named(said: Needles): Set<String> {
+        if (!allowed || said.empty) return emptySet()
+        val ids = HashSet<Long>()
+        read.rows(
+            ContactsContract.Contacts.CONTENT_URI,
+            listOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+            Where().like(listOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY), said.likes()),
+        ) { row ->
+            if (said.inside(row.getString(1))) ids.add(row.getLong(0))
+            ids.size < MANY
+        }
+        read.rows(
+            ContactsContract.Data.CONTENT_URI,
+            listOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY),
+            Where().and("${ContactsContract.Data.MIMETYPE} = ?", Organization.CONTENT_ITEM_TYPE).like(listOf(Organization.COMPANY), said.likes()),
+        ) { row ->
+            if (said.inside(row.getString(1))) ids.add(row.getLong(0))
+            ids.size < MANY
+        }
+        val phones = HashSet<String>()
+        if (ids.isNotEmpty()) {
+            read.rows(Phone.CONTENT_URI, listOf(Phone.NUMBER), Where().among(Phone.CONTACT_ID, ids)) { row -> phones.add(PhoneNumbers.normalize(row.getString(0))) || true }
+        }
+        return phones - ""
     }
 
     fun name(phone: String): String? {
@@ -109,17 +137,20 @@ class People(private val read: Reader, private val allowed: Boolean) {
             if (company.isNotEmpty()) companies.putIfAbsent(row.getLong(0), company)
             true
         }
-        val kept = ArrayList<Person>()
+        val kept = LinkedHashMap<String, MutableList<Person>>()
         for (one in rough) {
             val person = Person(one.id, one.name, companies[one.id], phones[one.id].orEmpty().toList(), one.score, one.by)
-            val twin = kept.any { Called.of(it.name).whole == Called.of(person.name).whole && (person.phones.isEmpty() || it.phones.any { phone -> phone in person.phones }) }
-            if (!twin) kept.add(person)
+            val same = kept.getOrPut(Called.of(person.name).whole) { ArrayList() }
+            val twin = same.isNotEmpty() && (person.phones.isEmpty() || same.any { it.phones.any { phone -> phone in person.phones } })
+            if (!twin) same.add(person)
         }
-        return kept
+        return kept.values.flatten()
     }
 
     companion object {
         const val MOST = 6
+        const val FEW = 24
         private const val CLOSE = 12
+        private const val MANY = 60
     }
 }
