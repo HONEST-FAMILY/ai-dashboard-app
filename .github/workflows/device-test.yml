@@ -70,10 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: ask, nth: 1 }
-          - { part: ask, nth: 2 }
-          - { part: look_flow, nth: 1 }
-          - { part: look_flow, nth: 2 }
+          - { part: look, nth: 1 }
+          - { part: look_real, nth: 1 }
+          - { part: look_real, nth: 2 }
+          - { part: look_files, nth: 1 }
+          - { part: lookcrowd, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

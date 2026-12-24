@@ -252,6 +252,72 @@ def locked_talk():
 
 
 @scene
+def still_waiting():
+    mate, at = L.PHONE["서다은"], NOW - HOUR
+    more = {"phone": mate, "at": at, "sec": 65, "type": 2, "name": "서다은"}
+    if not until(lambda: any(r["at"] == at for r in L.ask("calls", who=L.who("서다은"), limit=3)["rows"]), 1):
+        L.filled("fill", {"calls": [more]}, 60)
+    L.chatting({"chat": pack["chat"]})
+    items = [(x["phone"], x["at"], x["type"] == 2, x["text"]) for x in letters + ROW] + [(c["phone"], c["at"], c["type"] == 2, c["text"]) for c in pack["chat"][:2]]
+    for m in pack["mms"]:
+        if m.get("kind") != 130:
+            body = "\n".join(x["text"].strip("\n") for x in m["parts"] if x["ct"] == "text/plain")
+            items += [(phone, m["at"] // 1000 * 1000, bool(m.get("out")), (m["sub"] + "\n" if m.get("sub") else "") + body) for phone in (m["to"] if m.get("out") else [m["from"]])]
+    since = NOW - 4 * DAY
+    want = L.owed(items, since, NOW, set(L.PHONE.values()))
+    last = {phone: max(x[0] for x in rows_) for phone, rows_ in want.items()}
+    talked = {phone: max([c["at"] for c in calls + [MINE, more] if c["phone"] == phone and c["sec"] > 1 and c["at"] > last[phone]] or [0]) for phone in want}
+    t = told("r11_waiting", "today", "read_found", [{"what": "messages", "way": "unanswered", "from": since, "to": NOW, "limit": 50}])
+    t.end()
+    one = (answers(t.since) or [{"rows": []}])[0]
+    got = L.grouped(one["rows"])
+    check(f"답 안 한 사람 {len(want)}명의 문자만 온 그대로 찾아 보냄", got == want and mate in want and len(want) > 3, {k: ([x[0] for x in want.get(k, [])], [x[0] for x in got.get(k, [])]) for k in {*want, *got} if want.get(k) != got.get(k)} or list(want)[:4])
+    check("문자를 받은 뒤에 통화한 사람에게는 통화한 때를 붙임", {r["phone"]: r["called"] for r in one["rows"] if "called" in r} == {k: v for k, v in talked.items() if v} and talked.get(mate) == at, [{r["phone"]: r["called"] for r in one["rows"] if "called" in r}, talked])
+    check("그 사람 회사도 함께 감", any(r["org"] for r in one["rows"]) and all(r["org"] == L.ORG.get(r["phone"]) for r in one["rows"]), [(r["name"], r["org"]) for r in one["rows"]][:6])
+    check("답을 소리로 말함: 답 안 한 사람", "say_found" in t.said, t.heard)
+
+
+def hung_up(name):
+    call = {"phone": L.PHONE[name], "at": int(time.time() * 1000) - 45_000, "sec": 40, "type": 2, "name": name}
+    info("방금 끊은 통화", L.filled("fill", {"calls": [call]}, 60))
+    return call, f"/sdcard/Recordings/Call/통화 녹음 {name}_{L.stamp(call['at'] + 2000)}.m4a"
+
+
+@scene
+def tape_in_the_making():
+    call, _ = hung_up("강채원")
+    t = told("r12_writing", "today", "found", [{"what": "recordings", "who": L.who("강채원"), "limit": 1}])
+    t.end()
+    got, one = founds(t.since), (answers(t.since) or [{}])[0]
+    check("방금 끊은 통화의 녹음이 아직 없으면 3.5초 기다려 보고 만들어지는 중이라고 보냄", one.get("why") == "writing" and one["call"]["at"] == call["at"] and not one["rows"] and 3300 <= got[0]["waited"] <= 6000, [got and got[0]["waited"], one])
+    check("기다린 뒤에도 답을 말함", "say_found" in t.said, t.heard)
+    call, where = hung_up("조은별")
+    put("/sdcard/Recordings/tape.tmp", SOUND, NOW)
+    t = Chat("r13_made", looking("with_found", [{"what": "recordings", "who": L.who("조은별"), "limit": 1}]))
+    came = {}
+
+    def make():
+        if until(t.turns, 60, 0.05):
+            came["asked"] = time.time()
+            time.sleep(0.8)
+            shell(f"cat /sdcard/Recordings/tape.tmp > '{where}'; content call --uri content://media/ --method scan_file --arg '{where.replace('/sdcard', '/storage/emulated/0')}'")
+            came["made"] = time.time()
+
+    maker = threading.Thread(target=make, daemon=True)
+    maker.start()
+    t.call()
+    t.say("order")
+    t.end()
+    maker.join(60)
+    until(lambda: ups(t.since), 40, 0.7)
+    got, one = founds(t.since), (answers(t.since) or [{"rows": []}])[0]
+    row, sent = (one["rows"] or [{}])[0], (ups(t.since) or [{}])[0]
+    info("녹음이 생기기까지, 찾아 보내기까지", [round(came.get("made", 0) - came.get("asked", 0), 2), got and got[0]["waited"]])
+    check("찾는 사이에 다 만들어진 녹음을 기다렸다가 줌", row.get("at") == call["at"] and row.get("file") == where.split("/")[-1] and row.get("name") == "조은별" and one.get("why") is None, [came, one])
+    check("그 녹음이 바이트까지 그대로 이슈에 올라감", sent.get("ref") == row.get("ref") and sent.get("sha") == sha(SOUND) and sent.get("bytes") == len(SOUND), sent)
+
+
+@scene
 def without_letters():
     shell(f"pm revoke {APP} android.permission.READ_SMS")
     time.sleep(2)
