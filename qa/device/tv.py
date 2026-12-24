@@ -1,6 +1,6 @@
 from chat import *
 
-begin()
+begin(os.environ.get("QA_APK", "app.apk"))
 info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
 LISTENING = ("waiting", "resting", "off")
 

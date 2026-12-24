@@ -70,10 +70,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: looks, nth: 1 }
-          - { part: timer, nth: 1 }
-          - { part: trouble, nth: 1 }
-          - { part: boot, nth: 1 }
+          - { part: look_real, nth: 1 }
+          - { part: buds, nth: 1 }
+          - { part: tv, nth: 1 }
+          - { part: tv, nth: 2 }
+          - { part: tv, nth: 3 }
+          - { part: tv_old, nth: 1 }
+          - { part: tv_old, nth: 2 }
+          - { part: tv_old, nth: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

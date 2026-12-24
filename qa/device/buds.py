@@ -81,7 +81,7 @@ def reacts(tries=3):
     for _ in range(tries):
         chat.mic("wake1")
         if until(lambda: "말씀하세요" in words(), 2.5, 0.05):
-            until(lambda: "부르면 대답해요" in words(), 70, 0.5)
+            until(lambda: phase() == "waiting", 70, 0.5)
             time.sleep(2)
             return True
         time.sleep(1)
@@ -132,43 +132,43 @@ info("설치", adb("install", "-r", "-g", "old.apk", timeout=180))
 korean()
 free()
 shell(f"am start -n {APP}/.MainActivity")
-check("4.0 앱 화면", until(lambda: log("page"), 60))
+check("5.0 앱 화면", until(lambda: log("page"), 60))
 time.sleep(3)
 js("AndroidApp.openVoiceSettings()")
 time.sleep(2)
 tap(find(rid="button_on"))
-check("4.0에서 듣기를 켬", until(lambda: "부르길 기다리고 있어요" in state(), 20), state())
+check("5.0에서 듣기를 켬", until(lambda: "폰 마이크로 듣고 있어요" in state(), 20), state())
 home()
 calm(60)
 dark()
 time.sleep(3)
-check("4.0: 버즈가 없으면 화면이 꺼져도 대답함", reacts(), words())
+check("5.0: 버즈가 없으면 화면이 꺼져도 대답함", reacts(), words())
 unlock()
 home()
 info("꽂기", plug(True))
 time.sleep(5)
 info("버즈 마이크 소리", ear("hum 8"))
-check("4.0: 버즈가 있어도 화면이 켜져 있으면 대답함", reacts(), words())
+check("5.0: 버즈가 있어도 화면이 켜져 있으면 대답함", reacts(), words())
 dark()
-told_ear = until(lambda: "이어폰으로" in words(), 25, 0.5)
-check("4.0: 화면이 꺼지면 버즈 마이크 하나로만 들음", told_ear, words())
+both = until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.5)
+check("5.0: 화면이 꺼지면 버즈와 폰 마이크로 같이 들음", both, words())
 way[0] = "buds"
-check("4.0: 버즈 마이크로 목소리가 들어오면 대답함", reacts(), words())
-until(lambda: "이어폰으로" in words(), 25, 0.5)
+check("5.0: 버즈 마이크로 목소리가 들어오면 대답함", reacts(), words())
+until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.5)
 way[0] = "phone"
-check("4.0: 버즈가 연결되고 화면이 꺼졌을 때 버즈 마이크로 목소리가 안 들어오면, 폰에 대고 불러도 대답이 없음", not reacts(2), words())
+check("5.0: 버즈 마이크로 목소리가 안 들어와도 폰에 대고 부르면 대답함", reacts(), words())
 unlock()
 home()
 time.sleep(3)
-check("4.0: 화면을 켜면 다시 대답함", reacts(), words())
+check("5.0: 화면을 켜면 다시 대답함", reacts(), words())
 info("뽑기", plug(False))
 
-info("5.0으로 업데이트", adb("install", "-r", "app.apk", timeout=180))
+info("6.0으로 업데이트", adb("install", "-r", "app.apk", timeout=180))
 notice(2932, seconds=30)
 shell("cmd statusbar expand-notifications")
 time.sleep(1.5)
 tap(find("헤이 어니스트가 꺼졌어요"))
-check("5.0: 알림을 눌러 다시 켬", until(lambda: phase() == "waiting", 25), words())
+check("6.0: 알림을 눌러 다시 켬", until(lambda: phase() == "waiting", 25), words())
 shell("cmd statusbar collapse")
 home()
 info("꽂기", plug(True))
@@ -179,20 +179,20 @@ info("버즈 마이크 소리", ear("hum 8"))
 def lit():
     unlock()
     home()
-    check("5.0: 화면이 켜져 있으면 폰 마이크로 듣고 까닭을 말함", until(lambda: "화면이 켜져 있어 폰 마이크로" in words(), 20, 0.5), words())
+    check("6.0: 화면이 켜져 있으면 폰 마이크로 듣고 까닭을 말함", until(lambda: "화면이 켜져 있어 폰 마이크로" in words(), 20, 0.5), words())
     way[0] = "phone"
     t = turn("b1_lit", "answer")
-    check("5.0: 버즈가 있어도 화면이 켜져 있으면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns()])
+    check("6.0: 버즈가 있어도 화면이 켜져 있으면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns()])
 
 
 @scene
 def dark_phone_only():
     since = int(time.time() * 1000)
     dark()
-    check("5.0: 화면이 꺼지면 버즈와 폰 마이크를 같이 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3), [words(), told(since)])
+    check("6.0: 화면이 꺼지면 버즈와 폰 마이크를 같이 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3), [words(), told(since)])
     way[0] = "phone"
     t = turn("b2_phone", "answer")
-    check("5.0: 목소리가 폰에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    check("6.0: 목소리가 폰에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
 
 
 @scene
@@ -203,7 +203,7 @@ def dark_buds_only():
     way[0] = "buds"
     t = turn("b3_buds", "tomorrow")
     way[0] = "phone"
-    check("5.0: 목소리가 버즈에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    check("6.0: 목소리가 버즈에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
 
 
 @scene
@@ -214,7 +214,7 @@ def dark_both():
     way[0] = "both"
     t = turn("b4_both", "answer")
     way[0] = "phone"
-    check("5.0: 목소리가 두 마이크에 다 닿으면 한 번만 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    check("6.0: 목소리가 두 마이크에 다 닿으면 한 번만 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
 
 
 @scene
@@ -225,7 +225,7 @@ def locked_phone():
     for where, name in (("phone", "폰"), ("buds", "버즈")):
         way[0] = where
         t = turn(f"b5_locked_{where}", "answer")
-        check(f"5.0: 잠겨 있고 화면이 꺼져 있어도 {name}에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+        check(f"6.0: 잠겨 있고 화면이 꺼져 있어도 {name}에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
         dark()
         until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
     way[0] = "phone"
@@ -242,8 +242,8 @@ def money_in_the_ear():
     way[0] = "phone"
     sent = t.turns()
     read = log("speech", t.since)
-    check("5.0: 버즈를 꽂고 있으면 돈 이야기도 귀에 읽어 줌", sent and sent[0]["ears"] == "1" and read, [sent, read, told(since)])
-    check("5.0: 돈 이야기가 폰 스피커로는 안 나옴", not t.said, t.heard)
+    check("6.0: 버즈를 꽂고 있으면 돈 이야기도 귀에 읽어 줌", sent and sent[0]["ears"] == "1" and read, [sent, read, told(since)])
+    check("6.0: 돈 이야기가 폰 스피커로는 안 나옴", not t.said, t.heard)
 
 
 @scene
@@ -255,10 +255,10 @@ def dead_buds():
     ear("hum 0")
     dark()
     why = until(lambda: "소리가 오지 않아" in words() and words(), 30, 0.5)
-    check("5.0: 버즈 마이크에서 소리가 안 오면 그렇게 말하고 폰 마이크로 들음", why and "폰 마이크로 듣고 있어요" in why, [words(), told(since)])
+    check("6.0: 버즈 마이크에서 소리가 안 오면 그렇게 말하고 폰 마이크로 들음", why and "폰 마이크로 듣고 있어요" in why, [words(), told(since)])
     way[0] = "phone"
     t = turn("b6_dead", "answer")
-    check("5.0: 버즈 마이크가 죽어 있어도 폰에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    check("6.0: 버즈 마이크가 죽어 있어도 폰에 대고 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
     ear("hum 8")
 
 
@@ -267,14 +267,14 @@ def pulled_out():
     since = int(time.time() * 1000)
     dark()
     info("뽑기", plug(False))
-    check("5.0: 버즈를 빼면 폰 마이크로 들음", until(lambda: words().endswith("폰 마이크로 듣고 있어요") and "버즈" not in words(), 15, 0.3), [words(), told(since)])
+    check("6.0: 버즈를 빼면 폰 마이크로 들음", until(lambda: words().endswith("폰 마이크로 듣고 있어요") and "버즈" not in words(), 15, 0.3), [words(), told(since)])
     way[0] = "phone"
     t = turn("b7_out", "answer")
-    check("5.0: 버즈를 뺀 뒤에도 대답함", t.woke and "say_answer" in t.said, [t.marks, t.said])
+    check("6.0: 버즈를 뺀 뒤에도 대답함", t.woke and "say_answer" in t.said, [t.marks, t.said])
     dark()
     info("꽂기", plug(True))
     info("버즈 마이크 소리", ear("hum 8"))
-    check("5.0: 화면이 꺼진 채 버즈를 다시 꽂으면 두 마이크로 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 30, 0.3), [words(), told(since)])
+    check("6.0: 화면이 꺼진 채 버즈를 다시 꽂으면 두 마이크로 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 30, 0.3), [words(), told(since)])
 
 
 @scene
@@ -284,10 +284,10 @@ def video():
     shell("am start -n com.honestfamily.player/.PlayerActivity --ei hz 300")
     time.sleep(3)
     dark()
-    check("5.0: 영상 소리가 나오는 동안은 폰 마이크로 듣고 까닭을 말함", until(lambda: "음악이나 영상이 나오는 중이라 폰 마이크로" in words(), 20, 0.5), [words(), told(since)])
+    check("6.0: 영상 소리가 나오는 동안은 폰 마이크로 듣고 까닭을 말함", until(lambda: "음악이나 영상이 나오는 중이라 폰 마이크로" in words(), 20, 0.5), [words(), told(since)])
     way[0] = "phone"
     t = turn("b8_video", "answer")
-    check("5.0: 영상을 보는 중에도 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    check("6.0: 영상을 보는 중에도 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
     shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
     unlock()
     home()
