@@ -82,11 +82,12 @@ class SettleTest {
         val late = Server(listOf(gone), listOf(done))
         assertEquals(done, late.settle(reply(turn("look", "k1"))).turn)
         assertEquals(listOf("find k1", "again 51"), late.log)
-        val nothing = Server(listOf(gone), listOf(turn("look", "k1")))
-        val reply = nothing.settle(reply(turn("look", "k1")))
-        assertNull(reply.turn)
-        assertEquals(409, reply.code)
-        assertFalse(reply.offline)
+        listOf(turn("look", "k1"), turn("failed"), null).forEach { left ->
+            val nothing = Server(listOf(gone), listOf(left)).settle(reply(turn("look", "k1")))
+            assertNull(nothing.turn)
+            assertEquals(409, nothing.code)
+            assertFalse(nothing.offline)
+        }
     }
 
     @Test
