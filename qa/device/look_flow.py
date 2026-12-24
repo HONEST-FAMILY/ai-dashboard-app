@@ -107,7 +107,7 @@ def buttons():
     since = shell("echo $EPOCHREALTIME")[:14]
     press("need_second", True)
     time.sleep(1.5)
-    check("누르면 허용하는 화면이 열림", "com.android.settings" in front() and went("APPLICATION_DETAILS_SETTINGS", since), [front(), went("", since)[-2:]])
+    check("누르면 허용하는 화면이 열림", went("LookPermissionActivity", since), [front(), went("", since)[-2:]])
     back()
     time.sleep(1)
     plan(field="calls,recordings")
@@ -145,7 +145,7 @@ def by_notice():
         told, kept = notice(2935, "", 6), actions("2935")
         since = pick(told[0]["title"] if told else "없음")
         if kind == "no_sms":
-            check("허용해 달라는 알림을 누르면 허용하는 화면이 열림", "com.android.settings" in front() and went("APPLICATION_DETAILS_SETTINGS", since), [told, front(), went("", since)[-2:]])
+            check("허용해 달라는 알림을 누르면 허용하는 화면이 열림", went("LookPermissionActivity", since), [told, front(), went("", since)[-2:]])
         else:
             shown = card()
             check("답 끝에 잔액이 적다는 말이 붙은 알림은 누르면 답이 보이고 충전 단추가 있음", "충전하러 가기" in kept and "비어 있어요" in shown.get("title", "") and shown.get("need_first") == "충전하러 가기" and not went("aistudio", since), [told, kept, shown, went("", since)[-2:]])
@@ -422,6 +422,7 @@ def no_credit():
     t.end()
     check("잔액이 없으면 까닭과 충전 단추를 보임", "잔액이 다 떨어져서" in shown.get("title", "") and shown.get("need_first") == "충전하러 가기", shown)
     check("카드를 보고 있으면 알림은 안 보냄", not notice(2938), notices())
+    check("잔액이 떨어졌다고 녹음으로 말함", "no_credit" in t.said, t.said)
     kept = card()
     since = shell("echo $EPOCHREALTIME")[:14]
     press("need_first", True)
@@ -457,6 +458,7 @@ def no_credit():
     told = notice(2938, "", 6)
     check("화면이 꺼져 있을 때 한도에 걸리면 한도 올리는 단추가 달린 알림", told and told[0]["title"] == "AI 사용 한도가 찼어요" and "한도 올리러 가기" in actions("2938"), [notices(), actions("2938")])
     check("켜진 카드에도 한도 올리는 단추가 있음", shown.get("need_first") == "한도 올리러 가기", shown)
+    check("한도가 찼다고 녹음으로 말함", "over_cap" in t.said, t.said)
     unlock()
     t = Chat("k22_open", "answer", limit=False)
     t.call()
@@ -486,7 +488,7 @@ def credit_while_looking():
     open_card()
     shown = card()
     t.end()
-    check("찾은 뒤에 잔액이 떨어져도 같은 카드가 보임", shown.get("need_first") == "충전하러 가기", shown)
+    check("찾은 뒤에 잔액이 떨어져도 같은 카드가 보이고 녹음으로 말함", shown.get("need_first") == "충전하러 가기" and "no_credit" in t.said, [shown, t.said])
     t = Chat("k24_after", "answer", limit=False)
     t.call()
     t.say("today")

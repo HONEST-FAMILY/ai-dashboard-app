@@ -37,11 +37,13 @@ object PhoneLook {
     private const val ALL_MS = 6_000L
 
     fun field(context: Context): String {
+        if (QaLook.on(context)) return QaLook.field(context)
         LookNotes.check(context)
         return LookPermissions.field(context)
     }
 
     fun answer(context: Context, look: JSONObject, locked: Boolean): LookAnswer {
+        if (QaLook.on(context)) return QaLook.answer(context, look, locked)
         val app = context.applicationContext
         val began = SystemClock.elapsedRealtime()
         val list = look.optJSONArray("asks") ?: JSONArray()
@@ -73,7 +75,7 @@ object PhoneLook {
     }
 
     fun source(context: Context, ref: String): LookFile? = try {
-        Opening.source(context.applicationContext, ref)
+        if (QaLook.on(context)) QaLook.source(context, ref) else Opening.source(context.applicationContext, ref)
     } catch (e: Exception) {
         null
     }

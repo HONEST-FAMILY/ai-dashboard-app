@@ -2,7 +2,7 @@ name: 가상 워치 시험
 
 on:
   push:
-    branches: ['ci/wear**', 'ci/device-watch**']
+    branches: ['ci/wear**', 'ci/device-watch**', 'ci/device-all**']
 
 concurrency:
   group: wear-${{ github.ref }}
