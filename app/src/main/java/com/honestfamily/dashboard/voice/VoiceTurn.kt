@@ -15,7 +15,9 @@ data class TurnItem(
     val url: String?,
 )
 
-data class ChangeRow(val title: String, val before: String?, val after: String?)
+data class ChangeRow(val title: String, val before: String?, val after: String?) {
+    val next: String? get() = if (before == null) after else after?.let { "→ $it" }
+}
 
 data class VoiceChange(
     val id: Long,
@@ -37,6 +39,33 @@ data class VoiceChange(
 
     companion object {
         const val OPEN_MS = 10 * 60_000L
+
+        fun parse(json: JSONObject?): VoiceChange? {
+            if (json == null) return null
+            return VoiceChange(
+                id = json.optLong("id"),
+                status = json.optString("status"),
+                kind = json.optString("kind"),
+                ask = json.text("ask"),
+                yes = json.text("yes") ?: "네",
+                no = json.text("no") ?: "안 하기",
+                code = json.text("code"),
+                rows = json.optJSONArray("rows").each { row ->
+                    row.text("title")?.let { ChangeRow(it, row.text("before"), row.text("after")) }
+                },
+                undoable = json.optBoolean("undoable"),
+                done = json.text("done"),
+                error = json.text("error"),
+                openMs = between(json.text("at"), json.text("expires_at")) ?: OPEN_MS,
+            ).takeIf { it.id > 0 && it.status.isNotEmpty() }
+        }
+
+        private fun between(from: String?, to: String?): Long? = try {
+            val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            (clock.parse(to!!)!!.time - clock.parse(from!!)!!.time).takeIf { it > 0 }
+        } catch (e: Exception) {
+            null
+        }
     }
 }
 
@@ -57,6 +86,7 @@ data class VoiceTurn(
     val replyTo: String?,
     val createdAt: String?,
     val aloud: String? = null,
+    val draft: String? = null,
     val ofOrder: Boolean = false,
 ) {
     val thinking: Boolean get() = status == "thinking"
@@ -82,7 +112,11 @@ data class VoiceTurn(
     val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
     fun after(order: VoiceOrder): VoiceTurn =
-        if (order.id == this.order?.id) copy(order = order, clip = order.clip, say = order.say, ofOrder = true) else this
+        if (order.id != this.order?.id) {
+            this
+        } else {
+            copy(order = order, clip = order.clip, say = order.say, ofOrder = true, change = question ?: order.back ?: change)
+        }
 
     fun withdrawn(order: VoiceOrder, listenMs: Long): VoiceTurn = if (question != null) {
         after(order).copy(listenMs = if (listenMs > 0) maxOf(listenMs, this.listenMs) else 0)
@@ -91,10 +125,15 @@ data class VoiceTurn(
     }
 
     val words: String?
-        get() = say ?: change?.told ?: when (kind) {
-            "declined", "unsure" -> "그대로 뒀어요"
+        get() = opening ?: change?.told ?: when {
+            kind == "declined" || kind == "unsure" -> "그대로 뒀어요"
+            draft != null -> "이렇게 보내 보세요"
             else -> null
         }
+
+    val letters: Int get() = maxOf(say.orEmpty().length, draft.orEmpty().length)
+
+    private val opening: String? get() = if (draft == null) say else say?.let { ahead(draft, it) }?.ifEmpty { null }
 
     companion object {
         fun parse(json: JSONObject?): VoiceTurn? {
@@ -110,12 +149,13 @@ data class VoiceTurn(
                 private = json.optBoolean("private"),
                 items = json.optJSONArray("items").each { item(it) },
                 more = json.optInt("more"),
-                change = change(json.optJSONObject("change")),
+                change = VoiceChange.parse(json.optJSONObject("change")),
                 order = VoiceOrder.parse(json.optJSONObject("order")),
                 listenMs = json.optLong("listen_ms"),
                 replyTo = json.text("reply_to"),
                 createdAt = json.text("created_at"),
                 aloud = json.text("aloud"),
+                draft = json.text("draft"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 
@@ -132,37 +172,23 @@ data class VoiceTurn(
             )
         }
 
-        private fun change(json: JSONObject?): VoiceChange? {
-            if (json == null) return null
-            return VoiceChange(
-                id = json.optLong("id"),
-                status = json.optString("status"),
-                kind = json.optString("kind"),
-                ask = json.text("ask"),
-                yes = json.text("yes") ?: "네",
-                no = json.text("no") ?: "안 하기",
-                code = json.text("code"),
-                rows = json.optJSONArray("rows").each { row ->
-                    row.text("title")?.let { ChangeRow(it, row.text("before"), row.text("after")) }
-                },
-                undoable = json.optBoolean("undoable"),
-                done = json.text("done"),
-                error = json.text("error"),
-                openMs = between(json.text("at"), json.text("expires_at")) ?: VoiceChange.OPEN_MS,
-            ).takeIf { it.id > 0 && it.status.isNotEmpty() }
+        private fun ahead(draft: String, say: String): String {
+            val places = say.indices.filter { say[it].isLetterOrDigit() }
+            val said = places.map { say[it] }.joinToString("")
+            val copy = draft.filter { it.isLetterOrDigit() }.ifEmpty { return say }
+            val from = said.indices.firstOrNull {
+                said.startsWith(copy, it) || (said.length - it >= CUT_DRAFT && copy.startsWith(said.substring(it)))
+            } ?: return say
+            return say.substring(0, places[from]).trimEnd { it.isWhitespace() || it in OPENERS }
         }
 
-        private fun between(from: String?, to: String?): Long? = try {
-            val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-            (clock.parse(to!!)!!.time - clock.parse(from!!)!!.time).takeIf { it > 0 }
-        } catch (e: Exception) {
-            null
-        }
-
-        private fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =
-            if (this == null) emptyList() else (0 until length()).mapNotNull { at -> optJSONObject(at)?.let(make) }
+        private const val CUT_DRAFT = 10
+        private const val OPENERS = "\"'“‘「『([:,-–—"
     }
 }
+
+private fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { at -> optJSONObject(at)?.let(make) }
 
 internal fun JSONObject.text(name: String): String? =
     if (isNull(name)) null else optString(name).trim().ifEmpty { null }

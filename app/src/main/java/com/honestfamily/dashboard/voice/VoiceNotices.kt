@@ -118,7 +118,8 @@ class VoiceNotices(private val context: Context) {
     private fun listed(turn: VoiceTurn): List<String> {
         val list = turn.items.take(LINES).map { listOfNotNull(it.title, it.sub).joinToString(" · ") }
         val left = turn.items.size + turn.more - list.size
-        return list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
+        val copy = turn.draft?.let { context.getString(R.string.voice_draft_notice) }
+        return listOfNotNull(copy) + list.map { "• $it" } + listOfNotNull(if (left > 0) "모두 보려면 누르세요" else null)
     }
 
     private fun question(turn: VoiceTurn, change: VoiceChange, spoken: Boolean) {
@@ -132,7 +133,7 @@ class VoiceNotices(private val context: Context) {
             notice.setContentTitle(context.getString(R.string.voice_private)).setContentText(context.getString(R.string.voice_locked))
         } else {
             val press = context.getString(if (VoiceProfile.learned(context)) R.string.voice_press_or_call else R.string.voice_press_only)
-            val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.after?.let { to -> "→ $to" }).joinToString(" ") }
+            val rows = change.rows.take(LINES).map { listOfNotNull(it.title, it.before, it.next).joinToString(if (it.before == null) " · " else " ") }
             val answer = if (turn.aside) turn.words else turn.lead?.let { "$it $ask" }
             val lines = listOfNotNull(answer) + listed(turn) + rows + press
             val yes = NotificationCompat.Action.Builder(0, change.yes, change(ChangeReceiver.YES, change, 24))
