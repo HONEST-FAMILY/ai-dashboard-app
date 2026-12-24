@@ -22,7 +22,7 @@ class People(private val read: Reader, private val allowed: Boolean) {
     private class Rough(val id: Long, val name: String, val score: Double, val by: String)
 
     private val known = HashMap<String, Pair<Long, String>?>()
-    private val firms = HashMap<Long, String?>()
+    private val firms: Map<Long, String> by lazy { companies(null) }
 
     fun count(): Int = read.count(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Contacts._ID, Where())?.first ?: 0
 
@@ -97,11 +97,7 @@ class People(private val read: Reader, private val allowed: Boolean) {
 
     fun name(phone: String): String? = owner(phone)?.second
 
-    fun company(phone: String): String? {
-        val id = owner(phone)?.first ?: return null
-        if (id !in firms) firms[id] = companies(listOf(id))[id]
-        return firms[id]
-    }
+    fun company(phone: String): String? = owner(phone)?.let { firms[it.first] }
 
     fun phones(name: String): List<String> {
         if (!allowed || name.isBlank()) return emptyList()
@@ -137,13 +133,11 @@ class People(private val read: Reader, private val allowed: Boolean) {
         return found.distinctBy { it.first }
     }
 
-    private fun companies(ids: List<Long>): Map<Long, String> {
+    private fun companies(ids: List<Long>?): Map<Long, String> {
         val found = HashMap<Long, String>()
-        read.rows(
-            ContactsContract.Data.CONTENT_URI,
-            listOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY, Organization.TITLE),
-            Where().and("${ContactsContract.Data.MIMETYPE} = ?", Organization.CONTENT_ITEM_TYPE).among(ContactsContract.Data.CONTACT_ID, ids),
-        ) { row ->
+        val where = Where().and("${ContactsContract.Data.MIMETYPE} = ?", Organization.CONTENT_ITEM_TYPE)
+        ids?.let { where.among(ContactsContract.Data.CONTACT_ID, it) }
+        read.rows(ContactsContract.Data.CONTENT_URI, listOf(ContactsContract.Data.CONTACT_ID, Organization.COMPANY, Organization.TITLE), where, "${ContactsContract.Data._ID} ASC") { row ->
             val company = listOfNotNull(row.getString(1), row.getString(2)).filter { it.isNotBlank() }.joinToString(" ")
             if (company.isNotEmpty()) found.putIfAbsent(row.getLong(0), company)
             true
