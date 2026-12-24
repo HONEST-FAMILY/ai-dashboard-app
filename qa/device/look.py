@@ -377,6 +377,15 @@ def denied():
         check(f"{kind} 권한을 빼면 그것만 denied", all((marks[k] == "denied") == (k in off) for k in KINDS) and field == ",".join(k for k in KINDS if k not in off), (marks, field))
         allow(kind)
         allow("files")
+    allow("photos", False)
+    allow("recordings", False)
+    time.sleep(0.5)
+    got = look({"what": "photos", "limit": 10}, {"what": "recordings", "limit": 10}, {"what": "photos", "album": "camera", "limit": 1})
+    wide = got["data"]["answers"]
+    opened = look({"what": "open", "ref": (wide[2]["rows"] or [{"ref": "img:0"}])[0]["ref"]}, {"what": "open", "ref": (wide[1]["rows"] or [{"ref": "rec:0"}])[0]["ref"]})["data"]["answers"]
+    check("모든 파일을 허락하면 사진과 녹음도 읽힘", [a["status"] for a in wide] == ["ok"] * 3 and len(wide[0]["rows"]) >= 5 and len(wide[1]["rows"]) == 5 and [a["status"] for a in opened] == ["ok", "ok"], ([(a["status"], len(a.get("rows", []))) for a in wide], opened))
+    allow("photos")
+    allow("recordings")
     shell(f"pm revoke {APP} android.permission.READ_MEDIA_IMAGES; pm grant {APP} android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
     allow("files", False)
     time.sleep(0.5)
@@ -433,28 +442,52 @@ def notice():
     shell(f"cmd notification disallow_listener {listener}")
 
 
+def lost_threads():
+    base = "/data/user_de/0/com.android.providers.telephony/databases/mmssms.db"
+    said = shell(f"sqlite3 {base} \"UPDATE threads SET recipient_ids=''\"")
+    if "not found" in said or "inaccessible" in said:
+        info("sqlite3 가 없음", said)
+        return
+    time.sleep(1)
+    info("대화 목록을 못 읽는 폰", (said, {k[-40:]: v[:60] for k, v in probe("threads").items()}))
+    got = ask("messages", who=who("김휘균"), limit=3)
+    mine = [r for r in got["rows"] if r["person"] == got["people"][0]["id"]]
+    check("대화 목록이 비어도 사진 문자까지 찾음", mine and mine[0]["text"].startswith("견적 드려요") and got["people"][0]["last"] == (NOW - 7 * MIN) // 1000 * 1000, (got["people"][:1], [r["text"][:12] for r in mine]))
+    got = ask("messages", who=who("최예린"), limit=3)
+    check("대화 목록이 비어도 여러 조각 문자", got["rows"] and got["rows"][0]["text"].startswith("첫째 조각"), [r["text"][:12] for r in got["rows"]])
+    group = [r for r in ask("messages", who=who("정민서"), limit=5)["rows"] if r["others"] == 2]
+    check("대화 목록이 비어도 단체 문자", len(group) == 1, group)
+
+
 def speed():
-    made = probe("crowd", {"people": 5000, "letters": 30000, "now": NOW}, 900)
+    made = probe("crowd", {"people": 5000, "letters": 30000, "photos": 1000, "now": NOW}, 900)
     info("5,000명 3만 통 넣기", made)
+    info("문자가 있는 곳", probe("threads"))
     time.sleep(5)
-    jobs = {
-        "사람 문자": [{"what": "messages", "who": who("김휘균"), "limit": 5}], "방금 온 문자": [{"what": "messages", "limit": 1, "way": "in"}],
-        "낱말": [{"what": "messages", "words": ["은행"], "limit": 20}], "없는 낱말": [{"what": "messages", "words": ["절대없는말"], "limit": 20}],
-        "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("한빛은행"), "limit": 20}],
-        "비슷한 이름": [{"what": "contacts", "who": who("김히균")}],
-        "넷을 한꺼번에": [{"what": "messages", "who": who("김휘균"), "limit": 5}, {"what": "calls", "who": who("김휘균"), "limit": 5}, {"what": "recordings", "who": who("김휘균"), "limit": 1}, {"what": "contacts", "who": who("김휘균")}],
-    }
+    quick("5,000명 3만 통에서도")
+    got = ask("messages", who=who("김휘균"), limit=5)
+    check("많아도 바로 그 사람", got["people"][0]["name"] == "김휘균 대리" and any(r["person"] == got["people"][0]["id"] for r in got["rows"]), [(p["name"], p["score"]) for p in got["people"]])
+
+
+JOBS = {
+    "사람 문자": [{"what": "messages", "who": who("김휘균"), "limit": 5}], "방금 온 문자": [{"what": "messages", "limit": 1, "way": "in"}],
+    "낱말": [{"what": "messages", "words": ["은행"], "limit": 20}], "없는 낱말": [{"what": "messages", "words": ["절대없는말"], "limit": 20}],
+    "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("한빛은행"), "limit": 20}],
+    "비슷한 이름": [{"what": "contacts", "who": who("김히균")}],
+    "넷을 한꺼번에": [{"what": "messages", "who": who("김휘균"), "limit": 5}, {"what": "calls", "who": who("김휘균"), "limit": 5}, {"what": "recordings", "who": who("김휘균"), "limit": 1}, {"what": "contacts", "who": who("김휘균")}],
+}
+
+
+def quick(name):
     took = {}
-    for name, asks in jobs.items():
+    for label, asks in JOBS.items():
         times = []
         for _ in range(4):
             got = look(*asks)
             times.append(got["log"].get("ms", 99999))
-        took[name] = times
-    info("걸린 시간", took)
-    check("5,000명 3만 통에서도 1초 안", all(sorted(t)[1] < 1000 for t in took.values()), {k: sorted(t)[1] for k, t in took.items()})
-    got = ask("messages", who=who("김휘균"), limit=5)
-    check("많아도 바로 그 사람", got["people"][0]["name"] == "김휘균 대리" and any(r["person"] == got["people"][0]["id"] for r in got["rows"]), [(p["name"], p["score"]) for p in got["people"]])
+        took[label] = times
+    info("걸린 시간 " + name, took)
+    check(f"{name} 1초 안", all(sorted(t)[1] < 1000 for t in took.values()), {k: sorted(t)[1] for k, t in took.items()})
 
 
 def safely(name, work, *args):
@@ -464,22 +497,31 @@ def safely(name, work, *args):
         check(name, False, traceback.format_exc()[-1500:])
 
 
-ready()
-probe("chat", {"mode": "ok"})
-texts, pack = small()
-tapes, calls, shots, papers = media()
-calls += [{"phone": PHONE[PEOPLE[i % 40][0]], "at": NOW - 6 * HOUR - i * 173 * MIN, "sec": 0 if i % 5 in (3, 4) else 20 + i, "type": [1, 2, 1, 3, 5][i % 5], "name": PEOPLE[i % 40][0]} for i in range(55)]
-made = probe("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE], "sms": texts, "calls": calls, **pack}, 300)
-info("넣기", made)
-time.sleep(3)
-safely("읽기", reading, texts, pack)
-safely("고르기", picking, texts)
-safely("사람", people, texts)
-safely("통화", talking, tapes, calls)
-safely("사진과 파일", pictures, shots, papers)
-safely("이상한 곳", strange, texts)
-safely("권한", denied)
-safely("알림", notice)
-safely("빠르기", speed)
-info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in|HonestVoice' | tail -20"))
-finish()
+def prepare():
+    ready()
+    probe("chat", {"mode": "ok"})
+    texts, pack = small()
+    tapes, calls, shots, papers = media()
+    calls += [{"phone": PHONE[PEOPLE[i % 40][0]], "at": NOW - 6 * HOUR - i * 173 * MIN, "sec": 0 if i % 5 in (3, 4) else 20 + i, "type": [1, 2, 1, 3, 5][i % 5], "name": PEOPLE[i % 40][0]} for i in range(55)]
+    made = probe("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE], "sms": texts, "calls": calls, **pack}, 300)
+    info("넣기", made)
+    time.sleep(3)
+    return texts, pack, tapes, calls, shots, papers
+
+
+def over():
+    info("앱 오류", shell("logcat -d | grep -E 'FATAL|ANR in|HonestVoice' | tail -20"))
+    finish()
+
+
+if __name__ == "__main__":
+    texts, pack, tapes, calls, shots, papers = prepare()
+    safely("읽기", reading, texts, pack)
+    safely("고르기", picking, texts)
+    safely("사람", people, texts)
+    safely("통화", talking, tapes, calls)
+    safely("사진과 파일", pictures, shots, papers)
+    safely("이상한 곳", strange, texts)
+    safely("권한", denied)
+    safely("알림", notice)
+    over()

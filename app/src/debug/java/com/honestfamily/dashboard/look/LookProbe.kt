@@ -41,6 +41,7 @@ class LookProbe : ContentProvider() {
                 "look" -> look(said)
                 "source" -> source(said)
                 "field" -> JSONObject().put("field", PhoneLook.field(app)).put("on", JSONArray(LookPermissions.ALL.filter { LookPermissions.granted(app, it) }))
+                "threads" -> threads()
                 "store" -> JSONObject().also { LookNotes.store(app) }
                 "chat" -> JSONObject().also { FakeChat.mode = said.getString("mode") }
                 else -> JSONObject().put("error", method)
@@ -71,6 +72,18 @@ class LookProbe : ContentProvider() {
         val made = File(app.filesDir, "source")
         made.outputStream().use { out -> file.open().use { it.copyTo(out) } }
         return JSONObject().put("name", file.name).put("mime", file.mime).put("size", file.size).put("real", made.length())
+    }
+
+    private fun threads(): JSONObject {
+        val made = JSONObject()
+        for (uri in listOf("content://mms-sms/conversations?simple=true", "content://mms-sms/canonical-addresses", "content://sms", "content://mms", "content://mms/part")) {
+            made.put(uri, try {
+                app.contentResolver.query(Uri.parse(uri), null, null, null, null)?.use { "${it.count} ${it.columnNames.toList()}" } ?: "nothing"
+            } catch (e: Exception) {
+                e.toString()
+            })
+        }
+        return made
     }
 
     private fun wipe(): JSONObject {
@@ -232,7 +245,14 @@ class LookProbe : ContentProvider() {
                 some.map { sms(phone(it % (people * 2)), "${words[it % words.size]} $it", now - it * 600_000L - 86_400_000L, if (it % 3 == 0) 2 else 1) }.toTypedArray(),
             )
         }
-        return JSONObject().put("contacts_ms", contactsMs).put("ms", SystemClock.elapsedRealtime() - began)
+        val lettersMs = SystemClock.elapsedRealtime() - began
+        (0 until said.optInt("photos")).forEach { at ->
+            mms(
+                JSONObject().put("from", phone(people * 2 + at % 400)).put("to", JSONArray(listOf("01000000000"))).put("at", now - at * 3_000_000L - 86_400_000L)
+                    .put("parts", JSONArray(listOf(JSONObject().put("ct", "text/plain").put("text", "긴 문자 $at 번 " + "가나다라 ".repeat(60)))))
+            )
+        }
+        return JSONObject().put("contacts_ms", contactsMs).put("letters_ms", lettersMs).put("ms", SystemClock.elapsedRealtime() - began)
     }
 
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor? = null

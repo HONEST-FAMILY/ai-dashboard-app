@@ -76,8 +76,8 @@ def views(state):
 
 def settings_row():
     begin()
-    switch_on()
-    time.sleep(1)
+    shell(f"am start -n {APP}/.voice.VoiceSettingsActivity")
+    time.sleep(3)
     node = find(text="폰 안 찾아보기")
     shot("s_settings")
     seen = [t for t in texts() if "켜짐" in t]

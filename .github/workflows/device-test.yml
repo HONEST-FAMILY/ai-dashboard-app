@@ -78,6 +78,7 @@ jobs:
       matrix:
         include:
           - { part: look, nth: 1 }
+          - { part: lookcrowd, nth: 1 }
           - { part: lookscreen, nth: 1 }
     steps:
       - uses: actions/checkout@v4
