@@ -956,7 +956,7 @@ class VoiceService : Service(), TalkHost {
             leftPress()?.let { left -> network.execute { carry(left, false) } }
             match.forget()
             if (trigger == WAKE && (talk.quiet || (dropped && talk.result == "nothing"))) {
-                calm.missed(SystemClock.elapsedRealtime())
+                if (woken?.sure != true) calm.missed(SystemClock.elapsedRealtime())
             } else if (trace.met) {
                 calm.answered()
             }
@@ -1367,6 +1367,7 @@ class VoiceService : Service(), TalkHost {
         val app = applicationContext
         followed.add(recording.clientId)
         if (!saying.reply) OrderStore.keep(this, saying.stored)
+        if (!waiting) OrderWorker.schedule(this, 0)
         network.execute {
             val reply = try {
                 sending.job.get()
