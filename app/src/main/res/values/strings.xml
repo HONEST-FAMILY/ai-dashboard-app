@@ -125,7 +125,7 @@
     <string name="voice_cap">AI 사용 한도가 찼어요</string>
     <string name="voice_no_app">열 수 있는 앱이 없어요</string>
     <string name="voice_learn_title">내 목소리 익히기</string>
-    <string name="voice_learn_intro">문장 6개를 소리 내어 읽어 주세요. 40초쯤 걸려요.\n“응, 그렇게 해 줘”라고 말로 허락하실 때 내 목소리인지 확인하는 데만 써요.</string>
+    <string name="voice_learn_intro">문장 6개를 소리 내어 읽어 주세요. 40초쯤 걸려요.\n“응, 그렇게 해 줘”라고 허락하실 때와, 잠긴 폰에서 문자나 고객 대화를 물으실 때 내 목소리인지 확인하는 데만 써요.</string>
     <string name="voice_learn_private">목소리는 이 폰 안에만 남아요. 밖으로 보내지 않고, 언제든 지울 수 있어요.</string>
     <string name="voice_learn_start">시작</string>
     <string name="voice_learn_next">다 읽으면 저절로 넘어가요</string>
