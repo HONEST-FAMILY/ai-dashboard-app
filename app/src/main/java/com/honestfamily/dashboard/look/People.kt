@@ -121,9 +121,13 @@ class People(private val read: Reader, private val allowed: Boolean) {
 
     private fun owners(phone: String): List<Pair<Long, String>> {
         val number = PhoneNumbers.normalize(phone).ifEmpty { return emptyList() }
+        return owners(number, number).ifEmpty { if (number.startsWith("0")) owners(KOREA + number.drop(1), number) else emptyList() }
+    }
+
+    private fun owners(written: String, number: String): List<Pair<Long, String>> {
         val found = ArrayList<Pair<Long, String>>()
         read.rows(
-            Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
+            Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(written)),
             listOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.NUMBER),
         ) { row ->
             val name = row.getString(1)
@@ -169,6 +173,7 @@ class People(private val read: Reader, private val allowed: Boolean) {
     companion object {
         const val MOST = 6
         const val FEW = 24
+        private const val KOREA = "+82"
         private const val CLOSE = 12
         private const val MANY = 60
     }
