@@ -228,6 +228,24 @@ class NameMatchTest {
     }
 
     @Test
+    fun `a company written right before the name does not hide the surname`() {
+        for (name in listOf("가온테크김휘균대리", "가온김대리", "가온테크김대리", "한컴김대리", "KT김대리", "가온테크 본사김대리님")) {
+            assertEquals(name, 0.96, score("김 대리", name), 0.0)
+            assertEquals(name, 0.0, score("박 대리", name), 0.0)
+            assertEquals(name, 0.64, family("김 과장", name), 0.0)
+        }
+        assertEquals(0.96, score("가온테크 김 대리", "가온테크김휘균대리"), 0.0)
+        assertEquals(0.96, score("한컴 이 차장님", "한컴이차장"), 0.0)
+        assertEquals(0.96, score("이 대리", "한컴이준혁대리"), 0.0)
+        assertEquals(0.96, score("오 과장", "태한건설오과장"), 0.0)
+        assertEquals(0.0, score("정 과장", "김민정과장"), 0.0)
+        assertEquals(0.0, score("우 대리", "가온테크이지우대리"), 0.0)
+        assertEquals(0.0, score("한 사장님", "대한건설사장"), 0.0)
+        assertEquals(0.0, score("한 사장님", "홍길동 대한건설사장"), 0.0)
+        same("한컴이준혁대리", "한컴이준혁대리")
+    }
+
+    @Test
     fun `letters and the way they are read are one name`() {
         listOf(
             "KT" to "케이티", "LG" to "엘지", "SK" to "에스케이", "NH" to "엔에이치", "KB" to "케이비", "BC" to "비씨", "CJ" to "씨제이", "GS" to "지에스",
