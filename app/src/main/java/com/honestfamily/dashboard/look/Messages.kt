@@ -135,7 +135,7 @@ class Messages(private val read: Reader, private val people: People, private val
     private fun extra(ask: Ask): List<Letter> {
         val none = Needles(emptyList())
         val chats = chats(Ask.between(ask.from, ask.to, ask.way), null, none, none)
-        return alone(chats, ask) + shown.filter { it.at in ask.period && way(ask, it.out) && !kept(it) }
+        return (if (chats.size > SEVERAL) chats else alone(chats, ask)) + shown.filter { it.at in ask.period && way(ask, it.out) && !kept(it) }
     }
 
     private fun alone(chats: List<Letter>, ask: Ask): List<Letter> {
@@ -362,6 +362,7 @@ class Messages(private val read: Reader, private val people: People, private val
         private const val NOTICE_MS = 5 * 60_000L
         private const val NEAR = 200
         private const val NEWEST = 3
+        private const val SEVERAL = 500
         private const val SECONDS_END = 100_000_000_000L
         private const val UNREAD = -1
 
