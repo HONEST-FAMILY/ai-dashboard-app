@@ -186,6 +186,7 @@ object NameMatch {
     private const val ALIKE = 0.89
     private const val SLOPE = 0.24
     private const val EXTRA = 0.04
+    private val OWNERS = setOf("대표", "사장")
 
     fun score(said: Called, name: Called?, nickname: Called?, company: Called?): Double {
         if (said.whole.isEmpty()) return 0.0
@@ -208,7 +209,7 @@ object NameMatch {
     fun family(said: Called, name: Called, company: Called?): Double {
         val rank = said.rank ?: return 0.0
         if (rank.family !in name.families) return 0.0
-        if (said.others.isEmpty()) return FAMILY_ONLY
+        if (said.others.isEmpty()) return if (rank.title in OWNERS && (name.titles + company?.titles.orEmpty()).any { it in OWNERS }) SHORTENED else FAMILY_ONLY
         return if (placed(said, if (company == null) name else name + company)) SHORTENED else 0.0
     }
 

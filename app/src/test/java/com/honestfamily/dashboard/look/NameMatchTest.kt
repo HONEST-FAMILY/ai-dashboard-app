@@ -228,6 +228,17 @@ class NameMatchTest {
     }
 
     @Test
+    fun `someone saved as the owner is close when called the representative`() {
+        assertEquals(0.8, family("이 대표님", "이도현 사장님"), 0.0)
+        assertEquals(0.8, family("이 사장님", "이도현", "새벽유통 대표이사"), 0.0)
+        assertEquals(0.8, family("윤 대표", "한빛설비윤재호사장"), 0.0)
+        assertEquals(0.0, score("이 대표님", "이도현 사장님"), 0.0)
+        assertEquals(0.64, family("이 대표님", "이도연 과장"), 0.0)
+        assertEquals(0.64, family("이 과장님", "이도현 사장님"), 0.0)
+        assertEquals(0.0, family("김 대표님", "이도현 사장님"), 0.0)
+    }
+
+    @Test
     fun `a company written right before the name does not hide the surname`() {
         for (name in listOf("가온테크김휘균대리", "가온김대리", "가온테크김대리", "한컴김대리", "KT김대리", "가온테크 본사김대리님")) {
             assertEquals(name, 0.96, score("김 대리", name), 0.0)
