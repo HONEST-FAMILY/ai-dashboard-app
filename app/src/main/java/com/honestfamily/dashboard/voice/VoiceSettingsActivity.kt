@@ -26,6 +26,7 @@ import androidx.core.view.ViewCompat
 import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.MainActivity
 import com.honestfamily.dashboard.R
+import com.honestfamily.dashboard.ReminderScheduler
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -172,6 +173,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ReminderScheduler.sync(this)
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         render()
         loadOrders()

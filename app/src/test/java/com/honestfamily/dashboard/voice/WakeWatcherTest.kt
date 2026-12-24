@@ -35,6 +35,15 @@ class WakeWatcherTest {
     }
 
     @Test
+    fun `a soft call in a quiet room is looked at`() {
+        val scorer = FakeScorer()
+        val watcher = WakeWatcher(scorer, WakeDecider(0.7f))
+        repeat(50) { watcher.accept(quiet, quiet.size) }
+        watcher.accept(ShortArray(1_280) { if (it % 2 == 0) 16 else -16 }, 1_280)
+        assertEquals(32_000 + 1_280, scorer.fed)
+    }
+
+    @Test
     fun `the first sound also brings the two seconds before it`() {
         val scorer = FakeScorer()
         val watcher = WakeWatcher(scorer, WakeDecider(0.7f))
