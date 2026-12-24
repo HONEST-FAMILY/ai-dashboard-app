@@ -31,6 +31,8 @@ const TODAY = [item("s1", "장보기", "12월 24일 목요일 오후 6시"), ite
 const WEEK = ["장보기", "치과 예약", "도서관에 책 돌려주기", "화분에 물 주기", "자전거 바퀴에 바람 넣기", "겨울 이불 꺼내기", "사진 정리하기", "우체국에 들러 소포 보내기", "창문 틈 막기", "커피 원두 사기", "운동화 빨기", "책상 서랍 비우기"].map((title, i) => item(`w${i + 1}`, title, `12월 ${24 + Math.floor(i / 3)}일 오후 ${i % 6 + 1}시`, ["open", "late", "busy", "done", "muted"][i % 5], ["남음", "지남", "하는 중", "끝냄", "쉬는 중"][i % 5]));
 const ASK = "'치과 예약'을 12월 24일 목요일에서 12월 26일 토요일로 옮길까요?";
 const ROWS = [{ title: "치과 예약", before: "12월 24일 목요일", after: "12월 26일 토요일" }];
+const LETTER = "안녕하세요, 자료는 금요일까지 보내 드릴게요.";
+const FEE = "이번 모임 회비는 3만 원이에요. 전날까지 보내 주세요.";
 const later = (at) => { const d = new Date(at + 9 * 3600e3); const h = d.getUTCHours(); return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시 ${d.getUTCMinutes()}분`; };
 const did = (kind, done) => makeChange({ status: "done", kind, ask: null, rows: [], code: null, undoable: true, done });
 const makeChange = (more = {}) => {
@@ -57,6 +59,10 @@ const kinds = {
   tomorrow: () => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", items: [WEEK[2]], listen_ms: 6000 }),
   answer_again: (c) => ({ kind: "answer", heard: "나 내일 뭐 해야 돼?", say: "내일 하실 일은 도서관에 책을 돌려주는 것 하나예요. 아까 여쭤본 치과 예약은 12월 26일 토요일로 옮길까요?", wav: "say_again", items: [WEEK[2]], ...waits(c), listen_ms: 8000 }),
   draft: () => ({ kind: "answer", heard: "자료 늦는다고 보낼 말 한 줄 써 줘", say: "이렇게 보내시면 돼요. 안녕하세요, 자료는 금요일까지 보내 드릴게요.", wav: "say_draft", listen_ms: 6000 }),
+  letter: () => ({ kind: "answer", heard: "자료 늦는다고 보낼 문자 하나 써 줘", say: `이렇게 보내시면 돼요. ${LETTER}`, wav: "say_draft", draft: LETTER, listen_ms: 6000 }),
+  letter_money: () => ({ kind: "answer", private: true, heard: "회비 걷는 문자 하나 써 줘", say: `모임 전날 보내 보세요. ${FEE}`, wav: "say_money", draft: FEE, listen_ms: 6000 }),
+  letter_heard: () => ({ kind: "ignored", say: "네, 언제든 불러 주세요.", wav: "say_thanks", draft: LETTER }),
+  letter_off: () => ({ kind: "declined", heard: "됐어 내가 보낼게", clip: "kept", draft: LETTER }),
   list: () => ({ kind: "answer", heard: "이번 주 안에 끝내야 되는 거 알려줘", say: "이번 주에 남은 일은 스무 개예요. 화면에 적어 뒀어요.", wav: "say_list", items: WEEK, more: 8, listen_ms: 6000 }),
   unknown: () => ({ kind: "unknown", heard: "내일 비 온대?", say: "그건 제가 아직 볼 수 없어요.", wav: "say_unknown", listen_ms: 6000 }),
   found: () => ({ kind: "answer", heard: "겨울 휴가 언제부터야?", say: "찾아보니 겨울 휴가는 1월 5일부터예요.", wav: "say_found", items: [item("f1", "겨울 휴가", "1월 5일부터 8일까지")], listen_ms: 6000 }),
@@ -173,7 +179,7 @@ async function voice(req, res, p, part) {
     note({ kind: "voice", p }); const o = orders.get(id); const next = what === "cancel" ? "cancelled" : o?.status === "need_project" ? "parked" : "ended";
     const old = Date.now() + 9 * 3600e3 - Date.parse(o.created_at.replace(" ", "T") + "Z") > 600e3;
     if ((begun || old) && what === "cancel") { Object.assign(o, { clip: null, say: old ? OLD : BEGUN, listen_ms: 0 }); return send(res, 200, { data: o }); }
-    const { wav, ...k } = orderKinds[next]; Object.assign(o, { ...k, ...(next === "cancelled" ? { clip: "cancelled", say: null } : {}), listen_ms: 0, issue: o.issue }); return send(res, 200, { data: o });
+    const { wav, ...k } = orderKinds[next]; Object.assign(o, { ...k, ...(next === "cancelled" ? { clip: "cancelled", say: null } : {}), listen_ms: 0, issue: o.issue }); return send(res, 200, { data: { ...o, change: next === "cancelled" ? did("cancel", orderKinds.cancelled.say) : null } });
   }
   if (/^\/api\/voice\/changes\/\d+\/(approve|decline|undo)$/.test(p)) {
     const b = JSON.parse(raw.toString() || "{}"); const change = changes.get(id); note({ kind: "voice", p, code: b.code, right: b.code === change?.code, listen: b.listen });
@@ -185,7 +191,7 @@ async function voice(req, res, p, part) {
     }
     if (what === "decline") { const turn = makeTurn(change.status === "asked" ? "declined" : { kind: "declined" }, {}, change.status === "asked" ? change : { ...change }); turn.listen_ms = b.listen ? 5000 : 0; turn.heard = null; return send(res, 200, { data: shown(turn) }); }
     if (!change.undoable) return send(res, 422, { message: "되돌릴 수 없는 기록이에요." });
-    const back = makeChange({ kind: "undo", ask: "'치과 예약'을 다시 12월 24일 목요일로 되돌릴까요?", yes: "되돌리기", rows: [{ title: "치과 예약", before: "12월 26일 토요일", after: "12월 24일 목요일" }] });
+    const back = makeChange(change.kind === "cancel" ? { kind: "undo", ask: "'문의하기 버튼 고치기' 이슈를 다시 올릴까요?", yes: "다시 올리기", rows: [{ title: "문의하기 버튼 고치기", before: null, after: "우리회사 홈페이지" }] } : { kind: "undo", ask: "'치과 예약'을 다시 12월 24일 목요일로 되돌릴까요?", yes: "되돌리기", rows: [{ title: "치과 예약", before: "12월 26일 토요일", after: "12월 24일 목요일" }] });
     const nth = ++turnNo; const turn = { id: nth, client_id: `made-${nth}`, talk_id: "-", status: "done", kind: "change", heard: null, clip: null, say: back.ask, wav: "say_back", private: false, items: [], more: 0, change: back, order: null, listen_ms: b.listen ? 8000 : 0, reply_to: "change", took_ms: 20, created_at: clock(), dry_run: false, ready: 0 };
     turns.set(nth, turn); return send(res, 200, { data: shown(turn) });
   }

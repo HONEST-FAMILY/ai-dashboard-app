@@ -8,7 +8,7 @@ VIEWS = [
     ("big", 1080, 2340, 480, False, 1.3),
     ("huge", 1080, 2340, 480, True, 2.0),
 ]
-CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added")
+CARDS = ("answer", "list", "change", "unsure", "changed", "money", "created", "added", "letter")
 
 
 def dress(width, height, density, night, font):
@@ -28,7 +28,7 @@ def box(node):
 
 def judge(name, width, height):
     seen = {n.get("resource-id", "").split("/")[-1]: box(n) for n in nodes() if n.get("resource-id")}
-    parts = [k for k in ("text_voice_title", "voice_scroll", "button_voice_first", "button_voice_second", "button_voice_learn", "button_voice_close") if k in seen]
+    parts = [k for k in ("text_voice_title", "voice_scroll", "text_voice_draft", "button_voice_copy", "button_voice_first", "button_voice_second", "button_voice_learn", "button_voice_close") if k in seen]
     out = [k for k in parts if seen[k][0] < 0 or seen[k][1] < 0 or seen[k][2] > width or seen[k][3] > height or seen[k][3] - seen[k][1] < 24]
     pair = [seen[k] for k in ("button_voice_first", "button_voice_second") if k in seen]
     over = len(pair) == 2 and min(pair[0][2], pair[1][2]) > max(pair[0][0], pair[1][0]) and min(pair[0][3], pair[1][3]) > max(pair[0][1], pair[1][1])
@@ -39,10 +39,10 @@ begin()
 adb("root")
 time.sleep(2)
 boot_wait()
-ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added"]})
+ids = call("/make", {"kinds": ["answer", "list", "change", "money", "created", "added", "letter"]})
 more = call("/make", {"kinds": ["unsure"]})
 done = call("/make", {"kinds": ["changed"]})
-turns = dict(zip(["answer", "list", "change", "money", "created", "added"], ids), unsure=more[0], changed=done[0])
+turns = dict(zip(["answer", "list", "change", "money", "created", "added", "letter"], ids), unsure=more[0], changed=done[0])
 
 for name, width, height, density, night, font in VIEWS:
     dress(width, height, density, night, font)
@@ -93,6 +93,11 @@ for name, width, height, density, night, font in VIEWS:
         t.wait("hearing")
         time.sleep(0.5)
         shot(f"l_{name}_7_reply")
+        t.wait("waiting", "resting", "off")
+        time.sleep(0.5)
+        shot(f"l_{name}_8_left")
+        ok, where = judge("left", width, height)
+        check(f"{name}: 대답이 없어도 단추와 설명이 화면 안에 있음", ok and find(rid="text_voice_more"), where)
         t.end()
         back()
     check(f"{name} 화면을 찍음", shell(f"pidof {APP}") != "")

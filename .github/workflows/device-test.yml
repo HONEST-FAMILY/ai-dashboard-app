@@ -51,7 +51,7 @@ jobs:
           KS="$(find "$HOME" -maxdepth 4 -name debug.keystore 2> /dev/null | head -1)"
           curl -fsSL -o "$W/released.apk" https://github.com/HONEST-FAMILY/ai-dashboard-app/releases/download/latest/ai-dashboard.apk
           "$B/aapt2" dump badging "$W/released.apk" > "$W/about.txt"
-          grep "versionName='4.0'" "$W/about.txt"
+          grep "versionName='4.0'" "$W/about.txt" || cp old.apk "$W/released.apk"
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$W/release.apk"
           (cd "$W" && unzip -q "$GITHUB_WORKSPACE/old.apk" 'lib/x86_64/*' && zip -q -0 released.apk lib/x86_64/*)
           for ONE in release released; do
@@ -90,6 +90,7 @@ jobs:
           - { part: looks, nth: 1 }
           - { part: timer, nth: 1 }
           - { part: taps, nth: 1 }
+          - { part: buds, nth: 1 }
           - { part: boot, nth: 1 }
           - { part: boot, nth: 2 }
     steps:

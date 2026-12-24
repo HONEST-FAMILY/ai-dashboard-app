@@ -216,9 +216,32 @@ def reveal(label, part):
     return find(label)
 
 
-def hush(on):
+def helper():
     if "com.honestfamily.player" not in shell("pm list packages com.honestfamily.player"):
         info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
+
+
+def copied():
+    helper()
+    shell("logcat -c -b main")
+    shell("am start -n com.honestfamily.player/.ClipActivity")
+    got = until(lambda: re.search(r"clip (\w+) (.*)", shell("logcat -d -s QaPlayer:I | grep ' clip ' | tail -1")), 6, 0.3)
+    back()
+    time.sleep(0.8)
+    return got.groups() if got else ("", "")
+
+
+def toasted(text, seconds=2.5):
+    return until(lambda: text in shell("dumpsys notification | grep -i toastrecord"), seconds, 0.1)
+
+
+def closed(seconds=20):
+    began = time.time()
+    return until(lambda: not showing(), seconds, 0.2) and round(time.time() - began, 1)
+
+
+def hush(on):
+    helper()
     shell(f"am start-foreground-service -n com.honestfamily.player/.PlayerService --ez mute {str(on).lower()}")
     time.sleep(1.5)
     return shell("logcat -d -s QaPlayer:I | grep 'mic mute' | tail -1")
