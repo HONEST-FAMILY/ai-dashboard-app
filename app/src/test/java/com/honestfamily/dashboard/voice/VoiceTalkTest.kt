@@ -102,8 +102,8 @@ class VoiceTalkTest {
             log.add("unsent ${change.id}")
         }
 
-        override fun refuse(why: String, kept: Boolean) {
-            log.add("refuse $why${if (kept) " kept" else ""}")
+        override fun refuse(why: Limit, kept: Boolean) {
+            log.add("refuse ${listOfNotNull(why.words, why.clip).joinToString(" ")}${if (kept) " kept" else ""}")
         }
 
         override fun keep(recording: Recording) {
@@ -240,7 +240,7 @@ class VoiceTalkTest {
 
     @Test
     fun `while the company limit is reached the words are kept and the reason is told`() {
-        val host = FakeHost(listOf(true), listOf(Answer(null, limit = "한도")))
+        val host = FakeHost(listOf(true), listOf(Answer(null, limit = Limit("한도"))))
         val talk = VoiceTalk(host)
         talk.run()
         assertEquals(listOf("send c1", "keep c1", "refuse 한도 kept"), host.log.takeLast(3))
@@ -251,16 +251,44 @@ class VoiceTalkTest {
     fun `the limit in the middle of a talk`() {
         assertEquals(
             listOf("send c2", "keep c2", "refuse 한도 kept"),
-            run(FakeHost(listOf(true, true), listOf(answer, Answer(null, limit = "한도")))).takeLast(3)
+            run(FakeHost(listOf(true, true), listOf(answer, Answer(null, limit = Limit("한도"))))).takeLast(3)
         )
         assertEquals(
             listOf("reply 9 c2", "drop c2", "refuse 한도"),
-            run(FakeHost(listOf(true, true), listOf(question, Answer(null, limit = "한도")))).takeLast(3)
+            run(FakeHost(listOf(true, true), listOf(question, Answer(null, limit = Limit("한도"))))).takeLast(3)
         )
         assertEquals(
             listOf("send c2", "drop c2", "refuse 한도", "leave 3"),
-            run(FakeHost(listOf(true, true), listOf(made, Answer(null, limit = "한도")))).takeLast(4)
+            run(FakeHost(listOf(true, true), listOf(made, Answer(null, limit = Limit("한도"))))).takeLast(4)
         )
+    }
+
+    @Test
+    fun `an empty balance has its own words and a waiting question is not answered again later`() {
+        val empty = Answer(null, limit = Limit("잔액이 없어요.", Limit.CREDIT))
+        assertEquals(listOf("send c1", "keep c1", "refuse 잔액이 없어요. no_credit kept"), run(FakeHost(listOf(true), listOf(empty))).takeLast(3))
+        val full = Answer(null, limit = Limit("한도가 찼어요.", Limit.CAP))
+        assertEquals(
+            listOf("reply 9 c2", "drop c2", "refuse 한도가 찼어요. over_cap"),
+            run(FakeHost(listOf(true, true), listOf(question, full))).takeLast(3)
+        )
+    }
+
+    @Test
+    fun `looking that ends without an answer is told once`() {
+        val host = FakeHost(listOf(true), listOf(turn("", clip = "failed", status = "failed")))
+        val talk = VoiceTalk(host)
+        talk.run()
+        assertEquals(listOf("send c1", "drop c1", "show ", "speak failed"), host.log.takeLast(4))
+        assertEquals("failed", talk.result)
+        val gone = FakeHost(listOf(true), listOf(Answer(null)))
+        assertEquals(listOf("send c1", "keep c1", "saved"), run(gone).takeLast(3))
+    }
+
+    @Test
+    fun `looking that takes too long is followed after the talk`() {
+        val host = FakeHost(listOf(true), listOf(Answer(null, late = true)))
+        assertEquals(listOf("send c1", "looking", "follow c1"), run(host).takeLast(3))
     }
 
     @Test

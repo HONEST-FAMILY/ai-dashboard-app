@@ -1,16 +1,24 @@
 package com.honestfamily.dashboard.voice
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import com.honestfamily.dashboard.Api
 import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.ReminderScheduler
+import com.honestfamily.dashboard.look.LookFile
+import com.honestfamily.dashboard.look.PhoneLook
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -19,6 +27,7 @@ object VoiceApi {
     const val OFFLINE = -1
     const val SIGNED_OUT = 401
     const val UNREADABLE = 422
+    const val NO_FILE = 0
     private const val ORDERS = "/voice/orders"
     private const val TURNS = "/voice/turns"
     private const val CHANGES = "/voice/changes"
@@ -28,11 +37,13 @@ object VoiceApi {
     private const val BUTTON_READ_MS = 8_000
     private const val SPEECH_READ_MS = 8_000
     private const val HUNG_MS = 5_000L
+    private const val AGAIN_MS = 1_200L
+    private const val LOOK_MS = 8_000L
     private const val GIVE_UP_MS = 75_000L
-    private const val LOOK_AGAIN_MS = 1_500L
+    private const val FILE_READ_MS = 3 * 60_000
+    private const val CHUNK = 64 * 1024
     private const val BOUNDARY = "hf-voice-order-7d3c1a"
     private val MOVED = setOf("added", "changed", "cancelled", "change")
-    private const val LIMITED = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요."
 
     private val attempts = Executors.newCachedThreadPool()
 
@@ -40,7 +51,7 @@ object VoiceApi {
         val fields = mapOf("screen" to if (screen) "on" else "off", "ears" to if (ears) "1" else "0")
     }
 
-    class Reply(val code: Int, val turn: VoiceTurn?, val limit: String? = null, val why: String? = null) {
+    class Reply(val code: Int, val turn: VoiceTurn?, val limit: Limit? = null, val why: String? = null) {
         val offline: Boolean get() = code == OFFLINE
         val unreadable: Boolean get() = code == UNREADABLE
         val signedOut: Boolean get() = code == SIGNED_OUT
@@ -56,7 +67,7 @@ object VoiceApi {
             "late" to if (now == null) "1" else "0",
             "learned" to if (VoiceProfile.learned(context)) "1" else "0",
             "alarms" to if (ReminderScheduler.rings(context)) "1" else "0",
-        ) + now?.fields.orEmpty() + stored.voice?.fields.orEmpty()
+        ) + phone(context, stored) + now?.fields.orEmpty() + stored.voice?.fields.orEmpty()
         return twice { upload(context, TURNS, stored.sound, fields) }
     }
 
@@ -74,19 +85,68 @@ object VoiceApi {
             "asker_ms" to voice.askerMs?.toString(),
             "loud" to voice.loud?.toString(),
             "mic" to mic.key,
-        ) + now.fields
+        ) + phone(context, stored) + now.fields
         return twice { upload(context, "$CHANGES/$change/reply", stored.sound, fields) }
     }
 
-    fun settled(context: Context, first: Reply, limitMs: Long): Reply {
-        var reply = first
-        val until = SystemClock.elapsedRealtime() + limitMs
-        while (SystemClock.elapsedRealtime() < until) {
-            val waiting = reply.turn?.takeIf { it.thinking } ?: break
-            SystemClock.sleep(LOOK_AGAIN_MS)
-            turn(context, waiting.id)?.let { reply = Reply(200, it) }
+    private fun phone(context: Context, stored: StoredOrder): Map<String, String?> = mapOf(
+        "phone" to try {
+            PhoneLook.field(context)
+        } catch (e: Exception) {
+            null
+        },
+        "locked" to stored.locked?.let { if (it) "1" else "0" },
+    )
+
+    fun settled(context: Context, first: Reply, limitMs: Long, stopped: () -> Boolean = { false }, looked: () -> Unit = {}): Reply =
+        Settle(
+            SystemClock::elapsedRealtime,
+            SystemClock::sleep,
+            { turn(context, it) },
+            { found(context, it, stopped) },
+            stopped,
+            looked,
+        ).run(first, limitMs)
+
+    private fun found(context: Context, turn: VoiceTurn, stopped: () -> Boolean): Reply? {
+        val look = turn.look ?: JSONObject()
+        val began = SystemClock.elapsedRealtime()
+        val locked = (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        val seen = try {
+            attempts.submit(Callable { PhoneLook.answer(context, look, locked) }).get(LOOK_MS, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            null
         }
-        return reply
+        val asks = look.optJSONArray("asks") ?: JSONArray()
+        ListenLog.look(context, turn.id, asks, SystemClock.elapsedRealtime() - began, seen?.log)
+        if (stopped()) return null
+        val fields = mapOf("data" to (seen?.data ?: unfound(look, asks, locked)).toString())
+        val files = seen?.files.orEmpty()
+        val work = { turnOf(context, stream(context, "$TURNS/${turn.id}/found", fields, files, READ_MS, stopped, ::answer)) }
+        if (files.isEmpty()) return twice(work)
+        val first = work()
+        if (!first.offline || stopped()) return first
+        SystemClock.sleep(AGAIN_MS)
+        return work()
+    }
+
+    private fun unfound(look: JSONObject, asks: JSONArray, locked: Boolean): JSONObject {
+        val answers = JSONArray()
+        for (at in 0 until asks.length()) {
+            answers.put(JSONObject().put("id", asks.optJSONObject(at)?.optString("id")).put("status", "failed"))
+        }
+        return JSONObject().put("key", look.optString("key")).put("locked", if (locked) 1 else 0).put("answers", answers)
+    }
+
+    fun attach(context: Context, file: TurnFile, source: LookFile, stopped: () -> Boolean): Int {
+        val readable = try {
+            source.open().use { true }
+        } catch (e: Exception) {
+            false
+        }
+        if (!readable) return NO_FILE
+        val fields = mapOf("key" to file.key, "ref" to file.ref, "name" to source.name, "mime" to source.mime)
+        return stream(context, file.to, fields, mapOf("file" to source), FILE_READ_MS, stopped) { Answer(it.responseCode, null) }.code
     }
 
     fun turn(context: Context, id: Long): VoiceTurn? {
@@ -163,13 +223,14 @@ object VoiceApi {
         }
     }
 
-    private class Answer(val code: Int, val data: JSONObject?, val limit: String? = null, val why: String? = null)
+    private class Answer(val code: Int, val data: JSONObject?, val limit: Limit? = null, val why: String? = null)
 
     private fun turnOf(context: Context, answer: Answer): Reply =
         Reply(answer.code, took(context, VoiceTurn.parse(answer.data)), answer.limit, answer.why)
 
     private fun took(context: Context, turn: VoiceTurn?): VoiceTurn? {
         if (turn != null && turn.kind in MOVED) ReminderScheduler.sync(context)
+        turn?.send?.forEach { SendWorker.schedule(context, it, turn.order?.issueUrl) }
         return turn
     }
 
@@ -179,7 +240,7 @@ object VoiceApi {
         attempts.execute(attempt)
         val first = replies.poll(HUNG_MS, TimeUnit.MILLISECONDS)
         if (first?.offline == false) return first
-        if (first != null) SystemClock.sleep(1_200)
+        if (first != null) SystemClock.sleep(AGAIN_MS)
         attempts.execute(attempt)
         val next = replies.poll(GIVE_UP_MS, TimeUnit.MILLISECONDS) ?: return Reply(OFFLINE, null)
         val busy = next.turn?.thinking == true
@@ -223,8 +284,7 @@ object VoiceApi {
 
     private fun refusal(code: Int, conn: HttpURLConnection): Answer = try {
         val body = JSONObject(conn.errorStream.bufferedReader().use { it.readText() })
-        val why = body.text("message")
-        Answer(code, null, if (body.text("reason") == "limit") why ?: LIMITED else null, why.takeIf { code == UNREADABLE })
+        Answer(code, null, Limit.of(body), body.text("message").takeIf { code == UNREADABLE })
     } catch (e: Exception) {
         Answer(code, null)
     }
@@ -256,6 +316,69 @@ object VoiceApi {
             Reply(OFFLINE, null)
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun stream(
+        context: Context,
+        path: String,
+        fields: Map<String, String>,
+        files: Map<String, LookFile>,
+        readMs: Int,
+        stopped: () -> Boolean,
+        read: (HttpURLConnection) -> Answer,
+    ): Answer {
+        val token = AppConfig.widgetToken(context) ?: return Answer(SIGNED_OUT, null)
+        if (stopped()) return Answer(OFFLINE, null)
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = open(path, token, "POST", readMs)
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$BOUNDARY")
+            conn.setChunkedStreamingMode(CHUNK)
+            val out = BufferedOutputStream(conn.outputStream, CHUNK)
+            try {
+                fields.forEach { (name, value) ->
+                    out.write("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
+                }
+                files.forEach { (name, file) ->
+                    val called = file.name.filter { it !in "\"\\\r\n" }
+                    out.write("--$BOUNDARY\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$called\"\r\n".toByteArray())
+                    out.write("Content-Type: ${file.mime.ifBlank { "application/octet-stream" }}\r\n\r\n".toByteArray())
+                    pour(file, out, stopped)
+                    out.write("\r\n".toByteArray())
+                }
+                out.write("--$BOUNDARY--\r\n".toByteArray())
+                out.close()
+            } catch (e: IOException) {
+                Log.w("HonestVoice", "upload", e)
+            }
+            read(conn)
+        } catch (e: Exception) {
+            Answer(OFFLINE, null)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun pour(file: LookFile, out: OutputStream, stopped: () -> Boolean) {
+        val part = ByteArray(CHUNK)
+        val from = try {
+            file.open()
+        } catch (e: IOException) {
+            throw IllegalStateException(e)
+        }
+        from.use {
+            while (true) {
+                check(!stopped())
+                val count = try {
+                    from.read(part)
+                } catch (e: IOException) {
+                    throw IllegalStateException(e)
+                }
+                if (count < 0) return
+                out.write(part, 0, count)
+            }
         }
     }
 

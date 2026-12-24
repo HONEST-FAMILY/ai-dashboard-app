@@ -7,7 +7,7 @@ class Answer(
     val offline: Boolean = false,
     val unreadable: Boolean = false,
     val late: Boolean = false,
-    val limit: String? = null,
+    val limit: Limit? = null,
 )
 
 interface TalkHost {
@@ -28,7 +28,7 @@ interface TalkHost {
     fun tell(order: VoiceOrder)
     fun leave(order: VoiceOrder, cut: Boolean)
     fun unsent(change: VoiceChange)
-    fun refuse(why: String, kept: Boolean)
+    fun refuse(why: Limit, kept: Boolean)
     fun keep(recording: Recording)
     fun follow(recording: Recording)
     fun drop(recording: Recording)
