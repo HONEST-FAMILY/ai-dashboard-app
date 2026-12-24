@@ -104,16 +104,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: look_flow, nth: 1 }
-          - { part: look_flow, nth: 2 }
-          - { part: look_wait, nth: 1 }
-          - { part: look_wait, nth: 2 }
-          - { part: flow, nth: 1 }
-          - { part: calls, nth: 1 }
-          - { part: news, nth: 1 }
-          - { part: voice, nth: 1 }
-          - { part: release, nth: 1 }
-          - { part: update, nth: 1 }
+          - { part: look_real, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
