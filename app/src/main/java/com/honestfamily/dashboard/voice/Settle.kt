@@ -29,7 +29,7 @@ class Settle(
     private fun found(turn: VoiceTurn): VoiceApi.Reply? {
         val reply = find(turn) ?: return null
         if (reply.code != GONE) return reply
-        return again(turn.id)?.takeIf { !it.pending }?.let { VoiceApi.Reply(200, it) } ?: reply
+        return again(turn.id)?.takeIf { !it.pending && !it.failed }?.let { VoiceApi.Reply(200, it) } ?: reply
     }
 
     companion object {
