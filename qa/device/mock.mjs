@@ -130,7 +130,21 @@ Object.assign(kinds, {
   with_huge: (c) => { const o = makeOrder(c.talk, "created", c.client); return { kind: "order", personal: true, heard: "두 시간짜리 통화 이슈로 올려 줘", clip: o.clip, say: o.say, wav: "said", listen_ms: o.listen_ms, order: o, send: [file("rec:huge", "recording", o.id)] }; },
   with_gone: (c) => { const o = makeOrder(c.talk, "created", c.client); return { kind: "order", personal: true, heard: "지운 사진 이슈로 올려 줘", clip: o.clip, say: o.say, wav: "said", listen_ms: o.listen_ms, order: o, send: [file("none:1", "photo", o.id)] }; },
 });
-const nextLook = (turn) => { const asks = turn.looks.shift(); turn.look = asks ? { key: `look-${++keyNo}-${late}`, asks } : null; turn.lookAt = Date.now(); };
+const SORTS = { rec: "recording", img: "photo", file: "file", part: "picture" };
+const PICKS = { "@first": (found) => found.filter((one) => one.rows?.length).pop()?.rows[0].ref, "@picture": (found) => foundRows(found).find((r) => r.pictures?.length)?.pictures[0].ref };
+const foundRows = (found) => (found || []).flatMap((one) => one.rows || []);
+Object.assign(kinds, {
+  read_found: (c) => {
+    const rows = foundRows(c.found).filter((r) => r.text);
+    return { kind: "answer", personal: true, heard: "그 문자 그대로 보여 줘", say: rows.length ? `${rows.length}통 찾았어요.\n\n${rows[0].text}` : "찾은 문자가 없어요.", spoken: "찾은 문자를 화면에 적어 뒀어요.", wav: "say_found", items: rows.slice(0, 4).map((r) => ({ ref: r.ref, type: "message", title: r.name || r.phone, sub: "문자", state: null, tone: "muted", url: `sms:${r.phone}` })), listen_ms: 0 };
+  },
+  with_found: (c) => {
+    const refs = (c.found || []).flatMap((one) => (one.rows || []).slice(0, 1)).map((r) => r.pictures?.[0]?.ref || r.ref).filter((ref) => SORTS[ref.split(":")[0]]);
+    const o = makeOrder(c.talk, "created", c.client); o.waits_file = true;
+    return { kind: "order", personal: true, heard: "방금 통화한 거랑 사진 이슈로 올려 줘", clip: o.clip, say: o.say, wav: "said", listen_ms: o.listen_ms, order: o, send: refs.map((ref) => file(ref, SORTS[ref.split(":")[0]], o.id)) };
+  },
+});
+const nextLook = (turn) => { const asks = turn.looks.shift()?.map((one) => (PICKS[one.ref] ? { ...one, ref: PICKS[one.ref](turn.got || []) || "none:0" } : one)); turn.look = asks ? { key: `look-${++keyNo}-${late}`, asks } : null; turn.lookAt = Date.now(); };
 const body = (req) => new Promise((r) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => r(Buffer.concat(c))); });
 const send = (res, code, data, type = "application/json") => {
   res.writeHead(code, { "Content-Type": type, "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" });
@@ -158,7 +172,7 @@ post({kind:"page",had,path:location.pathname+location.search,bridge:typeof windo
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
 const shown = (turn) => {
-  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, ...rest } = turn;
+  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, got, ...rest } = turn;
   if (look) return { ...rest, status: "look", kind: null, heard: "어제 은행에서 온 문자 뭐야?", clip: null, say: null, items: [], change: null, order: null, listen_ms: 0, look };
   if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, listen_ms: 0 };
   return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
@@ -166,7 +180,7 @@ const shown = (turn) => {
 const makeTurn = (step, f, change = null, held = null) => {
   const talkId = f.talk_id || "-"; if (!talks.has(talkId)) talks.set(talkId, {});
   const plan = typeof step === "string" ? { kind: step } : step;
-  const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f });
+  const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f, found: held?.got });
   const id = held ? held.id : ++turnNo;
   const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
   if (f.late === "1") turn.listen_ms = 0;
@@ -215,11 +229,12 @@ async function voice(req, res, p, part) {
   if (/^\/api\/voice\/turns\/\d+\/found$/.test(p)) {
     const f = parts(raw, req.headers["content-type"] || ""); const data = JSON.parse(f.data || "{}"); const t = turns.get(id);
     const attached = Object.entries(f).filter(([, v]) => v?.data).map(([k, v]) => [k, v.file, v.data.length]);
-    note({ kind: "found", id, key: data.key, right: data.key === t?.look?.key, locked: data.locked, answers: data.answers, attached, waited: t?.lookAt ? Date.now() - t.lookAt : null, down: foundDown > 0 });
+    const shas = Object.fromEntries(Object.entries(f).filter(([, v]) => v?.data).map(([k, v]) => { fs.writeFileSync(out + `up/found_${id}_${k}`, v.data); return [k, crypto.createHash("sha256").update(v.data).digest("hex").slice(0, 16)]; }));
+    note({ kind: "found", id, size: raw.length, shas, key: data.key, right: data.key === t?.look?.key, locked: data.locked, answers: data.answers, attached, waited: t?.lookAt ? Date.now() - t.lookAt : null, down: foundDown > 0 });
     if (foundDown > 0) { foundDown--; return req.socket.destroy(); }
     if (foundGone || !t) { if (t) Object.assign(t, { look: null, status: "failed", kind: "failed", clip: null }); return send(res, 409, { message: "기다리는 것이 없어요." }); }
     if (!t.look || data.key !== t.look.key) return send(res, 200, { data: shown(t) });
-    const { plan, sent } = t; nextLook(t);
+    const { plan, sent } = t; t.got = [...(t.got || []), ...(data.answers || [])]; nextLook(t);
     if (!t.look) {
       if (plan.then === "credit" || plan.then === "cap") { turns.delete(id); await wait(400); return send(res, 503, { message: EMPTY[plan.then], status_code: 503, reason: "limit", limit: plan.then, url: URLS[plan.then] }); }
       Object.assign(t, { ready: Infinity }); if (plan.foundDelay) await wait(plan.foundDelay);
