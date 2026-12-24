@@ -248,6 +248,8 @@ def reading(texts, pack):
     check("삼성 채팅+", chat.get("text") == "채팅+로 온 글이에요\n줄도 바꿨어요" and chat.get("kind") == "chat" and chat.get("ref", "").startswith("im:"), chat)
     check("두 곳에 있는 글은 한 번만", sum(r["text"] == texts[4]["text"] and r["phone"] == texts[4]["phone"] for r in rows) == 1)
     check("모든 칸이 있음", all(set(r) >= {"ref", "kind", "way", "at", "phone", "name", "org", "person", "text", "cut", "pictures", "others"} for r in rows))
+    names = {phone: name for name, phone in PHONE.items()}
+    check("보낸 사람의 이름이 연락처 그대로: +82 로 저장한 사람도", all(r["name"] == names.get(r["phone"]) for r in rows), [(r["phone"], r["name"], names.get(r["phone"])) for r in rows if r["name"] != names.get(r["phone"])][:5])
     check("보낸 사람의 회사는 연락처에 적힌 그대로, 없으면 빈칸", all(r["org"] == ORG.get(r["phone"]) for r in rows) and len({r["org"] for r in rows}) > 5, [(r["name"], r["org"], ORG.get(r["phone"])) for r in rows if r["org"] != ORG.get(r["phone"])][:5] or {r["org"] for r in rows})
     check("살펴본 개수", a["seen"]["count"] + b["seen"]["count"] == len(texts) + 9 and a["seen"]["newest"] == NOW - 100_000 and a["seen"].get("held") is True, (a["seen"], b["seen"]))
     return rows
