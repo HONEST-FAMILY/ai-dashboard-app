@@ -21,6 +21,17 @@ class SpeechEndTest {
     }
 
     @Test
+    fun `sound that comes faster than the clock does not shorten the wait`() {
+        var passed = 0L
+        val end = SpeechEnd(Listening.REPLY, 8_000) { passed }
+        assertEquals(SpeechEnd.Step.WAITING, end.feed(30_000, 0.02f))
+        passed = 7_000
+        assertEquals(SpeechEnd.Step.WAITING, end.feed(100, 0.02f))
+        passed = 7_600
+        assertEquals(SpeechEnd.Step.NOTHING, end.feed(100, 0.02f))
+    }
+
+    @Test
     fun `a click does not count as speech`() {
         Listening.entries.forEach {
             val end = SpeechEnd(it, 8_000)

@@ -122,8 +122,10 @@ class VoiceService : Service(), TalkHost {
     private var countedRevived = 0L
     private var countedSleep = 0L
     @Volatile private var turnedDown = 0
-    private var deafSaidAt = 0L
+    private var deafSaidAt = -DEAF_AGAIN_MS
+    private var brokenSaidAt = -DEAF_AGAIN_MS
     private var checkedAt = 0L
+    private var silencedAt = NEVER
 
     @Volatile private var first: WakeWatcher? = null
     @Volatile private var second: WakeWatcher? = null
@@ -164,7 +166,7 @@ class VoiceService : Service(), TalkHost {
         super.onCreate()
         routing.start()
         route = Handler(routing.looper)
-        mics = Mics(this, ::sound, ::missed) { settleSoon() }
+        mics = Mics(this, ::sound, ::missed, ::broken) { settleSoon() }
         around = Around(this, main, mics.finder) { settleSoon() }
         speaker = Speaker(this)
         notices = VoiceNotices(this)
@@ -368,7 +370,8 @@ class VoiceService : Service(), TalkHost {
                 continue
             }
             VoiceCenter.learnMore(Learning(Learning.Step.READING, line, lesson.note))
-            val end = SpeechEnd(Listening.READ, READ_WAIT_MS)
+            val began = SystemClock.elapsedRealtime()
+            val end = SpeechEnd(Listening.READ, READ_WAIT_MS) { SystemClock.elapsedRealtime() - began }
             val taking = Capture(null, detector, end)
             capture = taking
             try {
@@ -481,7 +484,7 @@ class VoiceService : Service(), TalkHost {
             weigh(from, pcm, length, now)
             return
         }
-        if (mics.silenced != VoiceCenter.state.silenced) settleSoon()
+        if (mics.silenced != VoiceCenter.state.silenced || mics.mute(now) != VoiceCenter.state.mute) settleSoon()
         if (watcher == null) return
         val heard = watcher.accept(pcm, length)
         if (from == Mic.PHONE || mics.switch.step == MicSwitch.Step.ALONE) {
@@ -646,6 +649,13 @@ class VoiceService : Service(), TalkHost {
         )
     }
 
+    private fun broken(fault: LineFault) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - brokenSaidAt < DEAF_AGAIN_MS) return
+        brokenSaidAt = now
+        ListenLog.add(this, "error", "what" to "line", "kind" to fault.key, "times" to mics.revived)
+    }
+
     private fun <T> drive(move: (MicSwitch) -> T): T {
         val result = synchronized(driving) {
             val before = mics.switch.step
@@ -674,7 +684,14 @@ class VoiceService : Service(), TalkHost {
         val both = switch.step == MicSwitch.Step.BOTH
         val why = switch.why
         VoiceCenter.change {
-            it.copy(mic = switch.mic, both = both, why = why, retryAt = switch.retryAt, silenced = mics.silenced)
+            it.copy(
+                mic = switch.mic,
+                both = both,
+                why = why,
+                retryAt = switch.retryAt,
+                silenced = mics.silenced,
+                mute = mics.mute(SystemClock.elapsedRealtime()),
+            )
         }
         if (switch.step == MicSwitch.Step.ASKING || switch.step == MicSwitch.Step.PROVING) return
         val now = "${if (both) "both" else switch.mic.key}/${why?.key}"
@@ -720,16 +737,22 @@ class VoiceService : Service(), TalkHost {
             mics.switch.ready && compare.weak -> MicWhy.WEAK_SOUND
             else -> null
         }
-        val silent = VoiceCenter.state.silenced
+        val before = VoiceCenter.state
         val next = drive { it.turn(MicRule.forWaiting(seen, now), now, bad) }
-        VoiceCenter.change { it.copy(phase = if (it.mic == Mic.OFF) Phase.RESTING else Phase.WAITING) }
-        if (VoiceCenter.state.silenced != silent) ListenLog.add(this, "silenced", "on" to !silent)
+        if (!VoiceCenter.state.silenced) silencedAt = NEVER else if (silencedAt == NEVER) silencedAt = now
+        val blocked = silencedAt != NEVER && look.alone && now - silencedAt >= BLOCKED_MS
+        VoiceCenter.change { it.copy(phase = if (it.mic == Mic.OFF) Phase.RESTING else Phase.WAITING, blocked = blocked) }
+        val silent = VoiceCenter.state.silenced
+        if (silent != before.silenced || blocked != before.blocked) {
+            ListenLog.add(this, "silenced", "on" to silent, "alone" to blocked.takeIf { it })
+        }
         check(now)
         again(
             listOfNotNull(
                 next,
                 MicRule.checkAgainIn(seen, now)?.plus(200),
                 if (first == null || detector == null) MODEL_RETRY_MS else null,
+                if (silent && look.alone && !blocked) BLOCKED_MS else null,
                 LOOK_AGAIN_MS,
             ).minOrNull()
         )
@@ -1015,13 +1038,14 @@ class VoiceService : Service(), TalkHost {
         val watching = power.isInteractive && !locked()
         val sound = OrderStore.soundFile(this, id)
         talkBy = chosen()
+        val began = SystemClock.elapsedRealtime()
         lateinit var taking: Capture
         val stray = if (how == Listening.CALLED) stray { taking.voiced } else null
-        taking = Capture(sound, detector, SpeechEnd(how, waitMs, woken?.loudness(talkBy) ?: 0.0, stray = stray))
+        val end = SpeechEnd(how, waitMs, woken?.loudness(talkBy) ?: 0.0, stray = stray) { SystemClock.elapsedRealtime() - began }
+        taking = Capture(sound, detector, end)
         first?.reset()
         second?.reset()
         VoiceCenter.change { it.copy(phase = Phase.HEARING, asking = how == Listening.REPLY) }
-        val began = SystemClock.elapsedRealtime()
         capture = taking
         try {
             taking.await({ stopped }) { settleSoon() }
@@ -1493,6 +1517,8 @@ class VoiceService : Service(), TalkHost {
         private const val ALIVE_MS = 60 * 60_000L
         private const val DEAF_LINE_MS = 10_000L
         private const val DEAF_AGAIN_MS = 10 * 60_000L
+        private const val BLOCKED_MS = 2_000L
+        private const val NEVER = -1L
         private const val WAKE_LOCK_MS = 12 * 60 * 60 * 1000L
         private val TRY_AGAIN_MS = longArrayOf(0L, 3_000L, 15_000L, 40_000L)
         private val network = Executors.newCachedThreadPool()

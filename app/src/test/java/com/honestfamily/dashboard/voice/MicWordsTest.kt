@@ -48,4 +48,11 @@ class MicWordsTest {
         assertEquals("통화 중이라 쉬고 있어요. 끝나면 다시 들어요", words(waiting.copy(phase = Phase.RESTING, mic = Mic.OFF)))
         assertEquals("다른 앱이 마이크를 쓰는 동안 쉬어요", words(waiting.copy(silenced = true)))
     }
+
+    @Test
+    fun `a microphone without sound is not called listening`() {
+        assertEquals("폰 설정에서 마이크가 꺼져 있어 듣지 못해요", words(waiting.copy(silenced = true, blocked = true)))
+        assertEquals("마이크에서 소리가 오지 않아 다시 열어 보고 있어요", words(waiting.copy(mute = true)))
+        assertEquals("말씀하세요, 듣고 있어요", words(waiting.copy(phase = Phase.HEARING, mute = true)))
+    }
 }

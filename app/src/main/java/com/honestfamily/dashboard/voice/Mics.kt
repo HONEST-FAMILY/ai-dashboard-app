@@ -8,11 +8,12 @@ class Mics(
     context: Context,
     heard: (Mic, ShortArray, Int) -> Unit,
     failed: (MicFail) -> Unit,
+    broken: (LineFault) -> Unit,
     changed: () -> Unit,
 ) : MicHands {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val phoneEar = Ear("voice-ear", true) { pcm, length -> heard(Mic.PHONE, pcm, length) }
-    private val earphoneEar = Ear("voice-ear-2", false) { pcm, length -> heard(Mic.EARPHONE, pcm, length) }
+    private val phoneEar = Ear("voice-ear", broken) { pcm, length -> heard(Mic.PHONE, pcm, length) }
+    private val earphoneEar = Ear("voice-ear-2", null) { pcm, length -> heard(Mic.EARPHONE, pcm, length) }
     private var absentAt = 0L
     private var present = false
 
@@ -39,6 +40,8 @@ class Mics(
             earphoneEar.open -> earphoneEar.silenced
             else -> false
         }
+
+    fun mute(now: Long): Boolean = listOf(phoneEar, earphoneEar).filter { it.open }.let { open -> open.isNotEmpty() && open.all { it.mute(now) } }
 
     fun open(mic: Mic): Boolean = if (mic == Mic.EARPHONE) earphoneEar.open else phoneEar.open
 

@@ -31,6 +31,7 @@ data class Surroundings(
     val mediaAt: Long,
     val workoutAt: Long,
     val earphoneName: String? = null,
+    val alone: Boolean = false,
 )
 
 object MicRule {
