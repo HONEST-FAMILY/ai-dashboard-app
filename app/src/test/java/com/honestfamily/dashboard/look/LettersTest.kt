@@ -101,6 +101,13 @@ class LettersTest {
     }
 
     @Test
+    fun `a letter tells the company of the person it came from`() {
+        val one = letter("sms:1", "시안 확인 부탁드려요")
+        assertEquals("가온테크 과장", Answers.letter(one, "정민수", "가온테크 과장", null, null).getString("org"))
+        assertTrue(Answers.letter(one, null, null, null, null).let { it.has("org") && it.isNull("org") })
+    }
+
+    @Test
     fun `two of the same letter at the edge of a ten second slot are found`() {
         for (shift in listOf(-9_999L, -5_000L, -1L, 0L, 1L, 5_000L, 9_999L)) {
             for (start in listOf(1_766_550_000_000, 1_766_550_009_999, 1_766_550_005_000)) {

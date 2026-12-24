@@ -25,7 +25,7 @@ object Answers {
         .put("seen", seen?.let { JSONObject().put("count", it.first).put("newest", it.second ?: JSONObject.NULL) } ?: JSONObject.NULL)
         .put("why", why ?: JSONObject.NULL)
 
-    fun letter(one: Letter, name: String?, person: Person?, by: String?, called: Long? = null): JSONObject {
+    fun letter(one: Letter, name: String?, org: String?, person: Person?, by: String?, called: Long? = null): JSONObject {
         val row = JSONObject()
             .put("ref", one.ref)
             .put("kind", one.kind)
@@ -33,6 +33,7 @@ object Answers {
             .put("at", one.at)
             .put("phone", one.phone.ifEmpty { null } ?: JSONObject.NULL)
             .put("name", person?.name ?: name ?: JSONObject.NULL)
+            .put("org", org ?: JSONObject.NULL)
             .put("person", person?.id ?: JSONObject.NULL)
             .put("text", one.text)
             .put("cut", one.cut)
@@ -44,7 +45,7 @@ object Answers {
         return row
     }
 
-    fun call(one: Call, name: String?, person: Person?, tape: Tape?, by: String? = null): JSONObject {
+    fun call(one: Call, name: String?, org: String?, person: Person?, tape: Tape?, by: String? = null): JSONObject {
         val row = JSONObject()
             .put("ref", "call:${one.id}")
             .put("way", one.way)
@@ -52,13 +53,14 @@ object Answers {
             .put("sec", one.sec)
             .put("phone", one.phone.ifEmpty { null } ?: JSONObject.NULL)
             .put("name", person?.name ?: name ?: JSONObject.NULL)
+            .put("org", org ?: JSONObject.NULL)
             .put("person", person?.id ?: JSONObject.NULL)
             .put("recording", tape?.let { JSONObject().put("ref", "rec:${it.id}").put("sec", it.sec).put("size", it.size) } ?: JSONObject.NULL)
         if (by != null) row.put("by", by)
         return row
     }
 
-    fun tape(one: Tape, call: Call?, name: String?, person: Person?): JSONObject = JSONObject()
+    fun tape(one: Tape, call: Call?, name: String?, org: String?, person: Person?): JSONObject = JSONObject()
         .put("ref", "rec:${one.id}")
         .put("at", call?.at ?: one.at)
         .put("sec", one.sec)
@@ -66,6 +68,7 @@ object Answers {
         .put("file", one.file)
         .put("phone", call?.phone?.ifEmpty { null } ?: one.phone ?: JSONObject.NULL)
         .put("name", person?.name ?: name ?: one.name ?: JSONObject.NULL)
+        .put("org", org ?: JSONObject.NULL)
         .put("person", person?.id ?: JSONObject.NULL)
         .put("way", call?.way ?: JSONObject.NULL)
 
