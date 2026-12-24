@@ -330,6 +330,23 @@ class VoiceTurnTest {
     }
 
     @Test
+    fun `a letter is shown whole and only a part of it is read aloud`() {
+        val turn = turn(
+            """{"id":1,"status":"done","kind":"answer","personal":true,"spoken":"도서관에서 온 문자예요. 책이 도착했다고 해요.",
+            "say":"도서관에서 온 문자예요.\n\n[Web발신]\n김하늘님, 책이 도착했어요.\n\n찾으러 오세요."}"""
+        )!!
+        assertEquals("도서관에서 온 문자예요. 책이 도착했다고 해요.", turn.voiced)
+        assertEquals("도서관에서 온 문자예요.", turn.head)
+        assertEquals("[Web발신]\n김하늘님, 책이 도착했어요.\n\n찾으러 오세요.", turn.body)
+        val plain = turn("""{"id":1,"status":"done","kind":"answer","say":"두 개예요.\n장보기와 치과예요."}""")!!
+        assertEquals(plain.say, plain.voiced)
+        assertEquals(plain.say, plain.head)
+        assertNull(plain.body)
+        val order = VoiceOrder.parse(JSONObject("""{"id":7,"status":"created","say":"이슈로 등록했어요."}"""))!!
+        assertEquals("이슈로 등록했어요.", turn.copy(order = order).after(order).voiced)
+    }
+
+    @Test
     fun `why the AI cannot answer`() {
         fun limit(text: String) = Limit.of(JSONObject(text))
         val credit = limit("""{"message":"AI 잔액이 없어요.","reason":"limit","limit":"credit","url":"https://pay.example/1"}""")!!

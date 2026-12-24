@@ -61,7 +61,7 @@ class VoiceService : Service(), TalkHost {
 
     private class Sending(val job: Future<VoiceApi.Reply>, val at: Long)
 
-    private class Trace(val net: String? = null, val idle: Boolean = false) {
+    private class Trace(val net: String? = null, val idle: Boolean = false, val lit: Boolean = true) {
         @Volatile var heardMs = 0L
         @Volatile var end: String? = null
         @Volatile var answerMs: Long? = null
@@ -934,7 +934,7 @@ class VoiceService : Service(), TalkHost {
             pressable = true
         }
         talkId = UUID.randomUUID().toString()
-        trace = Trace(Net.kind(this), Net.idle(this))
+        trace = Trace(Net.kind(this), Net.idle(this), lit)
         buzz()
         VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, note = null, limit = null, asking = false, gone = false) }
         drive { it.hold(began) }
@@ -1169,8 +1169,11 @@ class VoiceService : Service(), TalkHost {
                 return Answer(reply.turn, reply.offline, reply.unreadable, limit = limit)
             } catch (e: TimeoutException) {
                 val passed = SystemClock.elapsedRealtime() - began
-                if (pressed) return Answer(null)
-                if (patience.over(passed)) return Answer(null, late = true)
+                if (pressed || dropped) return Answer(null)
+                if (patience.over(passed)) {
+                    this.quit = AtomicBoolean(false)
+                    return Answer(null, late = true)
+                }
                 if (!filled && !doubtful && passed >= FILL_MS) {
                     filled = true
                     play(VoiceTalk.MOMENT)
@@ -1254,7 +1257,7 @@ class VoiceService : Service(), TalkHost {
 
     override fun speak(turn: VoiceTurn): Boolean {
         turn.clip?.let { play(it) }
-        val say = turn.say ?: return !stopped
+        val say = turn.voiced ?: return !stopped
         if (stopped) return false
         if (turn.ofOrder && turn.order != null) {
             aloud(turn.order.id, say)
@@ -1353,7 +1356,7 @@ class VoiceService : Service(), TalkHost {
     override fun refuse(why: Limit, kept: Boolean) {
         val clip = if (kept) VoiceTalk.SAVED else null
         VoiceCenter.change { it.copy(turn = it.turn?.takeIf { turn -> turn.question != null }, note = why.words, limit = why, clip = clip) }
-        if (!power.isInteractive || locked() || !VoiceCenter.cardOpen) notices.limit(why, true)
+        if (!trace.lit || !power.isInteractive || locked() || !VoiceCenter.cardOpen) notices.limit(why, true)
         if (stopped) return
         speaking {
             val played = why.clip?.let { speaker.play(it) } == true
@@ -1383,6 +1386,12 @@ class VoiceService : Service(), TalkHost {
             }
             val turn = reply?.turn?.takeIf { !it.pending }
             ListenLog.late(app, "late", reply, SystemClock.elapsedRealtime() - sending.at)
+            if (reply?.limit != null) {
+                OrderWorker.limit(app)
+                VoiceNotices(app).limit(reply.limit, false)
+            } else if (turn != null) {
+                OrderWorker.answered(app)
+            }
             if (turn != null && turn.misheard && saying.stored.trigger == WAKE) {
                 calm.missed(SystemClock.elapsedRealtime())
             } else if (turn != null) {

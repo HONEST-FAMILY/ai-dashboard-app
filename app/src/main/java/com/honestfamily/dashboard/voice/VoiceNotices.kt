@@ -94,6 +94,7 @@ class VoiceNotices(private val context: Context) {
         val change = turn.change
         if (turn.kind == "declined" || (change != null && !change.asked)) manager.cancel(QUESTION_ID)
         if (turn.kind == "cancelled" && order == null) manager.cancel(ANSWER_ID)
+        if (turn.personal && order != null) VoicePrefs.setPersonal(context, order.id)
         if (order != null) order(order, spoken, cut, turn.told, Need.left(context, turn.needs))
         when {
             turn.question != null -> question(turn, turn.question!!, spoken)
@@ -193,13 +194,14 @@ class VoiceNotices(private val context: Context) {
 
     fun unattached(what: String, url: String?) {
         val name = FILES[what] ?: "파일을"
+        val tag = "$name $url"
         val notice = base(RESULT)
             .setContentTitle("$name 이슈에 올리지 못했어요")
             .setContentText("누르면 이슈가 열려요. 거기서 직접 올려 주세요")
             .setAutoCancel(true)
-            .setContentIntent(page(url, 27))
+            .setContentIntent(page(url, tag.hashCode()))
             .build()
-        notify(UNATTACHED_ID, notice)
+        notify(UNATTACHED_ID, notice, tag)
     }
 
     fun limit(limit: Limit, spoken: Boolean) {
@@ -237,7 +239,7 @@ class VoiceNotices(private val context: Context) {
             .setAutoCancel(true)
             .setContentIntent(open)
         if (news.text != null) notice.setStyle(NotificationCompat.BigTextStyle().bigText(news.text))
-        manager.notify(news.id, NEWS_ID, notice.build())
+        notify(NEWS_ID, notice.build(), news.id)
         return true
     }
 
@@ -261,7 +263,7 @@ class VoiceNotices(private val context: Context) {
         if (order.cancelled || !order.made) return
         val now = System.currentTimeMillis()
         val made = context.getString(if (cut) R.string.voice_cut else R.string.voice_made)
-        val hidden = VoiceCenter.personal(order.id)
+        val hidden = VoicePrefs.personal(context, order.id)
         val where = when {
             hidden -> context.getString(R.string.voice_locked)
             else -> told ?: listOfNotNull(made, order.project, order.begins(now)).joinToString(" · ")
@@ -317,9 +319,9 @@ class VoiceNotices(private val context: Context) {
         .setColor(ContextCompat.getColor(context, R.color.ic_launcher_bg))
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
-    private fun notify(id: Int, notice: Notification) {
+    private fun notify(id: Int, notice: Notification, tag: String? = null) {
         try {
-            manager.notify(id, notice)
+            manager.notify(tag, id, notice)
         } catch (e: SecurityException) {
         }
     }

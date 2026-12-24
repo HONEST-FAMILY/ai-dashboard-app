@@ -55,7 +55,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val tries = runAttemptCount + 1
         val sent = Sent.of(code, tries, System.currentTimeMillis() - inputData.getLong(AT, 0))
         if (sent == Sent.AGAIN) return Result.retry()
-        VoicePrefs.setSent(app, file.key)
+        if (sent == Sent.DONE) VoicePrefs.setSent(app, file.key)
         ListenLog.add(
             app,
             "send",
@@ -65,9 +65,12 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
             "code" to code,
             "tries" to tries,
         )
-        if (sent == Sent.FAILED) VoiceNotices(app).unattached(file.what, inputData.getString(PAGE))
+        if (sent == Sent.FAILED) VoiceNotices(app).unattached(file.what, inputData.getString(PAGE) ?: page(app, file))
         return Result.success()
     }
+
+    private fun page(context: Context, file: TurnFile): String? =
+        VoiceApi.orders(context)?.firstOrNull { "/orders/${it.id}/" in file.to }?.issueUrl
 
     private fun text(name: String): String = inputData.getString(name).orEmpty()
 
@@ -93,7 +96,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
             val request = OneTimeWorkRequestBuilder<SendWorker>()
                 .setInputData(input)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAME + file.key, ExistingWorkPolicy.KEEP, request)
         }

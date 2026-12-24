@@ -94,6 +94,7 @@ data class VoiceTurn(
     val needs: List<String> = emptyList(),
     val send: List<TurnFile> = emptyList(),
     val look: JSONObject? = null,
+    val spoken: String? = null,
 ) {
     val thinking: Boolean get() = status == "thinking"
 
@@ -123,11 +124,13 @@ data class VoiceTurn(
 
     val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
+    val voiced: String? get() = spoken ?: say
+
     fun after(order: VoiceOrder): VoiceTurn =
         if (order.id != this.order?.id) {
             this
         } else {
-            copy(order = order, clip = order.clip, say = order.say, ofOrder = true, change = question ?: order.back ?: change)
+            copy(order = order, clip = order.clip, say = order.say, spoken = null, ofOrder = true, change = question ?: order.back ?: change)
         }
 
     fun withdrawn(order: VoiceOrder, listenMs: Long): VoiceTurn = if (question != null) {
@@ -142,6 +145,10 @@ data class VoiceTurn(
             draft != null -> "이렇게 보내 보세요"
             else -> null
         }
+
+    val head: String? get() = words?.substringBefore(APART)
+
+    val body: String? get() = words?.substringAfter(APART, "")?.trim()?.ifEmpty { null }
 
     val letters: Int get() = maxOf(say.orEmpty().length, draft.orEmpty().length)
 
@@ -174,6 +181,7 @@ data class VoiceTurn(
                 },
                 send = json.optJSONArray("send").each { file(it) },
                 look = json.optJSONObject("look"),
+                spoken = json.text("spoken"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 
@@ -207,6 +215,7 @@ data class VoiceTurn(
             return say.substring(0, places[from]).trimEnd { it.isWhitespace() || it in OPENERS }
         }
 
+        private const val APART = "\n\n"
         private const val CUT_DRAFT = 10
         private const val OPENERS = "\"'“‘「『([:,-–—"
     }
