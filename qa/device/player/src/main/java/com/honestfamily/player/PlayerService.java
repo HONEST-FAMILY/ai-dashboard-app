@@ -21,6 +21,7 @@ public class PlayerService extends Service {
     private AudioTrack track;
     private MediaSession session;
     private AudioFocusRequest focus;
+    private Whisper whisper;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -44,6 +45,14 @@ public class PlayerService extends Service {
             audio.setMicrophoneMute(intent.getBooleanExtra("mute", false));
             Log.i("QaPlayer", "mic mute " + audio.isMicrophoneMute());
             stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (intent != null && intent.getIntExtra("door", 0) > 0) {
+            int door = intent.getIntExtra("door", 0);
+            if (whisper == null) {
+                whisper = new Whisper(getSystemService(AudioManager.class), door);
+                whisper.start();
+            }
             return START_NOT_STICKY;
         }
         if (intent != null && intent.getIntExtra("listen", 0) > 0) {

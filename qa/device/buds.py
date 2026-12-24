@@ -1,7 +1,32 @@
+import socket
+import chat
 from chat import *
 
 NAME = "Galaxy_Buds_QA"
 FOLDER = "/data/local/tmp/"
+DOOR = 9977
+way = ["phone"]
+phone_only = chat.mic
+
+
+def ear(line):
+    with socket.create_connection(("127.0.0.1", DOOR), timeout=15) as one:
+        one.sendall((line + "\n").encode())
+        return one.makefile().readline().strip()
+
+
+def said_into(name, rate=16000):
+    if way[0] != "phone":
+        got = ear(FOLDER + name.partition("@")[0] + ".wav")
+        if not got.startswith("playing"):
+            info("버즈로 소리가 안 들어감", got)
+    if way[0] != "buds":
+        return phone_only(name, rate)
+    time.sleep(long_of(name.partition("@")[0]))
+    return True
+
+
+chat.mic = said_into
 
 
 def rooted():
@@ -9,47 +34,33 @@ def rooted():
     time.sleep(3)
     ok = boot_wait()
     shell("setenforce 0")
+    adb("forward", f"tcp:{DOOR}", f"tcp:{DOOR}")
     return ok
 
 
-def pocket():
-    names = [f for f in shell("ls /vendor/etc/*audio_policy*.xml").split() if f.endswith(".xml")]
-    for name in names:
-        text = shell(f"cat {name}")
-        if '<module name="primary"' in text:
-            return name, text
-    return "", ""
-
-
-def with_buds(text):
-    rates = 'format="AUDIO_FORMAT_PCM_16_BIT" samplingRates="8000 11025 16000 32000 44100 48000"'
-    if "samplingRates=\"8000,11025" in text:
-        rates = rates.replace(" 1", ",1").replace(" 3", ",3").replace(" 4", ",4")
-    ports = "".join(
-        f'<devicePort tagName="{tag}" type="{kind}" role="{role}"><profile name="" {rates} channelMasks="{masks}"/></devicePort>'
-        for tag, kind, role, masks in (
-            ("QA Buds", "AUDIO_DEVICE_OUT_BLE_HEADSET", "sink", "AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO"),
-            ("QA Buds Mic", "AUDIO_DEVICE_IN_BLE_HEADSET", "source", "AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO"),
-            ("QA Sco", "AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET", "sink", "AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO"),
-            ("QA Sco Mic", "AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET", "source", "AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO"),
-        ))
-    if 'samplingRates="8000,' in text:
-        ports = ports.replace("_MONO AUDIO", "_MONO,AUDIO")
-    text = text.replace("</devicePorts>", ports + "</devicePorts>", 1)
-    text = re.sub(r'(sink="primary input"\s+sources="[^"]*)"', r'\1,QA Buds Mic,QA Sco Mic"', text, count=1)
-    routes = "".join(f'<route type="mix" sink="{tag}" sources="primary output"/>' for tag in ("QA Buds", "QA Sco"))
-    return text.replace("</routes>", routes + "</routes>", 1)
-
-
 def fit():
-    name, text = pocket()
-    info("소리 설정 파일", [name, len(text)])
-    print(text[:6000], flush=True)
-    changed = with_buds(text)
+    names = [f for f in shell("find /vendor /odm /system/etc /product/etc /apex -name '*audio_policy*' -o -name '*submix*' 2>/dev/null").split("\n") if f.strip()]
+    info("소리 설정 파일들", names)
+    texts = {name: shell(f"cat {name}") for name in names if name.endswith(".xml") and "engine" not in name}
+    for name, text in texts.items():
+        info(name, re.findall(r'<module name="[^"]+"|href="[^"]+"|<devicePort tagName="[^"]+"', text))
+    where = next((name for name, text in texts.items() if '<module name="r_submix"' in text), None)
+    main = next((name for name, text in texts.items() if "<audioPolicyConfiguration" in text), None)
+    if main:
+        print(texts[main][:5000], flush=True)
+    if not where:
+        return False
+    text = texts[where]
+    profile = lambda way: f'<profile name="" format="AUDIO_FORMAT_PCM_16_BIT" samplingRates="48000" channelMasks="AUDIO_CHANNEL_{way}_STEREO"/>'
+    at = text.index('<module name="r_submix"')
+    head, body = text[:at], text[at:]
+    body = body.replace("</mixPorts>", f'<mixPort name="qa buds output" role="source">{profile("OUT")}</mixPort><mixPort name="qa buds input" role="sink">{profile("IN")}</mixPort></mixPorts>', 1)
+    body = body.replace("</devicePorts>", f'<devicePort tagName="QA Buds" type="AUDIO_DEVICE_OUT_BLE_HEADSET" role="sink">{profile("OUT")}</devicePort><devicePort tagName="QA Buds Mic" type="AUDIO_DEVICE_IN_BLE_HEADSET" role="source">{profile("IN")}</devicePort></devicePorts>', 1)
+    body = body.replace("</routes>", '<route type="mix" sink="QA Buds" sources="qa buds output"/><route type="mix" sink="qa buds input" sources="QA Buds Mic"/></routes>', 1)
     with open(OUT + "policy.xml", "w") as f:
-        f.write(changed)
+        f.write(head + body)
     adb("push", OUT + "policy.xml", FOLDER + "policy.xml")
-    info("붙이기", shell(f"chcon u:object_r:vendor_configs_file:s0 {FOLDER}policy.xml; chmod 644 {FOLDER}policy.xml; mount -o bind {FOLDER}policy.xml {name}; grep -c QA {name}"))
+    info("붙이기", [where, shell(f"chcon u:object_r:vendor_configs_file:s0 {FOLDER}policy.xml; chmod 644 {FOLDER}policy.xml; mount -o bind {FOLDER}policy.xml {where}; grep -c QA {where}")])
     shell("setprop ctl.restart audioserver")
     time.sleep(6)
     until(lambda: "not found" not in shell("service check media.audio_policy"), 40, 1)
@@ -57,48 +68,204 @@ def fit():
     return "QA Buds" in shell("dumpsys media.audio_policy")
 
 
-def plug(on, kind="le"):
+def plug(on):
     path = shell("pm path com.honestfamily.player").replace("package:", "")
-    return shell(f"CLASSPATH={path} app_process /system/bin com.honestfamily.player.Plug {'on' if on else 'off'} {kind} {NAME} 2>&1 | tail -4")
+    return shell(f"CLASSPATH={path} app_process /system/bin com.honestfamily.player.Plug {'on' if on else 'off'} le {NAME} 2>&1 | tail -4")
 
 
-def devices():
-    raw = shell("dumpsys media.audio_policy")
-    return re.findall(r"(?:AUDIO_DEVICE_\w*(?:BLE|SCO|BUILTIN_MIC|SPEAKER)\w*)", raw)[:12]
+def reacts(tries=3):
+    for _ in range(tries):
+        chat.mic("wake1")
+        if until(lambda: "말씀하세요" in words(), 2.5, 0.05):
+            until(lambda: "부르면 대답해요" in words(), 70, 0.5)
+            time.sleep(2)
+            return True
+        time.sleep(1)
+    return False
 
 
-def lines_open():
-    raw = shell("dumpsys media.audio_policy")
-    at = raw.find("Inputs dump")
-    return raw[at:at + 2500]
+def turn(name, *script, sound="today", calls=1):
+    t = Chat(name, *script)
+    t.woke = t.call(tries=calls)
+    if t.woke:
+        t.say(sound)
+    t.end()
+    return t
+
+
+def told(since):
+    return [(r["event"], r["detail"]) for r in rows(since) if r["event"] in ("wake", "wake_skip", "talk", "mic", "mic_fail", "error")]
 
 
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 rooted()
 info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
-check("소리 설정에 가짜 버즈를 더함", fit(), "")
-info("꽂기", plug(True))
+for one in ("wake1", "today", "money", "tomorrow"):
+    adb("push", SOUNDS + one + ".wav", FOLDER + one + ".wav")
+shell(f"chmod 644 {FOLDER}*.wav")
+if not check("소리 설정에 가짜 버즈 자리를 더함", fit()):
+    finish()
+shell(f"am start-foreground-service -n com.honestfamily.player/.PlayerService --ei door {DOOR}")
 time.sleep(2)
-info("장치", devices())
-info("오디오 서비스", shell("dumpsys audio | grep -iE 'buds|ble_headset' | head -12"))
-begin("app.apk")
-info("장치", devices())
+info("꽂기", plug(True))
+info("앱들이 보는 장치", ear("list"))
+info("소리 정책", shell("dumpsys media.audio_policy | head -60"))
+info("오디오 서비스", shell("dumpsys audio | grep -iE 'buds|ble_headset|communication' | head -30"))
+if not check("가짜 버즈가 연결됨", "26:" + NAME in ear("list"), ear("list")):
+    info("소리 기록", shell("logcat -d | grep -iE 'APM|AudioPolicy|AudioFlinger|AS.AudioDevice|submix|DevicesFactory' | tail -60"))
+    finish()
+info("버즈 마이크 소리", ear("hum 8"))
+info("뽑기", plug(False))
+
+info("설치", adb("install", "-r", "-g", "old.apk", timeout=180))
+korean()
 free()
-since = int(time.time() * 1000)
-for name, act in (("화면 켜짐", unlock), ("화면 꺼짐", dark)):
-    act()
-    time.sleep(12)
-    info(name, words())
-    info(name + " 여는 줄", lines_open())
-t = Chat("b1_dark", "answer")
-t.call()
-t.say("today")
-t.end()
-info("버즈가 연결되고 화면이 꺼진 채", [t.said, t.turns()])
-info("기록", [(r["event"], r["detail"]) for r in rows(since)])
-info("장치", devices())
-info("빼기", plug(False))
+shell(f"am start -n {APP}/.MainActivity")
+check("4.0 앱 화면", until(lambda: log("page"), 60))
+time.sleep(3)
+js("AndroidApp.openVoiceSettings()")
+time.sleep(2)
+tap(find(rid="button_on"))
+check("4.0에서 듣기를 켬", until(lambda: "부르길 기다리고 있어요" in state(), 20), state())
+home()
+calm(60)
+dark()
+time.sleep(3)
+check("4.0: 버즈가 없으면 화면이 꺼져도 대답함", reacts(), words())
+unlock()
+home()
+info("꽂기", plug(True))
 time.sleep(5)
-info("뺀 뒤", words())
+info("버즈 마이크 소리", ear("hum 8"))
+check("4.0: 버즈가 있어도 화면이 켜져 있으면 대답함", reacts(), words())
+dark()
+told_ear = until(lambda: "이어폰으로" in words(), 25, 0.5)
+check("4.0: 화면이 꺼지면 버즈 마이크 하나로만 들음", told_ear, words())
+way[0] = "buds"
+check("4.0: 버즈 마이크로 목소리가 들어오면 대답함", reacts(), words())
+until(lambda: "이어폰으로" in words(), 25, 0.5)
+way[0] = "phone"
+check("4.0: 버즈가 연결되고 화면이 꺼졌을 때 버즈 마이크로 목소리가 안 들어오면, 폰에 대고 불러도 대답이 없음", not reacts(4), words())
+unlock()
+home()
+time.sleep(3)
+check("4.0: 화면을 켜면 다시 대답함", reacts(), words())
+info("뽑기", plug(False))
+
+info("5.0으로 업데이트", adb("install", "-r", "app.apk", timeout=180))
+notice(2932, seconds=30)
+shell("cmd statusbar expand-notifications")
+time.sleep(1.5)
+tap(find("헤이 어니스트가 꺼졌어요"))
+check("5.0: 알림을 눌러 다시 켬", until(lambda: phase() == "waiting", 25), words())
+shell("cmd statusbar collapse")
+home()
+info("꽂기", plug(True))
+info("버즈 마이크 소리", ear("hum 8"))
+
+
+@scene
+def lit():
+    unlock()
+    home()
+    check("5.0: 화면이 켜져 있으면 폰 마이크로 듣고 까닭을 말함", until(lambda: "화면이 켜져 있어 폰 마이크로" in words(), 20, 0.5), words())
+    way[0] = "phone"
+    t = turn("b1_lit", "answer")
+    check("5.0: 버즈가 있어도 화면이 켜져 있으면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns()])
+
+
+@scene
+def dark_phone_only():
+    since = int(time.time() * 1000)
+    dark()
+    check("5.0: 화면이 꺼지면 버즈와 폰 마이크를 같이 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3), [words(), told(since)])
+    way[0] = "phone"
+    t = turn("b2_phone", "answer")
+    check("5.0: 목소리가 폰에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+
+
+@scene
+def dark_buds_only():
+    since = int(time.time() * 1000)
+    dark()
+    until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
+    way[0] = "buds"
+    t = turn("b3_buds", "tomorrow")
+    way[0] = "phone"
+    check("5.0: 목소리가 버즈에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+
+
+@scene
+def dark_both():
+    since = int(time.time() * 1000)
+    dark()
+    until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
+    way[0] = "both"
+    t = turn("b4_both", "answer")
+    way[0] = "phone"
+    check("5.0: 목소리가 두 마이크에 다 닿으면 한 번만 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+
+
+@scene
+def money_in_the_ear():
+    since = int(time.time() * 1000)
+    dark()
+    until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.3)
+    way[0] = "both"
+    t = turn("b5_money", "money", sound="money")
+    way[0] = "phone"
+    sent = t.turns()
+    read = log("speech", t.since)
+    check("5.0: 버즈를 꽂고 있으면 돈 이야기도 귀에 읽어 줌", sent and sent[0]["ears"] == "1" and read, [sent, read, told(since)])
+    check("5.0: 돈 이야기가 폰 스피커로는 안 나옴", not t.said, t.heard)
+
+
+@scene
+def dead_buds():
+    since = int(time.time() * 1000)
+    unlock()
+    home()
+    time.sleep(1)
+    ear("hum 0")
+    dark()
+    way[0] = "phone"
+    t = turn("b6_dead", "answer")
+    check("5.0: 버즈 마이크가 죽어 있어도 바로 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    why = until(lambda: "소리가 오지 않아" in words() and words(), 30, 0.5)
+    check("5.0: 버즈 마이크에서 소리가 안 온다고 말하고 폰 마이크로 들음", why and "폰 마이크로 듣고 있어요" in why, [words(), told(since)])
+    ear("hum 8")
+
+
+@scene
+def pulled_out():
+    since = int(time.time() * 1000)
+    dark()
+    info("뽑기", plug(False))
+    check("5.0: 버즈를 빼면 폰 마이크로 들음", until(lambda: words().endswith("폰 마이크로 듣고 있어요") and "버즈" not in words(), 15, 0.3), [words(), told(since)])
+    way[0] = "phone"
+    t = turn("b7_out", "answer")
+    check("5.0: 버즈를 뺀 뒤에도 대답함", t.woke and "say_answer" in t.said, [t.marks, t.said])
+    time.sleep(3)
+    info("꽂기", plug(True))
+    info("버즈 마이크 소리", ear("hum 8"))
+    check("5.0: 화면이 꺼진 채 버즈를 다시 꽂으면 두 마이크로 들음", until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 30, 0.3), [words(), told(since)])
+
+
+@scene
+def video():
+    since = int(time.time() * 1000)
+    unlock()
+    shell("am start -n com.honestfamily.player/.PlayerActivity --ei hz 300")
+    time.sleep(3)
+    dark()
+    check("5.0: 영상 소리가 나오는 동안은 폰 마이크로 듣고 까닭을 말함", until(lambda: "음악이나 영상이 나오는 중이라 폰 마이크로" in words(), 20, 0.5), [words(), told(since)])
+    way[0] = "phone"
+    t = turn("b8_video", "answer")
+    check("5.0: 영상을 보는 중에도 부르면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
+    unlock()
+    home()
+
+
 errors()
 finish()
