@@ -39,6 +39,7 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
             "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노로하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반" +
                 "라왕금옥육인맹제모탁국어은편용예봉사부경복단피감팽시온태빈"
             ).toSet()
+        private const val NEVER_GIVEN = "김이박최강장황송손곽허류"
         private val LONG_SURNAMES = setOf("남궁", "황보", "제갈", "사공", "선우", "서문", "독고", "동방")
         private val TITLES = setOf(
             "대표이사", "대표", "부사장", "사장", "부회장", "회장", "이사장", "이사", "상무", "전무", "감사", "본부장", "부장", "차장", "과장",
@@ -61,9 +62,23 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
             val titles = LinkedHashSet<String>()
             val words = parts.mapNotNullTo(ArrayList()) { (part, apart) -> word(part, apart, titles) }
             if (CHAIR in titles && words.none { it.person }) words.add(Word(CHAIR, "사장").also { titles.add("사장") })
-            val families = words.mapNotNull { it.family }.ifEmpty { words.map { it.text }.filter { it.length == 2 && it[0] in SURNAMES }.map { it.take(1) } }.toSet()
+            val own = words.mapNotNull { it.family }
+            val glued = if (own.isEmpty() || parts.size == 1) parts.flatMap { glued(it.first) } else emptyList()
+            val families = (own + glued).ifEmpty { words.map { it.text }.filter { it.length == 2 && it[0] in SURNAMES }.map { it.take(1) } }.toSet()
             val kept = words.ifEmpty { parts.map { (part) -> Word(if (part.length > 2) part.removeSuffix("님") else part) } }
             return Called(kept, titles, parts.joinToString("") { spelled(it.first) }, families, words.isEmpty())
+        }
+
+        private fun glued(part: String): List<String> {
+            val titles = LinkedHashSet<String>()
+            val name = untitled(part, titles)?.let { spelled(it) }.orEmpty()
+            if (titles.isEmpty() || name.length < 3) return emptyList()
+            val tail = if (name.length > 4) name.takeLast(3) else name
+            val full = given(tail) != null
+            return listOfNotNull(
+                tail.first().takeIf { full && name.length > 4 },
+                name.last().takeIf { if (full) it in NEVER_GIVEN else it in SURNAMES },
+            ).map { it.toString() }
         }
 
         fun bare(text: String): String = COMPANY.replace(text, " ")
