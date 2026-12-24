@@ -155,7 +155,8 @@ def cancel_from_notice():
 
 
 @scene
-def cancel_with_listening_off():
+def with_listening_off():
+    helper()
     shell(f"am start -n {APP}/.MainActivity")
     time.sleep(2)
     js("AndroidApp.openVoiceSettings()")
@@ -163,18 +164,43 @@ def cancel_with_listening_off():
     tap(find(rid="switch_voice"))
     off = until(lambda: not service("voice.VoiceService")["up"], 15, 0.5)
     home()
-    t = Chat("o12_cancel_off", "created")
-    shell(f"am start -n {CARD}")
-    t.say("order")
-    t.wait("off")
-    gone = until(lambda: not service("voice.VoiceService")["up"], 8, 0.3)
-    press("second")
+    time.sleep(1)
+
+    def talk(name, kind, sound):
+        t = Chat(name, kind)
+        shell(f"am start -n {CARD}")
+        t.say(sound)
+        t.wait("off")
+        t.gone = until(lambda: not service("voice.VoiceService")["up"], 8, 0.3)
+        t.left = card()
+        shot(name)
+        return t
+
+    t = talk("o12_cancel_off", "created", "order")
+    press("second", seen=True)
     done = until(lambda: last()["status"] == "cancelled", 8)
     time.sleep(1.5)
     shown = card()
     t.end()
-    check("듣기를 꺼 둔 채 말하기로 시킨 이슈도 취소하면 소리로 알려 줌", off and gone and done and "cancelled" in t.said and shown.get("second") == "되돌리기", [off, gone, done, t.said, shown])
+    check("듣기를 꺼 둔 채 단추로 시킨 이슈가 대화가 끝난 뒤에도 카드에 있고, 취소하면 소리로 알려 줌", off and t.gone and t.left.get("second") == "등록 취소" and done and "cancelled" in t.said and shown.get("second") == "되돌리기", [off, t.gone, t.left, done, t.said, shown])
     back()
+
+    t = talk("o13_ask_off", "change", "move")
+    press("first", seen=True)
+    done = until(lambda: server()["changes"][-1]["status"] == "done", 8)
+    time.sleep(0.5)
+    shown = card()
+    t.end()
+    check("듣기를 꺼 둔 채 물은 것에 대답이 없으면 물음과 단추가 카드에 남아 있고, 누르면 됨", t.gone and "kept" in t.said and t.left.get("more") == "아직 안 했어요. 지금 누르면 해 드려요" and t.left.get("first") == "옮기기" and done and "옮겼어요" in shown.get("title", ""), [t.gone, t.said, t.left, done, shown])
+    back()
+
+    t = talk("o14_letter_off", "letter", "today")
+    press("copy", seen=True)
+    kept = copied()
+    t.end()
+    check("듣기를 꺼 둔 채 받은 보낼 말도 카드에 남아 있고 복사됨", t.gone and t.left.get("draft") == LETTER and kept == ("open", LETTER), [t.gone, t.left, kept])
+    back()
+
     shell(f"am start -n {APP}/.MainActivity")
     time.sleep(2)
     check("듣기를 다시 켬", switch_on(), state())
