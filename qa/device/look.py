@@ -520,6 +520,8 @@ def notice():
     check("물은 기간 밖이면 가려진 문자를 넣지 않음", [r["text"] for r in got["rows"]] == [old["text"]], got["rows"])
     got = ask("messages", who=who("홈택스"), way="out", limit=2)
     check("보낸 문자를 물으면 가려진 문자를 넣지 않음", got["status"] == "none" and not got["rows"], got)
+    got = ask("messages", way="unanswered", limit=50, **{"from": NOW - DAY})
+    check("답 안 한 사람에는 가려진 문자를 안 붙임", got["status"] == "ok" and not any(r.get("hidden") for r in got["rows"]), [r for r in got["rows"] if r.get("hidden")])
     got = ask("messages", limit=1)
     check("방금 온 문자가 가려진 것이면 그것", [bool(r.get("hidden")) for r in got["rows"]] == [True] and got["seen"]["newest"] == got["rows"][0]["at"], got)
     probe("veil", {"on": False})
@@ -534,6 +536,97 @@ def notice():
     info("방금 온 문자", [(r["kind"], r["phone"], r["text"], r.get("hidden")) for r in got["rows"]])
     check("알림에도 떠 있는 문자를 두 번 주지 않음", sorted(r["text"] for r in got["rows"] if not r.get("hidden")) == sorted(["Notice letter one", "Your verification code is 482913. Do not share it."]) and got["seen"]["count"] == len(got["rows"]), got)
     shell(f"cmd notification disallow_listener {listener}")
+
+
+def owed(items, begin, end, named):
+    replied = {}
+    for phone, at, out, _ in items:
+        if out and at >= begin:
+            replied[phone] = max(at, replied.get(phone, 0))
+    mine = {}
+    for phone, at, out, text in sorted(items, key=lambda x: -x[1]):
+        first = next((line.strip().lower() for line in text.split("\n") if line.strip()), "")
+        if out or not begin <= at <= end or at <= replied.get(phone, 0) or not (re.match(r"01\d{8,9}$", phone) or phone in named) or first.startswith(("[web발신]", "(광고)")):
+            continue
+        mine.setdefault(phone, []).append((at, text))
+    return {phone: rows[:10] for phone, rows in mine.items()}
+
+
+def grouped(rows):
+    mine = {}
+    for r in rows:
+        mine.setdefault(r["phone"], []).append((r["at"], r["text"]))
+    return mine
+
+
+def waiting(texts, pack):
+    named = set(PHONE.values())
+    items = [(t["phone"], t["at"], t["type"] == 2, t["text"]) for t in texts]
+    items += [(c["phone"], c["at"], c["type"] == 2, c["text"]) for c in pack["chat"][:2]]
+    for m in pack["mms"]:
+        if m.get("kind") != 130:
+            body = "\n".join(x["text"].strip("\n") for x in m["parts"] if x["ct"] == "text/plain")
+            items += [(phone, m["at"] // 1000 * 1000, bool(m.get("out")), (m["sub"] + "\n" if m.get("sub") else "") + body) for phone in (m["to"] if m.get("out") else [m["from"]])]
+    want = owed(items, NOW - 20 * DAY, NOW, named)
+    got = ask("messages", way="unanswered", limit=200, **{"from": NOW - 20 * DAY, "to": NOW})
+    rows = grouped(got.get("rows", []))
+    check(f"답 안 한 사람 {len(want)}명이 손으로 센 것과 같음", got["status"] == "ok" and len(want) > 10 and rows == want, {k: ([x[0] for x in want.get(k, [])], [x[0] for x in rows.get(k, [])]) for k in {*want, *rows} if want.get(k) != rows.get(k)} or list(want)[:3])
+    came = sum(NOW - 20 * DAY <= at <= NOW and not out for _, at, out, _ in items)
+    check("살펴본 개수는 받은 문자", got["seen"]["count"] == came, (got["seen"], came))
+
+    day = NOW - 60 * DAY
+    p = lambda n: f"010234500{n}"
+    at = lambda hour, minute=0: day + hour * HOUR + minute * MIN
+    word = lambda phone, when, text, kind=1: {"phone": phone, "text": text, "at": when, "type": kind}
+    letter = [{"ct": "text/plain", "text": LONG}]
+    filled("fill", {
+        "contacts": [{"name": "문서율 실장", "phones": ["010-2345-0061"]}, {"name": "해오름 사무실", "phones": ["031-234-0062"]}],
+        "sms": [
+            word(p(71), at(1), "시안 확인 부탁드려요"), word(p(71), at(2), "네 볼게요", 2), word(p(72), at(3), "견적 언제쯤 될까요?"),
+            *[word(p(73), at(4, i), f"{i}번째 말씀이에요") for i in range(12)],
+            word(p(74), at(4), "안녕하세요"), word(p(74), at(5), "자료 부탁드려요", 2), word(p(74), at(6), "네 보내 드릴게요"),
+            word("15880000", at(6), "[Web발신]\n[한빛은행] 입금 10,000원"), word("15770000", at(6), "상담 신청이 접수됐어요"), word("0312340063", at(6), "문의 주신 건 안내예요"),
+            word(p(75), at(6), "(광고) 연말 특가"), word(p(76), at(6), "[Web발신]\n예약 안내예요"),
+            word("01077770077", at(7), "홈페이지 보고 연락드려요"), word("01023450061", at(7, 30), "검수 끝났을까요?"), word("0312340062", at(7, 40), "오늘 방문하세요?"),
+            word(p(78), at(8), "통화 괜찮으세요?"), word(p(78), at(10), "아까 말씀드린 자료예요"), word(p(79), at(8, 10), "전화 부탁드려요"),
+            word(p(81), at(11), "내일 뵐게요"), word(p(81), at(110), "네 내일 봬요", 2), word(p(82), at(12), "사진 부탁드려요"), word(p(83), at(12), "채팅 되세요?"), word(p(84), at(12), "파일 주세요"),
+        ],
+        "mms": [
+            {"from": p(80), "to": [ME], "at": at(10, 30), "parts": letter}, {"out": True, "to": [p(82)], "at": at(13), "parts": [{"ct": "text/plain", "text": "사진이에요"}]},
+            {"from": p(85), "to": [ME, p(86)], "at": at(14), "parts": [{"ct": "text/plain", "text": "다들 시간 되세요?"}]}, {"out": True, "to": [p(85), p(86)], "at": at(15), "parts": [{"ct": "text/plain", "text": "네 돼요"}]},
+            {"from": p(87), "to": [ME, p(88)], "at": at(14, 20), "parts": [{"ct": "text/plain", "text": "장소는 어디로 할까요?"}]},
+        ],
+        "chat": [{"phone": p(83), "text": "네 돼요", "at": at(13), "type": 2}, {"phone": p(89), "text": "채팅으로 여쭤봐요", "at": at(16), "type": 1}],
+        "ft": [{"phone": p(84), "at": at(13), "type": 2, "path": "/sdcard/x.pdf", "name": "x.pdf", "size": 10}],
+        "calls": [
+            {"phone": p(72), "at": at(2), "sec": 60, "type": 1}, {"phone": p(78), "at": at(7), "sec": 30, "type": 1}, {"phone": p(78), "at": at(9), "sec": 65, "type": 2},
+            {"phone": p(79), "at": at(9), "sec": 1, "type": 2}, {"phone": p(79), "at": at(9, 10), "sec": 0, "type": 3},
+        ],
+    }, 100)
+    time.sleep(2)
+    span = {"from": day, "to": day + 2 * DAY}
+    got = ask("messages", way="unanswered", **span)
+    rows = grouped(got.get("rows", []))
+    want = {
+        p(89): 1, p(87): 1, p(80): 1, p(78): 2, p(79): 1, "0312340062": 1, "01023450061": 1, "01077770077": 1, p(74): 1, p(73): 10, p(72): 1,
+    }
+    check("답 안 한 사람만: 답함, 이어서 온 것, 먼저 보낸 것, 은행, 광고, 대표번호", {k: len(v) for k, v in rows.items()} == want, ({k: len(v) for k, v in rows.items()}, want))
+    check("답한 뒤에 온 글만, 많아야 열 통", [x[1] for x in rows.get(p(74), [])] == ["네 보내 드릴게요"] and [x[1] for x in rows.get(p(73), [])] == [f"{i}번째 말씀이에요" for i in range(11, 1, -1)], (rows.get(p(74)), rows.get(p(73))))
+    check("긴 문자가 안 잘림: 답 안 한 것", [x[1] for x in rows.get(p(80), [])] == [LONG], [len(x[1]) for x in rows.get(p(80), [])])
+    check("뒤에 통화한 사람만 called", {r["phone"]: r["called"] for r in got["rows"] if "called" in r} == {p(78): at(9)} and all("called" in r for r in got["rows"] if r["phone"] == p(78)), [(r["phone"], r.get("called")) for r in got["rows"] if "called" in r])
+    names = {r["phone"]: r["name"] for r in got["rows"]}
+    check("이름과 최근 차례", names[p(72)] is None and names["01077770077"] is None and names["01023450061"] == "문서율 실장" and names["0312340062"] == "해오름 사무실" and all(x["at"] >= y["at"] for x, y in zip(got["rows"], got["rows"][1:])) and got["people"] == [], names)
+    few = ask("messages", way="unanswered", limit=3, **span)
+    check("limit 은 사람 수", list(grouped(few["rows"])) == [p(89), p(87), p(80)], list(grouped(few["rows"])))
+    one = ask("messages", way="unanswered", who=who("문서율"), **span)
+    none = ask("messages", way="unanswered", who=who(phones=[p(71)]), **span)
+    new = ask("messages", way="unanswered", who=who(phones=[p(72)]), **span)
+    check("그 사람 것만", [(r["name"], r["person"]) for r in one["rows"]] == [("문서율 실장", one["people"][0]["id"])] and none["status"] == "none" and none["rows"] == [] and [(r["phone"], r["person"], r.get("by")) for r in new["rows"]] == [(p(72), None, "phone")], (one, none, new))
+    allow("calls", False)
+    time.sleep(0.5)
+    got = ask("messages", way="unanswered", **span)
+    check("통화 기록 권한이 없으면 called 없음", len(grouped(got["rows"])) == len(want) and not any("called" in r for r in got["rows"]), got["status"])
+    allow("calls")
 
 
 def lost_threads():
@@ -571,6 +664,7 @@ def speed():
 
 
 JOBS = {
+    "답 안 한 사람": [{"what": "messages", "way": "unanswered", "from": NOW - 30 * DAY, "to": NOW, "limit": 20}],
     "사람 문자": [{"what": "messages", "who": who("김휘균"), "limit": 5}], "방금 온 문자": [{"what": "messages", "limit": 1, "way": "in"}],
     "낱말": [{"what": "messages", "words": ["은행"], "limit": 20}], "없는 낱말": [{"what": "messages", "words": ["절대없는말"], "limit": 20}],
     "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("새벽택배"), "limit": 20}],
@@ -638,4 +732,5 @@ if __name__ == "__main__":
     safely("이상한 곳", strange, texts)
     safely("권한", denied)
     safely("알림", notice)
+    safely("답 안 한 사람", waiting, texts, pack)
     over()
