@@ -30,6 +30,16 @@ def put(where, raw, at):
     os.remove(path)
 
 
+def placed():
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (37.0, 33.0, 12.0), 3: "E", 4: (127.0, 2.0, 30.0)}
+    raw = io.BytesIO()
+    Image.new("RGB", (1600, 1200), (40, 120, 90)).save(raw, "JPEG", quality=85, exif=exif)
+    return raw.getvalue()
+
+
+PLACED = placed()
+put("/sdcard/DCIM/Camera/20261223_090000.jpg", PLACED, NOW - 30 * HOUR)
 TAPE = f"통화 녹음 정민수_{L.stamp(MINE['at'] + 4000)}.m4a"
 put(f"/sdcard/Recordings/Call/{TAPE}", TALK, MINE["at"] + MINE["sec"] * 1000)
 shell("content call --uri content://media/ --method scan_volume --arg external_primary", 120)
@@ -166,14 +176,14 @@ def just_came():
 def call_and_files():
     t = told("r5_send", "order", "with_found", [
         {"what": "recordings", "who": L.who("정민수"), "limit": 1}, {"what": "calls", "who": L.who("정민수"), "limit": 1}], [
-        {"what": "photos", "album": "camera", "limit": 1}, {"what": "files", "words": ["견적서"], "limit": 1}, {"what": "messages", "who": L.who("김휘균"), "limit": 1}])
+        {"what": "photos", "album": "camera", "words": ["20261224_111500"], "limit": 1}, {"what": "files", "words": ["견적서"], "limit": 1}, {"what": "messages", "who": L.who("김휘균"), "limit": 1}])
     t.end()
     until(lambda: len(ups(t.since)) >= 4, 60, 0.7)
     all_ = answers(t.since)
     tape, talk, photo, paper, _ = all_ if len(all_) == 5 else [{"rows": []}] * 5
     row = (tape["rows"] or [{}])[0]
     check("통화와 그 통화의 녹음을 찾음", row.get("at") == MINE["at"] and row.get("file") == TAPE and row.get("phone") == MINE["phone"] and row.get("size") == len(TALK) and [(r["at"], r["sec"], r["way"], (r["recording"] or {}).get("ref")) for r in talk["rows"][:1]] == [(MINE["at"], MINE["sec"], "in", row.get("ref"))], [row, talk["rows"][:1]])
-    check("가장 최근에 찍은 사진과 받은 견적서를 찾음", [r["name"] for r in photo["rows"]] == [SHOT.split("/")[-1]] and [r["name"] for r in paper["rows"]] == [PAPER.split("/")[-1]], [photo["rows"], paper["rows"]])
+    check("찍은 사진과 받은 견적서를 찾음", [r["name"] for r in photo["rows"]] == [SHOT.split("/")[-1]] and [r["name"] for r in paper["rows"]] == [PAPER.split("/")[-1]], [photo["rows"], paper["rows"]])
     got = {u["ref"].split(":")[0]: u for u in ups(t.since)}
     want = {"rec": (TAPE, TALK), "img": (SHOT.split("/")[-1], shots[SHOT][0]), "file": (PAPER.split("/")[-1], papers[PAPER]), "part": (None, PICTURE)}
     wrong = [(k, len(raw), got.get(k)) for k, (name, raw) in want.items() if not got.get(k) or got[k]["bytes"] != len(raw) or got[k]["sha"] != sha(raw) or (name and got[k]["name"] != name)]
@@ -184,8 +194,18 @@ def call_and_files():
 
 
 @scene
+def photo_with_place():
+    t = told("r5_place", "order", "with_found", [{"what": "photos", "words": ["20261223_090000"], "limit": 1}])
+    t.end()
+    until(lambda: ups(t.since), 40, 0.7)
+    got = (ups(t.since) or [{}])[0]
+    check("찍은 곳이 적힌 사진도 올라감", got.get("name") == "20261223_090000.jpg" and got.get("bytes") == len(PLACED), got)
+    info("찍은 곳이 적힌 사진이 원본과 같은지", got.get("sha") == sha(PLACED))
+
+
+@scene
 def paper_opened():
-    t = told("r6_paper", "today", "found", [{"what": "files", "words": ["견적서"], "ext": ["pdf"], "limit": 3}], [{"what": "open", "ref": "@first"}], [{"what": "photos", "album": "camera", "limit": 1}], [{"what": "open", "ref": "@first"}])
+    t = told("r6_paper", "today", "found", [{"what": "files", "words": ["견적서"], "ext": ["pdf"], "limit": 3}], [{"what": "open", "ref": "@first"}], [{"what": "photos", "album": "camera", "words": ["20261224_111500"], "limit": 1}], [{"what": "open", "ref": "@first"}])
     t.end()
     got = founds(t.since)
     raw = attached(got[1], "file_q10") if len(got) > 1 else b""
@@ -220,7 +240,7 @@ def locked_talk():
     shown = opened()
     check("잠금을 풀면 찾은 문자가 그대로 보임", one["rows"] and shown.get("detail") == one["rows"][0]["text"], shown)
     dark()
-    t = told("r8_locked_send", "order", "with_found", [{"what": "recordings", "who": L.who("정민수"), "limit": 1}], [{"what": "photos", "album": "camera", "limit": 1}])
+    t = told("r8_locked_send", "order", "with_found", [{"what": "recordings", "who": L.who("정민수"), "limit": 1}], [{"what": "photos", "album": "camera", "words": ["20261224_111500"], "limit": 1}])
     t.end()
     until(lambda: len(ups(t.since)) >= 2, 60, 0.7)
     got = {u["ref"].split(":")[0]: (u["bytes"], u["sha"]) for u in ups(t.since)}
