@@ -122,6 +122,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".watch.WatchUpdateActivity"
+            android:exported="false"
+            android:label="@string/watch_update_title"
+            android:theme="@style/Theme.HFDashboard.WatchInstall" />
+
+        <activity
             android:name=".ShareToConversationActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:excludeFromRecents="true"

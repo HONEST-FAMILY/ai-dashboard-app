@@ -36,6 +36,7 @@ class WatchActivity : Activity() {
             onFailed = { if (!loadedOnce) view.setStatus(FocusView.Status.ERROR) },
             onPaired = { refresh(true) },
         )
+        Thread { WatchVersion.tell(applicationContext) }.start()
     }
 
     override fun onResume() {

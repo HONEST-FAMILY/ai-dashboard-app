@@ -62,6 +62,7 @@ class WorkoutActivity : ComponentActivity() {
         repo = WorkoutRepo.get(this)
         Notices.channels(this)
         lifecycleScope.launch(Dispatchers.Default) { WorkoutWork.keepFresh(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) { WatchVersion.tell(applicationContext) }
         lifecycle.addObserver(AmbientLifecycleObserver(this, ambient))
         setContent {
             WorkoutApp(
