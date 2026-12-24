@@ -260,7 +260,7 @@ def picking(texts):
     want = [t for t in texts if "은행" in t["text"]]
     check("낱말로 찾기", len(got["rows"]) == min(50, len(want)) and all("은행" in r["text"] for r in got["rows"]), (len(got["rows"]), len(want)))
     got = ask("messages", words=["견적서 사진", "없는말"], limit=5)
-    check("띄어쓰기 없이도 찾고 사진 문자 안에서도 찾음", [r["kind"] for r in got["rows"]][:1] == ["mms"] and len(got["rows"]) == 1, got["rows"][:1])
+    check("띄어쓰기 없이도 찾고 사진 문자 안에서도 찾음, 3분 앞서 온 문자도 함께", [(r["kind"], r.get("by"), r["phone"]) for r in got["rows"]] == [("mms", None, PHONE["김휘균 대리"]), ("sms", "near", PHONE["김휘균 대리"])], got["rows"][:2])
     got = ask("messages", who=who("새벽택배"), way="in", limit=3)
     check("연락처에 없는 곳은 글에서 찾음", not got["people"] and len(got["rows"]) == 3 and all(r["by"] == "text" and "새벽택배" in r["text"] for r in got["rows"]), (got["people"], [r.get("by") for r in got["rows"]]))
     got = ask("messages", words=["절대없는말"], **{"from": NOW - DAY})
@@ -653,10 +653,47 @@ def waiting(texts, pack):
     allow("calls")
 
 
+def beside():
+    noon = (NOW - 80 * DAY) // 1000 * 1000
+    one, two = "01023450201", "01023450202"
+    at = lambda minute: noon + minute * MIN
+    photo = {"ct": "image/jpeg", "name": "photo.jpg", "bytes": base64.b64encode(jpeg(640, 480, (40, 120, 200))).decode()}
+    word = lambda phone, minute, text, kind=1: {"phone": phone, "text": text, "at": at(minute), "type": kind}
+    chatting({"chat": [word(one, 5, "채팅으로도 보내요"), {**word(one, 0, "라벨은 이걸로 해 주세요"), "at": at(0) + 2000}], "ft": [{"phone": one, "at": at(6), "type": 1, "path": "/sdcard/y.jpg", "name": "y.jpg", "size": 1234}]})
+    filled("fill", {
+        "contacts": [{"name": "차은별 팀장", "phones": ["010-2345-0201"], "org": "가온테크"}],
+        "sms": [
+            word(one, 0, "라벨은 이걸로 해 주세요"), word(one, 2, "뒷면도 곧 보내 드릴게요"), word(one, 10, "마지막이에요"), word(one, 11, "점심 드셨어요?"), word(one, -11, "안녕하세요"),
+            word(one, 1, "네 볼게요", 2), word(two, 1, "저는 다른 사람이에요"),
+        ],
+        "mms": [
+            {"from": one, "to": [ME], "at": at(-1), "parts": [photo]}, {"from": one, "to": [ME], "at": at(-3), "parts": [{"ct": "text/plain", "text": "앞면이에요"}, photo]},
+            {"from": two, "to": [ME, one], "at": at(4), "parts": [{"ct": "text/plain", "text": "단체로 보내요"}]},
+        ],
+    }, 100)
+    time.sleep(2)
+    span = {"from": at(0) - 30_000, "to": at(0) + 30_000}
+    want = [(at(10), "sms", "near", "마지막이에요", 0), (at(6), "chat", "near", "", 1), (at(5), "chat", "near", "채팅으로도 보내요", 0), (at(2), "sms", "near", "뒷면도 곧 보내 드릴게요", 0), (at(0), "sms", None, "라벨은 이걸로 해 주세요", 0), (at(-1), "mms", "near", "", 1), (at(-3), "mms", "near", "앞면이에요", 1)]
+    seen = lambda got: [(r["at"], r["kind"], r.get("by"), r["text"], len(r["pictures"])) for r in got["rows"]]
+    got = ask("messages", words=["라벨"], way="in", limit=1, **span)
+    check("글 앞뒤 10분에 같은 사람이 보낸 사진과 글을 함께 줌", seen(got) == want, seen(got))
+    check("함께 준 줄도 이름과 회사는 같음", {(r["name"], r["org"], r["phone"], r["person"], r["way"]) for r in got["rows"]} == {("차은별 팀장", "가온테크", one, None, "in")} and got["seen"]["count"] == 1, (got["rows"][:2], got["seen"]))
+    alone = [r for r in got["rows"] if r["kind"] == "mms" and r["text"] == ""]
+    opened = look({"what": "open", "ref": (alone or [{"pictures": [{"ref": "part:0"}]}])[0]["pictures"][0]["ref"]})
+    check("글 없이 온 사진이 열림", opened["data"]["answers"][0].get("status") == "ok" and opened["files"], opened["data"]["answers"])
+    named = ask("messages", who=who("차은별 팀장"), words=["라벨"], limit=5, **span)
+    check("사람과 낱말로 물어도 같음", seen(named) == want and {r["person"] for r in named["rows"]} == {named["people"][0]["id"]}, (named["people"], seen(named)))
+    sent = ask("messages", words=["볼게요"], **{"from": at(1), "to": at(1)})
+    check("보낸 문자에는 보낸 것만 붙음", seen(sent) == [(at(1), "sms", None, "네 볼게요", 0)], seen(sent))
+    left = ask("messages", way="unanswered", words=["라벨"], **{"from": at(-20), "to": at(20)})
+    check("답 안 한 문자에는 안 붙임", left["rows"] and not any(r.get("by") == "near" for r in left["rows"]), seen(left))
+
+
 def lost_threads():
     base = "/data/user_de/0/com.android.providers.telephony/databases/mmssms.db"
     waiters = {"way": "unanswered", "from": NOW - 30 * DAY, "to": NOW, "limit": 100}
     known = ask("messages", **waiters)
+    close = [(r["kind"], r.get("by"), r["phone"]) for r in ask("messages", words=["계약 조건"], limit=2)["rows"]]
     said = shell(f"sqlite3 {base} \"UPDATE threads SET recipient_ids=''\"")
     if "not found" in said or "inaccessible" in said:
         info("sqlite3 가 없음", said)
@@ -670,6 +707,8 @@ def lost_threads():
     check("대화 목록이 비어도 여러 조각 문자", got["rows"] and got["rows"][0]["text"].startswith("첫째 조각"), [r["text"][:12] for r in got["rows"]])
     group = [r for r in ask("messages", who=who("정민서"), limit=5)["rows"] if r["others"] == 2]
     check("대화 목록이 비어도 단체 문자", len(group) == 1, group)
+    got = [(r["kind"], r.get("by"), r["phone"]) for r in ask("messages", words=["계약 조건"], limit=2)["rows"]]
+    check("대화 목록이 비어도 이어 보낸 사진 문자를 함께", got == close == [("mms", "near", PHONE["김휘균 대리"]), ("mms", None, PHONE["박소율 실장"]), ("sms", None, PHONE["김휘균 대리"])], (close, got))
     got = ask("messages", **waiters)
     check("대화 목록이 비어도 답 안 한 사람이 그대로", len(grouped(known["rows"])) == 100 and any(r["kind"] == "mms" for r in known["rows"]) and got["rows"] == known["rows"], (len(grouped(known["rows"])), len(known["rows"]), len(got["rows"]), [r["phone"] for r in got["rows"] if r not in known["rows"]][:5]))
 
@@ -695,6 +734,7 @@ JOBS = {
     "답 안 한 사람": [{"what": "messages", "way": "unanswered", "from": NOW - 30 * DAY, "to": NOW, "limit": 20}],
     "사람 문자": [{"what": "messages", "who": who("김휘균"), "limit": 5}], "방금 온 문자": [{"what": "messages", "limit": 1, "way": "in"}],
     "낱말": [{"what": "messages", "words": ["은행"], "limit": 20}], "없는 낱말": [{"what": "messages", "words": ["절대없는말"], "limit": 20}],
+    "흔한 낱말 이백 통": [{"what": "messages", "words": ["확인"], "limit": 200}], "사람과 낱말": [{"what": "messages", "who": who("김휘균"), "words": ["견적"], "limit": 20}],
     "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("새벽택배"), "limit": 20}],
     "사람과 글을 함께": [{"what": "messages", "who": who("은행"), "limit": 20}], "성과 직함": [{"what": "messages", "who": who("이 대리"), "limit": 5}],
     "흔한 성과 직함": [{"what": "messages", "who": who("김 과장"), "limit": 5}], "성만 같은 사람이 많을 때": [{"what": "messages", "who": who("김 교수님"), "limit": 5}],
@@ -761,4 +801,5 @@ if __name__ == "__main__":
     safely("권한", denied)
     safely("알림", notice)
     safely("답 안 한 사람", waiting, texts, pack)
+    safely("이어 보낸 문자", beside)
     over()

@@ -159,7 +159,9 @@ private class Search(private val context: Context, private val read: Reader, pri
         val messages = Messages(read, people) { Notices.letters(context, people) }
         if (ask.way == Ask.UNANSWERED) return unanswered(messages)
         val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
-        val shown = (rows + messages.veiled(ask).map { Triple(it, null, null) }).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
+        val beside = if (ask.words.isEmpty()) emptyList() else messages.beside(rows.map { it.first }.distinctBy { it.ref })
+        val more = beside.map { one -> Triple(one, rows.first { it.first.phone == one.phone }.second, "near") } + messages.veiled(ask).map { Triple(it, null, null) }
+        val shown = (rows + more).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
         val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), company(one.phone, person), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
         return answer
