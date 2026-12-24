@@ -99,6 +99,8 @@ NOTICES = {
     "은행": {"phone": "15889901", "text": "[Web발신]\n[KB]12/22 14:05\n123456**789\n가온테크\n입금\n132,000\n잔액22,446,480", "at": NOW - 3 * DAY - 2 * HOUR, "type": 1},
     "카드": {"phone": "15888701", "text": "[Web발신]\n삼성8840승인 한*윤\n12,000원 일시불\n12/22 12:41 국밥집\n누적520,100원", "at": NOW - 3 * DAY - 4 * HOUR, "type": 1},
     "택배": {"phone": "15881256", "text": "[Web발신]\n[CJ대한통운]\n오늘 배송 완료했습니다.\n운송장번호: 5712-1029-4410", "at": NOW - 3 * DAY - 5 * HOUR, "type": 1},
+    "홈택스": {"phone": "126", "text": "[Web발신]\n[홈택스] 인증번호 [739201]를 입력해 주세요.", "at": NOW - 3 * DAY - 6 * HOUR, "type": 1},
+    "통신": {"phone": "15889901", "text": "[Web발신]\n[KB]12/21 09:41\n123456**789\n(주)케이티\n출금\n88,000\n잔액22,314,480", "at": NOW - 5 * DAY, "type": 1},
 }
 
 
@@ -284,6 +286,9 @@ def places(texts):
     check("사람은 있는데 그때 온 글이 없으면 글에서 한 번 더", got["status"] == "ok" and [p["name"] for p in got["people"]] == [clerk] and [(r["phone"], r["by"], r["person"]) for r in got["rows"]] == [("01077770002", "text", None)], got)
     got = ask("messages", who=who("최유리 계장"), limit=5, **{"from": NOW - 4 * DAY, "to": NOW - 3 * DAY - HOUR})
     check("사람 글이 있으면 그것만", got["rows"] and all(r["person"] == got["people"][0]["id"] and "by" not in r for r in got["rows"]), got["rows"])
+    paid = [NOTICES["통신"]["text"]]
+    said = {"who": ask("messages", who=who("KT"), limit=5), "read": ask("messages", who=who("케이티"), limit=5), "words": ask("messages", words=["KT"], limit=5), "both": ask("messages", who=who("KB국민은행"), words=["KT"], limit=5)}
+    check("KT라고 해도 (주)케이티를 찾음", all([r["text"] for r in got["rows"]] == paid for got in said.values()), {k: (got["status"], [(p["name"], p["score"]) for p in got["people"]], [r["text"][:20] for r in got["rows"]]) for k, got in said.items()})
     parcels = sorted(t["text"] for t in texts if day["from"] <= t["at"] <= day["to"] and ("새벽택배" in t["text"] or t is NOTICES["택배"]))
     wrong = []
     for said, want in (("국민은행", [NOTICES["은행"]["text"]]), ("카드", [NOTICES["카드"]["text"]]), ("카드사", [NOTICES["카드"]["text"]]), ("삼성카드", [NOTICES["카드"]["text"]]), ("현대카드", []), ("택배", parcels)):
@@ -497,6 +502,24 @@ def notice():
     listener = f"{APP}/{APP}.ChatNotificationListener"
     shell(f"cmd notification allow_listener {listener}")
     time.sleep(3)
+    made = probe("veil", {"on": True})
+    time.sleep(3)
+    old = NOTICES["홈택스"]
+    got = ask("messages", who=who("홈택스"), words=["인증번호"], way="in", limit=1)
+    row = (got["rows"] or [{}])[0]
+    check("가려진 새 문자와 전에 온 보이는 문자를 함께 줌", got["status"] == "ok" and [(r["kind"], r.get("hidden", False), r["text"], r["person"], r["phone"], r["name"], r.get("by")) for r in got["rows"]] == [("notice", True, "", None, None, None, None), ("sms", False, old["text"], None, "126", None, "text")] and row["at"] > old["at"] + 2 * DAY, (made, got))
+    got = ask("messages", who=who("엄마"), limit=2)
+    check("사람을 물어도 가려진 문자가 있다고 알려 줌", [r["person"] for r in got["rows"] if r.get("hidden")] == [None] and len([r for r in got["rows"] if r["person"] == got["people"][0]["id"]]) == 2, got)
+    got = ask("messages", words=["인증번호"], limit=3)
+    check("낱말로 물어도 가려진 문자가 있다고 알려 줌", [bool(r.get("hidden")) for r in got["rows"]] == [True, False, False, False] and all("인증번호" in r["text"] for r in got["rows"][1:]), got["rows"])
+    got = ask("messages", who=who("홈택스"), words=["인증번호"], **{"from": NOW - 4 * DAY, "to": NOW - 3 * DAY})
+    check("물은 기간 밖이면 가려진 문자를 넣지 않음", [r["text"] for r in got["rows"]] == [old["text"]], got["rows"])
+    got = ask("messages", who=who("홈택스"), way="out", limit=2)
+    check("보낸 문자를 물으면 가려진 문자를 넣지 않음", got["status"] == "none" and not got["rows"], got)
+    got = ask("messages", limit=1)
+    check("방금 온 문자가 가려진 것이면 그것", [bool(r.get("hidden")) for r in got["rows"]] == [True] and got["seen"]["newest"] == got["rows"][0]["at"], got)
+    probe("veil", {"on": False})
+    time.sleep(1)
     since = int(shell("date +%s%3N"))
     adb("emu", "sms", "send", "01023450026", "Notice letter one")
     adb("emu", "sms", "send", "15447788", "Your verification code is 482913. Do not share it.")
@@ -532,8 +555,8 @@ def crowded(at):
 
 
 def speed():
-    made = filled("crowd", {"people": 5000, "letters": 30000, "photos": 1000, "now": NOW}, 900)
-    info("5,000명 3만 통 넣기", made)
+    made = filled("crowd", {"people": 5000, "letters": 30000, "photos": 1000, "chats": 8000, "now": NOW}, 900)
+    info("5,000명 3만 통에 채팅 8천 통 넣기", made)
     info("문자가 있는 곳", probe("threads"))
     time.sleep(5)
     quick("5,000명 3만 통에서도")

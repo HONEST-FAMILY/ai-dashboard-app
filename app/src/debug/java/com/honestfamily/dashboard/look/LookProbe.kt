@@ -1,10 +1,14 @@
 package com.honestfamily.dashboard.look
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ContentProvider
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.res.Resources
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
@@ -43,6 +47,7 @@ class LookProbe : ContentProvider() {
                 "source" -> source(said)
                 "field" -> JSONObject().put("field", PhoneLook.field(app)).put("on", JSONArray(LookPermissions.ALL.filter { LookPermissions.granted(app, it) }))
                 "threads" -> threads()
+                "veil" -> veil(said)
                 "store" -> JSONObject().also { LookNotes.store(app) }
                 "chat" -> JSONObject().also { FakeChat.mode = said.getString("mode") }
                 else -> JSONObject().put("error", method)
@@ -73,6 +78,22 @@ class LookProbe : ContentProvider() {
         val made = File(app.filesDir, "source")
         made.outputStream().use { out -> file.open().use { it.copyTo(out) } }
         return JSONObject().put("name", file.name).put("mime", file.mime).put("size", file.size).put("real", made.length())
+    }
+
+    private fun veil(said: JSONObject): JSONObject {
+        val packages = Notices::class.java.getDeclaredField("MESSENGERS").apply { isAccessible = true }.get(null) as MutableSet<String>
+        val manager = app.getSystemService(NotificationManager::class.java)
+        if (!said.getBoolean("on")) {
+            manager.cancel(2919)
+            packages.remove(app.packageName)
+            return JSONObject()
+        }
+        packages.add(app.packageName)
+        val system = Resources.getSystem()
+        val text = system.getString(system.getIdentifier("redacted_notification_message", "string", "android"))
+        manager.createNotificationChannel(NotificationChannel("probe", "probe", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.notify(2919, Notification.Builder(app, "probe").setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("메시지").setContentText(text).build())
+        return JSONObject().put("text", text)
     }
 
     private fun threads(): JSONObject {
@@ -259,6 +280,18 @@ class LookProbe : ContentProvider() {
                     .put("parts", JSONArray(listOf(JSONObject().put("ct", "text/plain").put("text", "긴 문자 $at 번 " + "가나다라 ".repeat(60)))))
             )
         }
+        FakeChat.db.beginTransaction()
+        (0 until said.optInt("chats")).forEach { at ->
+            FakeChat.db.insertOrThrow("chat", null, ContentValues().apply {
+                put("thread_id", at % 300)
+                put("address", phone(at % 300))
+                put("body", "채팅으로 온 글 $at 번이에요. ${words[at % words.size]}")
+                put("date", now - at * 1_700_000L - 90_000_000L)
+                put("type", if (at % 3 == 0) 2 else 1)
+            })
+        }
+        FakeChat.db.setTransactionSuccessful()
+        FakeChat.db.endTransaction()
         return JSONObject().put("contacts_ms", contactsMs).put("letters_ms", lettersMs).put("ms", SystemClock.elapsedRealtime() - began)
     }
 
