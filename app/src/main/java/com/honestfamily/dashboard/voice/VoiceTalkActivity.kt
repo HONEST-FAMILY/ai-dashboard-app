@@ -112,7 +112,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) { close() }
         findViewById<View>(R.id.voice_card).setOnClickListener { }
         findViewById<View>(R.id.button_voice_copy).setOnClickListener { copyDraft() }
-        listOf(title, draftText).forEach { it.revealOnFocusHint = false }
+        listOf(title, detail, draftText).forEach { it.revealOnFocusHint = false }
         if (resources.configuration.fontScale >= BIG_TEXT) stack()
         madeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, MADE_SIZE * minOf(resources.configuration.fontScale, MADE_MOST))
         asked = savedInstanceState != null || intent.getBooleanExtra(EXTRA_WATCH_ONLY, false)
@@ -314,7 +314,7 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun clear() {
         drawn = null
-        title.setTextIsSelectable(false)
+        listOf(title, detail).forEach { it.setTextIsSelectable(false) }
         heard.visibility = View.GONE
         draftBox.visibility = View.GONE
         rows.visibility = View.GONE
@@ -328,6 +328,13 @@ class VoiceTalkActivity : AppCompatActivity() {
         wave.visibility = View.VISIBLE
         title.gravity = Gravity.CENTER
         title.textSize = 22f
+        dress(false)
+    }
+
+    private fun dress(whole: Boolean) {
+        detail.gravity = title.gravity
+        detail.textSize = if (whole) 17f else 16f
+        detail.setTextColor(ContextCompat.getColor(this, if (whole) R.color.collector_text else R.color.voice_text_sub))
     }
 
     private fun show(turn: VoiceTurn?) {
@@ -340,7 +347,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         val hidden = turn.covered && locked
         val needs = if (hidden) emptyList() else Need.left(this, turn.needs + listOfNotNull(limit?.kind))
         if (locked) watchLock()
-        listOf(title, draftText).forEach { it.setTextIsSelectable(!locked) }
+        listOf(title, detail, draftText).forEach { it.setTextIsSelectable(!locked) }
         val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this), needs)
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
@@ -350,6 +357,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         val change = turn.change
         val made = order?.made == true && !order.cancelled && order.status != "need_project"
         val done = (turn.kind == "changed" || turn.kind == "added") && !turn.aside
+        val body = turn.body.takeIf { !hidden && trouble == null && turn.order == null && turn.question == null }
         madeMark.visibility = if (!hidden && (made || done)) View.VISIBLE else View.GONE
         madeText.setText(if (made) R.string.voice_made else R.string.voice_done)
         wave.visibility = if (madeMark.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
@@ -360,9 +368,11 @@ class VoiceTalkActivity : AppCompatActivity() {
             made -> order.title.orEmpty()
             turn.failed -> "지금은 못 했어요"
             turn.kind == "change" && turn.question?.ask != null -> listOfNotNull(turn.lead, turn.question?.ask).joinToString(" ")
+            body != null -> turn.head.orEmpty()
             else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask.orEmpty()
         }
         val under = when {
+            body != null -> body
             trouble != null -> trouble.orEmpty()
             hidden -> if (turn.private) getString(R.string.voice_locked) else ""
             order != null && order.cancelled -> order.title.orEmpty()
@@ -380,11 +390,11 @@ class VoiceTalkActivity : AppCompatActivity() {
         val draft = turn.draft.takeIf { !hidden }
         draftText.text = draft
         draftBox.visibility = if (draft == null) View.GONE else View.VISIBLE
-        val long = !hidden && order == null && (words.length > SHORT_WORDS || turn.items.isNotEmpty() || turn.question != null || draft != null)
+        val long = !hidden && order == null && (words.length > SHORT_WORDS || body != null || turn.items.isNotEmpty() || turn.question != null || draft != null)
         title.gravity = if (long) Gravity.START else Gravity.CENTER
         heard.gravity = title.gravity
         title.textSize = if (long) 19f else 22f
-        detail.gravity = title.gravity
+        dress(body != null)
         say(words, under)
         draw(turn.takeIf { !hidden })
         act(turn, hidden)

@@ -18,6 +18,7 @@ object VoicePrefs {
     private const val KEY_LIMIT_TOLD = "limit_told"
     private const val KEY_SENT = "sent_files"
     private const val KEY_NEWS = "told_news"
+    private const val KEY_PERSONAL = "personal_orders"
     private const val KEPT_KEYS = 60
 
     fun on(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
@@ -77,6 +78,10 @@ object VoicePrefs {
     fun newsTold(context: Context, id: String): Boolean = id in kept(context, KEY_NEWS)
 
     fun setNewsTold(context: Context, id: String) = keep(context, KEY_NEWS, id)
+
+    fun personal(context: Context, order: Long): Boolean = "$order" in kept(context, KEY_PERSONAL)
+
+    fun setPersonal(context: Context, order: Long) = keep(context, KEY_PERSONAL, "$order")
 
     private fun kept(context: Context, name: String): List<String> =
         prefs(context).getString(name, null).orEmpty().split("\n").filter { it.isNotEmpty() }
