@@ -201,7 +201,9 @@ def enter_pin():
 def unlock():
     shell("input keyevent 224")
     time.sleep(0.7)
-    if locked():
+    for _ in range(3):
+        if not locked():
+            return
         shell("wm dismiss-keyguard")
         time.sleep(1.2)
         enter_pin()
@@ -210,6 +212,9 @@ def unlock():
 def no_lock():
     unlock()
     info("잠금 없앰", shell(f"locksettings clear --old {PIN}"))
+    if locked():
+        shell("wm dismiss-keyguard")
+        until(lambda: not locked(), 6, 0.5) or info("잠금 화면이 안 걷힘")
 
 
 def unfold(part):

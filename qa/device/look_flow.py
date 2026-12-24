@@ -411,6 +411,11 @@ def while_locked():
 
 @scene
 def no_credit():
+    t = Chat("k18_before", "answer", limit=False)
+    t.call()
+    t.say("today")
+    t.end()
+    drain()
     wipe()
     t = Chat("k18_credit", limit="credit", delay=4000)
     t.call()
