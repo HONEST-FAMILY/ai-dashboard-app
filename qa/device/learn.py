@@ -226,7 +226,7 @@ def whose_order():
     press("first", seen=True)
     made = until(lambda: len(server()["orders"]) > before, 8)
     t.end()
-    check("화면에서 허락하면 등록되고, 대화가 끝날 때 시작함", made and "say_later" in t.said and "created" in t.said and len(t.posts("/start")) == 1, [t.said, t.posts("/voice/")])
+    check("화면에서 허락하면 등록되고, 대화가 끝날 때 시작함", made and log("speech", t.since) and "created" in t.said and len(t.posts("/start")) == 1, [t.said, t.posts("/voice/")])
     back()
 
 

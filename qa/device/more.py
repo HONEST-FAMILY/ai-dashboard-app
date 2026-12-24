@@ -88,7 +88,8 @@ def money_goes_away():
     check("잠갔다 풀어도 액수가 다시 나오지 않음", not showing() and not money(texts()), texts())
     shell("cmd statusbar expand-notifications")
     row = until(lambda: find("돈 이야기라서 화면에 적어 뒀어요"), 12, 1)
-    tap(row)
+    unfold("돈 이야기라서 화면에 적어 뒀어요")
+    tap(find("돈 이야기라서 화면에 적어 뒀어요") or row)
     again = until(lambda: "48만 원" in card().get("title", "") and card(), 8, 0.7) or card()
     check("알림을 눌러야 다시 보임", row and "48만 원" in again.get("title", ""), [bool(row), again])
     tap(spots.get("text_voice_title"))
@@ -144,7 +145,7 @@ def copy_words():
 @scene
 def quiet_line():
     since = shell("echo $EPOCHREALTIME")[:14]
-    time.sleep(50)
+    nothing(52)
     opened = reopened(since)
     t = Chat("m7_quiet", "answer")
     t.call()

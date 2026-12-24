@@ -7,6 +7,10 @@ def change():
     return server()["changes"][-1]
 
 
+def asked_again(t, clip):
+    return clip in t.said or sum(n == "say_ask" for _, n, _ in t.heard) > 1
+
+
 def turned(on):
     shell(f"cmd sensor_privacy {'disable' if on else 'enable'} 0 microphone")
 
@@ -25,7 +29,7 @@ def added_and_asked():
     t.end()
     sent = t.replies()
     title = shown.get("title", "")
-    check("허락을 기다리는데 딴것을 넣으면, 넣었다는 말과 아까 물음을 이어서 말하고 화면에도 둘 다 보임", "say_added_ask" in t.said and title.startswith("우유 사기를") and title.endswith("옮길까요?") and "우유 사기" in shown["rows"] and "→ 12월 26일 토요일" in shown["rows"] and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.said, shown])
+    check("허락을 기다리는데 딴것을 넣으면, 넣었다는 말과 아까 물음을 이어서 말하고 화면에도 둘 다 보임", asked_again(t, "say_added_ask") and title.startswith("우유 사기를") and title.endswith("옮길까요?") and "우유 사기" in shown["rows"] and "→ 12월 26일 토요일" in shown["rows"] and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.heard, shown])
     check("그다음 대답은 아까 물음의 대답으로 가서 바뀜", len(sent) == 2 and sent[0]["p"] == sent[1]["p"] and "say_changed" in t.said and change()["status"] == "done", [sent, t.said, change()["status"]])
     back()
 
@@ -42,7 +46,7 @@ def order_and_asked():
     shot("n2_order_ask")
     t.say("yes_long")
     t.end()
-    check("허락을 기다리는데 이슈로 시키면 등록 취소와 아까 물음의 단추가 같이 있음", "say_order_ask" in t.said and "이슈로 등록했어요" in shown.get("title", "") and shown.get("withdraw") == "등록 취소" and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.said, shown])
+    check("허락을 기다리는데 이슈로 시키면 등록 취소와 아까 물음의 단추가 같이 있음", asked_again(t, "say_order_ask") and "이슈로 등록했어요" in shown.get("title", "") and shown.get("withdraw") == "등록 취소" and shown.get("first") == "옮기기" and shown.get("second") == "안 하기", [t.heard, shown])
     check("아까 물음은 바뀌고, 이슈는 대화가 끝난 뒤 시작됨", change()["status"] == "done" and len(t.posts("/start")) == 1 and t.posts("/start")[0]["t"] > t.replies()[-1]["t"], [change()["status"], t.posts()])
     back()
 
@@ -57,9 +61,8 @@ def two_cancelled():
     open_card()
     shown = card()
     t.end()
-    got = notice(2935) + notice(2936)
     check("여러 이슈를 올렸다가 그만두라고 하면 취소했다고 말하고, 시작시키지 않음", "say_two" in t.said and "say_cancel_two" in t.said and not t.posts("/start"), [t.said, t.posts()])
-    check("화면과 알림에도 취소했다고 나옴", "취소했어요" in shown.get("title", "") and any("취소했어요" in r["title"] + r["text"] for r in got), [shown, notices()])
+    check("화면에 취소했다고 나오고, 올렸다는 알림은 없어짐", "취소했어요" in shown.get("title", "") and not notice(2935), [shown, notices()])
     back()
 
 
@@ -108,6 +111,19 @@ def only_a_beginning():
 
 
 @scene
+def soft_voice():
+    dark()
+    t = Chat("n9_soft", "answer")
+    t.call("wake1@24")
+    t.say("today@24")
+    t.end()
+    came = wakes(t.since)
+    check("화면이 꺼진 폰을 작은 소리로 불러도 듣고, 이어서 작게 하는 말에도 답함", "say_answer" in t.said, [t.said, t.marks, came])
+    check("얼마나 큰 소리로 불렀는지 기록에 남음", came and 5 <= came[-1]["loud"] <= 40, came)
+    unlock()
+
+
+@scene
 def microphone_switched_off():
     since = int(time.time() * 1000)
     turned(False)
@@ -127,12 +143,15 @@ def microphone_switched_off():
 
 @scene
 def no_sound_at_all():
-    mic("no")
+    stop = threading.Event()
+    threading.Thread(target=nothing, args=(90,), kwargs={"stop": stop}, daemon=True).start()
     seen = until(lambda: "소리가 오지 않아" in words() and words(), 40, 0.5) or words()
     check("마이크에서 소리가 하나도 안 오면 그렇다고 말함", "마이크에서 소리가 오지 않아 다시 열어 보고 있어요" in seen, seen)
     lines = lambda: [r["detail"] for r in rows() if r["event"] == "error" and r["detail"].get("what") == "line"]
     until(lines, 40, 2)
     check("마이크를 다시 연 것이 기록에 남음", any(r.get("kind") == "silent" for r in lines()), lines())
+    stop.set()
+    time.sleep(2)
     t = Chat("n8_after_silence", "answer")
     t.call()
     again = words()

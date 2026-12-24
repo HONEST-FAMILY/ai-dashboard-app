@@ -378,8 +378,20 @@ dropped = []
 
 
 def mic(name, rate=16000, stop=None):
-    x = load(SOUNDS + name + ".wav", rate)
-    x = np.clip(x + np.random.default_rng(1).normal(0, 6, len(x)), -32768, 32767).astype(np.int16)
+    sound, _, loud = name.partition("@")
+    x, hiss = load(SOUNDS + sound + ".wav", rate), 6
+    if loud:
+        size = rate * 8 // 100
+        x, hiss = x * float(loud) / max(np.std(x[i:i + size]) for i in range(0, len(x) - size, size)), 2
+    x = np.clip(x + np.random.default_rng(1).normal(0, hiss, len(x)), -32768, 32767).astype(np.int16)
+    return feed(name, x, rate, stop)
+
+
+def nothing(seconds, rate=16000, stop=None):
+    return feed("빈 소리", np.zeros(int(seconds * rate), np.int16), rate, stop)
+
+
+def feed(name, x, rate, stop=None):
     form = pb.AudioFormat(samplingRate=rate, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
     step = rate // 50
     begin = time.time()
