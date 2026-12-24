@@ -11,7 +11,7 @@ interface WakeScorer {
 class WakeWatcher(
     private val scorer: WakeScorer,
     private val decider: WakeDecider,
-    private val gate: Double = GATE,
+    private val gate: SoundGate = SoundGate(),
 ) {
     private val past = ShortArray(PAST)
     private var pastAt = 0
@@ -28,6 +28,8 @@ class WakeWatcher(
 
     val level: Float get() = decider.level
 
+    val room: Double get() = gate.floor
+
     val awake: Boolean get() = awakeSamples > 0
 
     @Synchronized
@@ -36,7 +38,7 @@ class WakeWatcher(
         loudness = loudnessOf(pcm, length)
         powers.push(loudness * loudness)
         val wasAwake = awake
-        if (loudness >= gate) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
+        if (gate.opens(loudness)) awakeSamples = STAY_AWAKE else awakeSamples = maxOf(0, awakeSamples - length)
         var heard = false
         val take: (Float) -> Unit = {
             score = maxOf(score * FALL, it)
@@ -97,7 +99,6 @@ class WakeWatcher(
     }
 
     companion object {
-        const val GATE = 40.0
         private const val PAST = 16000 * 3
         private const val REPLAY = 16000 * 2
         private const val STAY_AWAKE = 16000 * 3

@@ -4,7 +4,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class Capture(file: File?, private val detector: SpeechDetector, private val end: SpeechEnd) {
+class Capture(file: File?, private val detector: SpeechDetector, private val end: SpeechEnd, louder: Float = 1f) {
     private val aac = file?.let { AacFile(it) }
     private val over = CountDownLatch(1)
     private var closed = false
@@ -45,7 +45,7 @@ class Capture(file: File?, private val detector: SpeechDetector, private val end
         }
 
     init {
-        detector.reset()
+        detector.reset(louder)
     }
 
     @Synchronized

@@ -32,6 +32,15 @@ class SpeechEndTest {
     }
 
     @Test
+    fun `only a soft call makes the listening more sensitive`() {
+        assertEquals(1f, SpeechDetector.louder(0.0))
+        assertEquals(1f, SpeechDetector.louder(400.0))
+        assertEquals(1f, SpeechDetector.louder(150.0))
+        assertEquals(10f, SpeechDetector.louder(15.0), 0.01f)
+        assertEquals(12f, SpeechDetector.louder(3.0), 0.01f)
+    }
+
+    @Test
     fun `a click does not count as speech`() {
         Listening.entries.forEach {
             val end = SpeechEnd(it, 8_000)

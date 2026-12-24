@@ -54,6 +54,8 @@ class VoiceService : Service(), TalkHost {
 
         val sure: Boolean get() = verdict.sure ?: (score >= SURE)
 
+        val loud: Int get() = (if (by == Mic.EARPHONE) earphone else phone).roundToInt()
+
         fun loudness(mic: Mic): Double = if (playing.aloud) 0.0 else if (mic == Mic.EARPHONE) earphone else phone
     }
 
@@ -574,6 +576,7 @@ class VoiceService : Service(), TalkHost {
             "mic" to call.by.key,
             "both" to both,
             "score" to percent(call.score),
+            "loud" to call.loud,
             "rule" to rule(call.calm),
             "lit" to lit,
             "locked" to locked,
@@ -592,6 +595,7 @@ class VoiceService : Service(), TalkHost {
             "why" to verdict.why?.key,
             "mic" to call.by.key,
             "score" to percent(call.score),
+            "loud" to call.loud,
             "rule" to rule(call.calm),
             "voice" to percent(verdict.voice),
             "check" to percent(verdict.check),
@@ -795,6 +799,7 @@ class VoiceService : Service(), TalkHost {
             "phone" to 100 * Ear.BLOCK_MS * (phone - countedPhone) / span,
             "earphone" to 100 * Ear.BLOCK_MS * (earphone - countedEarphone) / span,
             "hollow" to 100 * (mics.hollow - countedHollow) / blocks,
+            "room" to first?.room?.roundToInt(),
             "revived" to (mics.revived - countedRevived).takeIf { it > 0 },
             "turned_down" to turnedDown,
             "rings" to ReminderScheduler.rings(this),
@@ -1041,8 +1046,9 @@ class VoiceService : Service(), TalkHost {
         val began = SystemClock.elapsedRealtime()
         lateinit var taking: Capture
         val stray = if (how == Listening.CALLED) stray { taking.voiced } else null
-        val end = SpeechEnd(how, waitMs, woken?.loudness(talkBy) ?: 0.0, stray = stray) { SystemClock.elapsedRealtime() - began }
-        taking = Capture(sound, detector, end)
+        val call = woken?.loudness(talkBy) ?: 0.0
+        val end = SpeechEnd(how, waitMs, call, stray = stray) { SystemClock.elapsedRealtime() - began }
+        taking = Capture(sound, detector, end, SpeechDetector.louder(call))
         first?.reset()
         second?.reset()
         VoiceCenter.change { it.copy(phase = Phase.HEARING, asking = how == Listening.REPLY) }

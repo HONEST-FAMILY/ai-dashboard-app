@@ -24,6 +24,7 @@ class SpeechDetector(model: ByteArray) : AutoCloseable {
     private val samples = FloatArray(CONTEXT + FRAME)
     private val kept = FloatArray(MEMORY)
     private var filled = CONTEXT
+    private var gain = 1f / WHOLE
 
     fun accept(pcm: ShortArray, length: Int, onFrame: (Float) -> Unit) = accept(pcm, 0, length, onFrame)
 
@@ -32,7 +33,7 @@ class SpeechDetector(model: ByteArray) : AutoCloseable {
         val end = from + length
         while (at < end) {
             val take = minOf(end - at, samples.size - filled)
-            for (i in 0 until take) samples[filled + i] = pcm[at + i] / 32768f
+            for (i in 0 until take) samples[filled + i] = (pcm[at + i] * gain).coerceIn(-1f, 1f)
             filled += take
             at += take
             if (filled == samples.size) {
@@ -43,7 +44,8 @@ class SpeechDetector(model: ByteArray) : AutoCloseable {
         }
     }
 
-    fun reset() {
+    fun reset(louder: Float = 1f) {
+        gain = louder / WHOLE
         samples.fill(0f)
         kept.fill(0f)
         filled = CONTEXT
@@ -79,5 +81,10 @@ class SpeechDetector(model: ByteArray) : AutoCloseable {
         const val FRAME_MS = 32L
         private const val CONTEXT = 64
         private const val MEMORY = 2 * 128
+        private const val WHOLE = 32_768f
+        private const val CLEAR = 150.0
+        private const val MOST = 12.0
+
+        fun louder(call: Double): Float = if (call <= 0) 1f else (CLEAR / call).coerceIn(1.0, MOST).toFloat()
     }
 }
