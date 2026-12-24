@@ -65,10 +65,14 @@ def views(state):
         shell(f"input swipe {w // 2} {int(h * 0.85)} {w // 2} {int(h * 0.1)} 300")
         time.sleep(1)
         shot(f"p_{state}_{name}_2")
-        shell(f"input swipe {w // 2} {int(h * 0.85)} {w // 2} {int(h * 0.1)} 300; input swipe {w // 2} {int(h * 0.85)} {w // 2} {int(h * 0.1)} 300")
-        time.sleep(1)
+        for _ in range(4):
+            shell(f"input swipe {w // 2} {int(h * 0.85)} {w // 2} {int(h * 0.1)} 300; input swipe {w // 2} {int(h * 0.85)} {w // 2} {int(h * 0.1)} 300")
+            time.sleep(1)
+            last = texts()
+            if any("모아 두거나 지우지 않아요" in t for t in last):
+                break
         shot(f"p_{state}_{name}_3")
-        check(f"{state} {name}: 맨 아래 글까지 보임", any("모아 두거나 지우지 않아요" in t for t in texts()), texts()[-2:])
+        check(f"{state} {name}: 맨 아래 글까지 보임", any("모아 두거나 지우지 않아요" in t for t in last), last[-2:])
         shell(f"input swipe {w // 2} {int(h * 0.2)} {w // 2} {int(h * 0.95)} 200; input swipe {w // 2} {int(h * 0.2)} {w // 2} {int(h * 0.95)} 200; input swipe {w // 2} {int(h * 0.2)} {w // 2} {int(h * 0.95)} 200")
         time.sleep(1)
     plain()
