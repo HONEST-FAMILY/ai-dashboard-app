@@ -8,7 +8,7 @@ const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, signedOut = false, late = "2919", busyCancel = false, begun = false, ago = 0;
 let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
-let turnNo = 0, changeNo = 0, trains = false;
+let turnNo = 0, changeNo = 0;
 const orders = new Map(), turns = new Map(), changes = new Map(), talks = new Map();
 const BEGUN = "벌써 시작한 이슈라 그대로 뒀어요. 멈추려면 종료해 달라고 말씀해 주세요.";
 const LIMIT = "회사 AI 사용 한도가 차서 지금은 답할 수 없어요. 한도가 풀리면 다시 돼요.";
@@ -211,12 +211,13 @@ async function voice(req, res, p, part) {
   if (plan.kind === "gone") return over() || req.destroy();
   return send(res, 200, { data: shown(makeTurn(plan, f, reply ? changes.get(id) : null, held)) });
 }
+let trains = false;
 async function api(req, res) {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 200, {});
   if (p === "/ctl") {
     const c = JSON.parse((await body(req)).toString() || "{}");
-    if (c.script) script = c.script; if ("trains" in c) trains = c.trains; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("signed_out" in c) signedOut = c.signed_out; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
+    if (c.script) script = c.script; if (c.title) base.title = c.title; if ("delay" in c) delay = c.delay; if ("down" in c) down = c.down; if ("refuse" in c) refuse = c.refuse; if ("version" in c) version = c.version; if ("speech" in c) speech = c.speech; if ("limit" in c) limit = c.limit; if ("signed_out" in c) signedOut = c.signed_out; if ("busy_cancel" in c) busyCancel = c.busy_cancel; if ("begun" in c) begun = c.begun; if ("ago" in c) ago = c.ago * 1000; if ("alarms" in c) alarms = c.alarms; if ("schedules" in c) schedules = c.schedules; if ("alarms_down" in c) alarmsDown = c.alarms_down; if ("soon" in c) soon = c.soon;
     if (c.reset) { ago = 0; log = []; script = []; down = false; refuse = 0; speech = "ok"; limit = false; signedOut = false; busyCancel = false; begun = false; alarmsDown = false; }
     return send(res, 200, { script, delay, down, refuse, speech, limit });
   }
@@ -226,6 +227,7 @@ async function api(req, res) {
     return send(res, 200, c.kinds.map((kind) => makeTurn(kind, {}, change).id));
   }
   if (p === "/state") return send(res, 200, { alarms, turns: [...turns.values()].map(shown), changes: [...changes.values()], orders: [...orders.values()] });
+  if (p === "/trains") { trains = url.searchParams.get("on") === "1"; return send(res, 200, {}); }
   if (p === "/note") { note(JSON.parse((await body(req)).toString())); return send(res, 200, {}); }
   if (p === "/run") { const c = JSON.parse((await body(req)).toString()); commands.push(c); return send(res, 200, {}); }
   if (p === "/pull") { for (let i = 0; i < 40 && !commands.length; i++) await wait(100); return send(res, 200, commands.shift() || {}); }

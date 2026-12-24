@@ -1,16 +1,1 @@
-{
- "watch": [
-  {
-   "size": 454,
-   "part": "version",
-   "os": "w6"
-  }
- ],
- "release": [
-  {
-   "size": 454,
-   "part": "release",
-   "os": "w6"
-  }
- ]
-}
+{"watch": [], "release": []}

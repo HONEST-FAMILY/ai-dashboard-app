@@ -158,9 +158,9 @@ def one_by_one():
 
 @scene
 def silent_watch():
-    ctl(trains=True)
+    call("/trains?on=1")
     yes = probe("used")
-    ctl(trains=False)
+    call("/trains?on=0")
     no = probe("used")
     check("버전을 말하지 않는 워치는 체력훈련을 쓰는 사람만 2.0으로 봄", yes == "true" and no == "false", [yes, no])
 
