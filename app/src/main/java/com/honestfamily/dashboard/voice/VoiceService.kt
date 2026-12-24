@@ -293,7 +293,7 @@ class VoiceService : Service(), TalkHost {
 
     fun press(next: Press): Boolean = synchronized(pressing) {
         if (!pressable || interrupted || closing) return false
-        VoiceCenter.change { it.copy(pressing = true, note = null) }
+        VoiceCenter.change { it.copy(pressing = true, note = null, limit = null) }
         press = next
         speaker.cut()
         true
@@ -936,7 +936,7 @@ class VoiceService : Service(), TalkHost {
         talkId = UUID.randomUUID().toString()
         trace = Trace(Net.kind(this), Net.idle(this))
         buzz()
-        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, note = null, asking = false, gone = false) }
+        VoiceCenter.change { it.copy(phase = Phase.ANSWERING, turn = null, clip = null, note = null, limit = null, asking = false, gone = false) }
         drive { it.hold(began) }
         if (trigger == WAKE) appear(lit)
         woken?.let { call -> match.heard(call.by) { callOnly(call.sound) } }
@@ -1045,7 +1045,8 @@ class VoiceService : Service(), TalkHost {
         val detector = detector ?: return null to 0.0
         val id = UUID.randomUUID().toString()
         val at = System.currentTimeMillis()
-        val watching = power.isInteractive && !locked()
+        val locked = locked()
+        val watching = power.isInteractive && !locked
         val sound = OrderStore.soundFile(this, id)
         talkBy = chosen()
         val began = SystemClock.elapsedRealtime()
@@ -1074,7 +1075,7 @@ class VoiceService : Service(), TalkHost {
             return null to taking.loudest
         }
         val cut = phoned && !taking.finished
-        val stored = StoredOrder(id, talkId, sound, OrderStore.time(at), trigger, cut)
+        val stored = StoredOrder(id, talkId, sound, OrderStore.time(at), trigger, cut, locked = locked)
         val reply = how == Listening.REPLY
         sayings[id] = Saying(stored, taking.voiced, talkBy, reply, VoiceApi.Attention(watching, speaker.onlyMine()))
         if (how.opening) OrderStore.keep(this, stored)
@@ -1122,7 +1123,7 @@ class VoiceService : Service(), TalkHost {
         val app = applicationContext
         val trace = trace
         val voice = match.heard(saying.by) { saying.sound }
-        val answer = think(recording, SOON_MS) {
+        val answer = think(recording, SOON_MS) { quitting, looked ->
             val own = try {
                 voice?.get(OWN_MS, TimeUnit.MILLISECONDS)
             } catch (e: Exception) {
@@ -1130,7 +1131,7 @@ class VoiceService : Service(), TalkHost {
             }
             if (!trace.met && own != null) trace.voice = own.match
             OrderStore.measured(app, saying.stored, own)
-            VoiceApi.settled(app, VoiceApi.send(app, saying.stored, saying.now), SETTLED_MS)
+            VoiceApi.settled(app, VoiceApi.send(app, saying.stored, saying.now), SETTLED_MS, quitting, looked)
         }
         answer.turn?.question?.let { match.asked(it.id) }
         return answer
@@ -1140,20 +1141,22 @@ class VoiceService : Service(), TalkHost {
         val saying = sayings[recording.clientId] ?: return Answer(null)
         val app = applicationContext
         val trace = trace
-        val answer = think(recording, REPLY_MS) {
+        val answer = think(recording, REPLY_MS) { quitting, looked ->
             val voice = match.measure(saying.sound, saying.by)
             trace.match = voice
-            VoiceApi.settled(app, VoiceApi.reply(app, change.id, saying.stored, voice, saying.by, saying.now), SETTLED_MS)
+            VoiceApi.settled(app, VoiceApi.reply(app, change.id, saying.stored, voice, saying.by, saying.now), SETTLED_MS, quitting, looked)
         }
         answer.turn?.question?.let { match.asked(it.id) }
         return answer
     }
 
-    private fun think(recording: Recording, limitMs: Long, work: () -> VoiceApi.Reply): Answer {
+    private fun think(recording: Recording, limitMs: Long, work: (() -> Boolean, () -> Unit) -> VoiceApi.Reply): Answer {
         VoiceCenter.change { it.copy(phase = Phase.THINKING, asking = false) }
         OrderStore.begin(recording.clientId)
         val began = SystemClock.elapsedRealtime()
-        val job = network.submit(Callable { work() })
+        val patience = Patience(limitMs)
+        val quit = quit
+        val job = network.submit(Callable { work(quit::get) { patience.looked(SystemClock.elapsedRealtime() - began) } })
         jobs[recording.clientId] = Sending(job, began)
         if (!stopped && !doubtful) speaker.cue()
         var filled = false
@@ -1161,12 +1164,13 @@ class VoiceService : Service(), TalkHost {
             try {
                 val reply = job.get(ANSWER_CHECK_MS, TimeUnit.MILLISECONDS)
                 if (trace.answerMs == null) trace.answerMs = SystemClock.elapsedRealtime() - began
-                if (reply.limit != null) OrderWorker.limit(this) else if (reply.turn != null) VoicePrefs.setLimitedUntil(this, 0)
-                return Answer(reply.turn, reply.offline, reply.unreadable, limit = reply.limit ?: if (reply.signedOut) getString(R.string.voice_signed_out) else null)
+                if (reply.limit != null) OrderWorker.limit(this) else if (reply.turn != null) OrderWorker.answered(this)
+                val limit = reply.limit ?: if (reply.signedOut) Limit(getString(R.string.voice_signed_out)) else null
+                return Answer(reply.turn, reply.offline, reply.unreadable, limit = limit)
             } catch (e: TimeoutException) {
                 val passed = SystemClock.elapsedRealtime() - began
                 if (pressed) return Answer(null)
-                if (passed >= limitMs) return Answer(null, late = true)
+                if (patience.over(passed)) return Answer(null, late = true)
                 if (!filled && !doubtful && passed >= FILL_MS) {
                     filled = true
                     play(VoiceTalk.MOMENT)
@@ -1230,7 +1234,7 @@ class VoiceService : Service(), TalkHost {
         trace.met = true
         seen(trace)
         prefetch(turn)
-        VoiceCenter.change { it.copy(turn = turn, clip = null, note = null, phase = Phase.ANSWERING, asking = false) }
+        VoiceCenter.change { it.copy(turn = turn, clip = null, note = null, limit = null, phase = Phase.ANSWERING, asking = false) }
         notices.turn(turn, true)
     }
 
@@ -1346,12 +1350,15 @@ class VoiceService : Service(), TalkHost {
         }
     }
 
-    override fun refuse(why: String, kept: Boolean) {
-        VoiceCenter.change { it.copy(turn = it.turn?.takeIf { turn -> turn.question != null }, note = why, clip = if (kept) VoiceTalk.SAVED else null) }
+    override fun refuse(why: Limit, kept: Boolean) {
+        val clip = if (kept) VoiceTalk.SAVED else null
+        VoiceCenter.change { it.copy(turn = it.turn?.takeIf { turn -> turn.question != null }, note = why.words, limit = why, clip = clip) }
+        if (!power.isInteractive || locked() || !VoiceCenter.cardOpen) notices.limit(why, true)
         if (stopped) return
-        var heard = Speaker.Heard.NONE
-        speaking { heard = speaker.readAloud(why) }
-        if (heard == Speaker.Heard.NONE) speaking { speaker.play(VoiceTalk.SAVED) }
+        speaking {
+            val played = why.clip?.let { speaker.play(it) } == true
+            if (!played && speaker.readAloud(why.words) == Speaker.Heard.NONE) speaker.play(VoiceTalk.SAVED)
+        }
     }
 
     override fun keep(recording: Recording) {
@@ -1374,7 +1381,7 @@ class VoiceService : Service(), TalkHost {
             } catch (e: Exception) {
                 null
             }
-            val turn = reply?.turn?.takeIf { !it.thinking }
+            val turn = reply?.turn?.takeIf { !it.pending }
             ListenLog.late(app, "late", reply, SystemClock.elapsedRealtime() - sending.at)
             if (turn != null && turn.misheard && saying.stored.trigger == WAKE) {
                 calm.missed(SystemClock.elapsedRealtime())

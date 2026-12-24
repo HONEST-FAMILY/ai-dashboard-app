@@ -15,6 +15,10 @@ object VoicePrefs {
     private const val KEY_BATTERY_FREE = "battery_free"
     private const val KEY_EXIT_SEEN = "exit_seen"
     private const val KEY_LIMITED = "limited_until"
+    private const val KEY_LIMIT_TOLD = "limit_told"
+    private const val KEY_SENT = "sent_files"
+    private const val KEY_NEWS = "told_news"
+    private const val KEPT_KEYS = 60
 
     fun on(context: Context): Boolean = prefs(context).getBoolean(KEY_ON, false)
 
@@ -61,6 +65,25 @@ object VoicePrefs {
     fun limitedUntil(context: Context): Long = prefs(context).getLong(KEY_LIMITED, 0)
 
     fun setLimitedUntil(context: Context, at: Long) = prefs(context).edit().putLong(KEY_LIMITED, at).apply()
+
+    fun limitTold(context: Context): String? = prefs(context).getString(KEY_LIMIT_TOLD, null)
+
+    fun setLimitTold(context: Context, kind: String?) = prefs(context).edit().putString(KEY_LIMIT_TOLD, kind).apply()
+
+    fun sent(context: Context, key: String): Boolean = key in kept(context, KEY_SENT)
+
+    fun setSent(context: Context, key: String) = keep(context, KEY_SENT, key)
+
+    fun newsTold(context: Context, id: String): Boolean = id in kept(context, KEY_NEWS)
+
+    fun setNewsTold(context: Context, id: String) = keep(context, KEY_NEWS, id)
+
+    private fun kept(context: Context, name: String): List<String> =
+        prefs(context).getString(name, null).orEmpty().split("\n").filter { it.isNotEmpty() }
+
+    @Synchronized
+    private fun keep(context: Context, name: String, key: String) =
+        prefs(context).edit().putString(name, (kept(context, name) - key + key).takeLast(KEPT_KEYS).joinToString("\n")).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

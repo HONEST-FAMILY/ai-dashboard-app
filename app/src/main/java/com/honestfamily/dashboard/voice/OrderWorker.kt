@@ -26,11 +26,12 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         for (stored in OrderStore.waiting(app)) {
             if (!OrderStore.begin(stored.clientId)) continue
             val began = SystemClock.elapsedRealtime()
-            val reply = VoiceApi.settled(app, VoiceApi.send(app, stored, null), WAIT_MS)
+            val reply = VoiceApi.settled(app, VoiceApi.send(app, stored, null), WAIT_MS, { isStopped })
             val turn = reply.turn
             ListenLog.late(app, "stored", reply, SystemClock.elapsedRealtime() - began)
             when {
-                turn != null && !turn.thinking && !turn.failed -> {
+                turn != null && !turn.pending && !turn.failed -> {
+                    answered(app)
                     OrderStore.remove(app, stored.clientId)
                     VoiceCenter.remember(turn)
                     if (!turn.misheard || stored.trigger != VoiceService.WAKE) VoiceNotices(app).late(turn, stored.cut)
@@ -44,6 +45,7 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
             OrderStore.end(stored.clientId)
             if (reply.limit != null) {
                 limit(app)
+                VoiceNotices(app).limit(reply.limit, false)
                 schedule(app)
                 return Result.success()
             }
@@ -58,6 +60,13 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         private const val LIMIT_MS = 30 * 60_000L
 
         fun limit(context: Context) = VoicePrefs.setLimitedUntil(context, System.currentTimeMillis() + LIMIT_MS)
+
+        fun answered(context: Context) {
+            VoicePrefs.setLimitedUntil(context, 0)
+            if (VoicePrefs.limitTold(context) == null) return
+            VoicePrefs.setLimitTold(context, null)
+            VoiceNotices(context).hideLimit()
+        }
 
         fun limited(context: Context): Long =
             (VoicePrefs.limitedUntil(context) - System.currentTimeMillis()).coerceIn(0, LIMIT_MS)

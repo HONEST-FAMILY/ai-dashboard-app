@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.voice
 
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -56,6 +58,8 @@ class VoiceTalkActivity : AppCompatActivity() {
     private lateinit var firstButton: Button
     private lateinit var secondButton: Button
     private lateinit var learnButton: Button
+    private lateinit var needBox: View
+    private lateinit var needButtons: List<Button>
     private val handler = Handler(Looper.getMainLooper())
     private var talked = false
     private var asked = false
@@ -63,6 +67,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     private var keptId = 0L
     private var kept: VoiceTurn? = null
     private var trouble: String? = null
+    private var limit: Limit? = null
     private var working = false
     private var leaving = false
     private var drawn: Any? = null
@@ -71,7 +76,7 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (secret()) finish()
+            if (!VoiceCenter.talking && shown()?.covered == true) finish()
         }
     }
 
@@ -99,6 +104,8 @@ class VoiceTalkActivity : AppCompatActivity() {
         firstButton = findViewById(R.id.button_voice_first)
         secondButton = findViewById(R.id.button_voice_second)
         learnButton = findViewById(R.id.button_voice_learn)
+        needBox = findViewById(R.id.voice_needs)
+        needButtons = listOf(R.id.button_voice_need_first, R.id.button_voice_need_second, R.id.button_voice_need_third).map { findViewById(it) }
         findViewById<View>(R.id.voice_outside).setOnClickListener { if (!waitingForAnswer()) finish() }
         findViewById<View>(R.id.button_voice_close).setOnClickListener { close() }
         learnButton.setOnClickListener { unlocked { learn() } }
@@ -127,7 +134,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             }
             val by = if (intent.action == null) VoiceService.BUTTON else VoiceService.ASSIST
             if (!VoiceCenter.talking) {
-                VoiceCenter.change { it.copy(turn = null, clip = null, note = null) }
+                VoiceCenter.change { it.copy(turn = null, clip = null, note = null, limit = null) }
                 VoiceService.talk(this, by)
             }
         }
@@ -145,6 +152,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         overLock(intent)
         touched = false
         trouble = null
+        limit = null
         stay()
         val id = intent.getLongExtra(EXTRA_TURN, 0)
         openKept(id)
@@ -235,7 +243,10 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         keptId = 0
-        if (VoiceCenter.talking || state.note != null) trouble = state.note
+        if (VoiceCenter.talking || state.note != null) {
+            trouble = state.note
+            limit = state.limit
+        }
         if (VoiceCenter.talking) {
             talked = true
             stay()
@@ -254,7 +265,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         }
         if (turn != null) {
             show(turn)
-            val unanswered = state.clip == VoiceTalk.KEPT && !listening && turn.question != null && !(turn.private && locked())
+            val unanswered = state.clip == VoiceTalk.KEPT && !listening && turn.question != null && !(turn.covered && locked())
             more.visibility = if (listening || unanswered) View.VISIBLE else View.GONE
             moreWave.visibility = if (listening && madeMark.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             moreWave.mode = if (listening) VoiceWave.Mode.HEARING else VoiceWave.Mode.STILL
@@ -279,18 +290,19 @@ class VoiceTalkActivity : AppCompatActivity() {
                 state.clip == VoiceTalk.NOTHING -> say("네, 그럼 들어가 볼게요", "")
                 else -> say(getString(R.string.voice_ready), "")
             }
+            need(Need.left(this, listOfNotNull(limit?.kind)))
         }
         if (!talked || VoiceCenter.talking) return
         when {
-            turn?.private == true && !lit() -> finish()
-            !touched -> closeIn(if (turn == null && state.note != null) CLOSE_NOTE_MS else stayMs(turn))
+            turn?.covered == true && !lit() -> finish()
+            !touched -> closeIn(if (needBox.visibility == View.VISIBLE) maxOf(stayMs(turn), CLOSE_QUESTION_MS) else stayMs(turn))
             turn?.private == true -> closeIn(SECRET_MS)
         }
     }
 
     private fun stayMs(turn: VoiceTurn?): Long = when {
-        turn == null -> CLOSE_MS
-        turn.question != null || (turn.private && locked()) -> CLOSE_QUESTION_MS
+        turn == null -> if (VoiceCenter.state.note != null) CLOSE_NOTE_MS else CLOSE_MS
+        turn.question != null || (turn.covered && locked()) -> CLOSE_QUESTION_MS
         else -> CLOSE_ANSWER_MS + turn.letters * READ_LETTER_MS + turn.items.size * READ_ROW_MS
     }
 
@@ -310,6 +322,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         rest.visibility = View.GONE
         buttons.visibility = View.GONE
         learnButton.visibility = View.GONE
+        needBox.visibility = View.GONE
         withdrawButton.visibility = View.GONE
         madeMark.visibility = View.GONE
         wave.visibility = View.VISIBLE
@@ -324,10 +337,11 @@ class VoiceTalkActivity : AppCompatActivity() {
             return
         }
         val locked = locked()
-        val hidden = turn.private && locked
+        val hidden = turn.covered && locked
+        val needs = if (hidden) emptyList() else Need.left(this, turn.needs + listOfNotNull(limit?.kind))
         if (locked) watchLock()
         listOf(title, draftText).forEach { it.setTextIsSelectable(!locked) }
-        val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this))
+        val now = listOf(turn, hidden, trouble, waiting(), VoiceProfile.learned(this), needs)
         if (now == drawn) return
         val fresh = (drawn as? List<*>)?.firstOrNull() != turn
         drawn = now
@@ -340,7 +354,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         madeText.setText(if (made) R.string.voice_made else R.string.voice_done)
         wave.visibility = if (madeMark.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
         val words = when {
-            hidden -> getString(R.string.voice_private)
+            hidden -> getString(if (turn.private) R.string.voice_private else R.string.voice_locked)
             order != null && order.cancelled -> if (order.title == null) "취소할 것이 없어요" else "취소했어요"
             order != null && order.status == "need_project" -> "어느 프로젝트인지 말씀해 주세요"
             made -> order.title.orEmpty()
@@ -350,7 +364,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         }
         val under = when {
             trouble != null -> trouble.orEmpty()
-            hidden -> getString(R.string.voice_locked)
+            hidden -> if (turn.private) getString(R.string.voice_locked) else ""
             order != null && order.cancelled -> order.title.orEmpty()
             made -> turn.told ?: listOfNotNull(order.project, order.begins(System.currentTimeMillis())).joinToString("\n")
             order != null -> (turn.told ?: order.title).orEmpty()
@@ -374,6 +388,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         say(words, under)
         draw(turn.takeIf { !hidden })
         act(turn, hidden)
+        need(needs)
         if (fresh) scroll.scrollTo(0, 0)
     }
 
@@ -447,7 +462,37 @@ class VoiceTalkActivity : AppCompatActivity() {
         secondButton.setTextColor(ContextCompat.getColor(this, if (question == null) R.color.widget_rose else R.color.collector_text))
         val open = order?.takeIf { question != null && !hidden && it.cancelMs(System.currentTimeMillis()) > 0 }
         set(withdrawButton, open?.let { getString(R.string.voice_cancel) to { withdraw(it) } })
-        learnButton.visibility = if (question != null && !hidden && !VoiceProfile.learned(this)) View.VISIBLE else View.GONE
+        val teach = question != null && !hidden && Need.VOICE !in turn.needs && !VoiceProfile.learned(this)
+        learnButton.visibility = if (teach) View.VISIBLE else View.GONE
+    }
+
+    private fun need(needs: List<Need>) {
+        needButtons.forEachIndexed { at, button ->
+            val need = needs.getOrNull(at)
+            button.visibility = if (need == null) View.GONE else View.VISIBLE
+            if (need == null) return@forEachIndexed
+            val lead = at == 0 && buttons.visibility != View.VISIBLE
+            button.setText(need.words)
+            button.setBackgroundResource(if (lead) R.drawable.bg_voice_button else R.drawable.bg_voice_button_plain)
+            button.setTextColor(ContextCompat.getColor(this, if (lead) android.R.color.white else R.color.collector_text))
+            button.setOnClickListener { unlocked { meet(need) } }
+        }
+        needBox.visibility = if (needs.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun meet(need: Need) {
+        if (go(need.screen(this, limit?.url)) && need.outside) finish()
+    }
+
+    private fun go(intent: Intent): Boolean {
+        if (VoiceCenter.talking) VoiceService.running?.hush()
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.voice_no_app, Toast.LENGTH_SHORT).show()
+            false
+        }
     }
 
     private fun pair(second: Pair<String, () -> Unit>?, first: Pair<String, () -> Unit>?) {
@@ -511,7 +556,7 @@ class VoiceTalkActivity : AppCompatActivity() {
     private fun copyDraft() {
         val turn = shown() ?: return
         val clip = ClipData.newPlainText(getString(R.string.voice_draft), turn.draft ?: return)
-        if (turn.private && Build.VERSION.SDK_INT >= 33) {
+        if (turn.covered && Build.VERSION.SDK_INT >= 33) {
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
@@ -525,6 +570,11 @@ class VoiceTalkActivity : AppCompatActivity() {
 
     private fun open(url: String?) {
         if (url == null) return
+        val uri = Uri.parse(url)
+        if (uri.scheme == "tel" || uri.scheme == "sms") {
+            if (go(Intent(if (uri.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_SENDTO, uri))) finish()
+            return
+        }
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(AppConfig.EXTRA_OPEN_URL, url)
@@ -551,6 +601,7 @@ class VoiceTalkActivity : AppCompatActivity() {
         touched = true
         working = true
         trouble = null
+        limit = null
         render()
         val app = applicationContext
         Thread {

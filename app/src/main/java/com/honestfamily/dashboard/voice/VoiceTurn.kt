@@ -69,6 +69,8 @@ data class VoiceChange(
     }
 }
 
+data class TurnFile(val ref: String, val key: String, val to: String, val what: String)
+
 data class VoiceTurn(
     val id: Long,
     val clientId: String,
@@ -88,8 +90,16 @@ data class VoiceTurn(
     val aloud: String? = null,
     val draft: String? = null,
     val ofOrder: Boolean = false,
+    val personal: Boolean = false,
+    val needs: List<String> = emptyList(),
+    val send: List<TurnFile> = emptyList(),
+    val look: JSONObject? = null,
 ) {
     val thinking: Boolean get() = status == "thinking"
+
+    val looking: Boolean get() = status == "look"
+
+    val pending: Boolean get() = thinking || looking
 
     val failed: Boolean get() = status == "failed"
 
@@ -97,7 +107,9 @@ data class VoiceTurn(
 
     val begun: Boolean get() = misheard && clip == null && say == null && listenMs > 0
 
-    val addressed: Boolean get() = !thinking && !failed && !misheard
+    val addressed: Boolean get() = !pending && !failed && !misheard
+
+    val covered: Boolean get() = private || personal
 
     val question: VoiceChange? get() = change?.takeIf { it.asked }
 
@@ -156,8 +168,21 @@ data class VoiceTurn(
                 createdAt = json.text("created_at"),
                 aloud = json.text("aloud"),
                 draft = json.text("draft"),
+                personal = json.optBoolean("personal"),
+                needs = json.optJSONArray("needs").let { needs ->
+                    (0 until (needs?.length() ?: 0)).map { needs!!.optString(it) }.filter { it.isNotEmpty() }
+                },
+                send = json.optJSONArray("send").each { file(it) },
+                look = json.optJSONObject("look"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
+
+        private fun file(json: JSONObject): TurnFile? = TurnFile(
+            ref = json.text("ref") ?: return null,
+            key = json.text("key") ?: return null,
+            to = json.text("to")?.takeIf { it.startsWith("/voice/") } ?: return null,
+            what = json.text("what") ?: "file",
+        )
 
         private fun item(json: JSONObject): TurnItem? {
             val title = json.text("title") ?: return null
@@ -187,7 +212,7 @@ data class VoiceTurn(
     }
 }
 
-private fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =
+internal fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { at -> optJSONObject(at)?.let(make) }
 
 internal fun JSONObject.text(name: String): String? =

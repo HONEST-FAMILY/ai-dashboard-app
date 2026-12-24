@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import com.honestfamily.dashboard.voice.VoiceNews
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +43,7 @@ object ReminderScheduler {
         val schedules = renew(context, token, "/schedules?$span&mine=1", KEY_SCHEDULED, Reminders::ofSchedules)
         val alarms = renew(context, token, "/voice/alarms", KEY_ALARMS, Reminders::ofAlarms)
         if (alarms != null) prefs(context).edit().putBoolean(KEY_ALARMS_OK, alarms).apply()
+        VoiceNews.sync(context, token)
         return schedules == true && alarms == true
     }
 

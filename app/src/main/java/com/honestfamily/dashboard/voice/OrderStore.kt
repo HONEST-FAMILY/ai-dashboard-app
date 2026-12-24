@@ -17,6 +17,7 @@ class StoredOrder(
     val trigger: String,
     val cut: Boolean,
     @Volatile var voice: OwnVoice? = null,
+    val locked: Boolean? = null,
 )
 
 object OrderStore {
@@ -35,6 +36,7 @@ object OrderStore {
             .put("spoken_at", stored.spokenAt)
             .put("trigger", stored.trigger)
             .put("cut", stored.cut)
+            .put("locked", stored.locked)
         stored.voice?.let { note.put("own_match", it.match.toDouble()).put("match_ms", it.ms).put("mic", it.mic.key) }
         noteFile(context, stored.clientId).writeText(note.toString())
     }
@@ -70,6 +72,7 @@ object OrderStore {
                         note.getString("trigger"),
                         note.optBoolean("cut"),
                         voiceOf(note),
+                        if (note.has("locked")) note.optBoolean("locked") else null,
                     )
                 } else {
                     null
