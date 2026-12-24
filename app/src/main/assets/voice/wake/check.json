@@ -1,8 +1,8 @@
 {
   "again": 8,
   "agreeMs": 400,
-  "trust": 0.85,
-  "mix": {"phrase": 0.099, "call": 1.075, "score": 0.566, "bias": -0.658},
+  "trust": 0.7,
+  "mix": {"phrase": 0.094, "call": 1.448, "score": 0.8985, "bias": 0.467},
   "limits": {"low": 1.2, "normal": 0.0, "high": -1.2},
   "shift": {"aloud": 0.0, "calm": 1.5},
   "soon": {"near": 2.0, "lower": 2.0, "fromMs": 1000, "toMs": 10000},

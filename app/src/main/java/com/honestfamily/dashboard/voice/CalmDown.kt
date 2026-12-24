@@ -23,7 +23,7 @@ class CalmDown(private val waitsMs: LongArray = WAITS_MS) {
     fun on(now: Long): Boolean = now < until
 
     companion object {
-        val WAITS_MS = longArrayOf(60_000L, 5 * 60_000L, 15 * 60_000L)
+        val WAITS_MS = longArrayOf(5 * 60_000L, 15 * 60_000L, 30 * 60_000L)
         const val FORGET_MS = 60 * 60_000L
     }
 }
