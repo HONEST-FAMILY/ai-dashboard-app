@@ -43,6 +43,25 @@ def is_free():
     return APP in shell("dumpsys deviceidle whitelist")
 
 
+def switch_off():
+    shell(f"am start -n {APP}/.MainActivity")
+    time.sleep(2)
+    js("AndroidApp.openVoiceSettings()")
+    time.sleep(2)
+    tap(find(rid="switch_voice"))
+    off = until(lambda: not service("voice.VoiceService")["up"], 15, 0.5)
+    home()
+    time.sleep(1)
+    return bool(off)
+
+
+def switch_on_again():
+    shell(f"am start -n {APP}/.MainActivity")
+    time.sleep(2)
+    check("듣기를 다시 켬", switch_on(), state())
+    home()
+
+
 def switch_on():
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)

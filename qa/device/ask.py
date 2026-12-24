@@ -251,6 +251,26 @@ def slow_answer():
 
 
 @scene
+def slow_with_listening_off():
+    off = switch_off()
+    t = Chat("q17_slow_off", {"kind": "found", "thinking": 40000})
+    shell(f"am start -n {CARD}")
+    t.say("today")
+    t.wait("off")
+    t.end()
+    back()
+    dark()
+    asked = t.turns()[0]["t"] / 1000 if t.turns() else 0
+    got = notice(2935, "1월 5일", 110)
+    took = round(time.time() - asked, 1)
+    info("얼린 기록", shell("logcat -d | grep -iE 'freez.*honestfamily|honestfamily.*freez' | tail -6"))
+    info("다시 물어본 때", [round(x["t"] / 1000 - asked, 1) for x in log("look", t.since)])
+    check("듣기를 꺼 둔 채 물은 것이 오래 걸려도, 앱을 닫고 화면을 꺼 둔 동안 답이 알림으로 옴", off and "looking" in t.said and got and took < 60, [off, t.said, bool(got), f"{took}초"])
+    unlock()
+    switch_on_again()
+
+
+@scene
 def still_thinking():
     t = Chat("q9_thinking", {"kind": "found", "thinking": 3500})
     t.call()
