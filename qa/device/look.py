@@ -559,7 +559,13 @@ def grouped(rows):
     return mine
 
 
+def chatting(rows):
+    probe("chat", {"mode": "ok"})
+    filled("fill", rows, 60)
+
+
 def waiting(texts, pack):
+    chatting({"chat": pack["chat"]})
     named = set(PHONE.values())
     items = [(t["phone"], t["at"], t["type"] == 2, t["text"]) for t in texts]
     items += [(c["phone"], c["at"], c["type"] == 2, c["text"]) for c in pack["chat"][:2]]
@@ -579,6 +585,11 @@ def waiting(texts, pack):
     at = lambda hour, minute=0: day + hour * HOUR + minute * MIN
     word = lambda phone, when, text, kind=1: {"phone": phone, "text": text, "at": when, "type": kind}
     letter = [{"ct": "text/plain", "text": LONG}]
+    talks = {
+        "chat": [{"phone": p(83), "text": "네 돼요", "at": at(13), "type": 2}, {"phone": p(89), "text": "채팅으로 여쭤봐요", "at": at(16), "type": 1}],
+        "ft": [{"phone": p(84), "at": at(13), "type": 2, "path": "/sdcard/x.pdf", "name": "x.pdf", "size": 10}],
+    }
+    chatting(talks)
     filled("fill", {
         "contacts": [{"name": "문서율 실장", "phones": ["010-2345-0061"]}, {"name": "해오름 사무실", "phones": ["031-234-0062"]}],
         "sms": [
@@ -597,8 +608,6 @@ def waiting(texts, pack):
             {"from": p(85), "to": [ME, p(86)], "at": at(14), "parts": [{"ct": "text/plain", "text": "다들 시간 되세요?"}]}, {"out": True, "to": [p(85), p(86)], "at": at(15), "parts": [{"ct": "text/plain", "text": "네 돼요"}]},
             {"from": p(87), "to": [ME, p(88)], "at": at(14, 20), "parts": [{"ct": "text/plain", "text": "장소는 어디로 할까요?"}]},
         ],
-        "chat": [{"phone": p(83), "text": "네 돼요", "at": at(13), "type": 2}, {"phone": p(89), "text": "채팅으로 여쭤봐요", "at": at(16), "type": 1}],
-        "ft": [{"phone": p(84), "at": at(13), "type": 2, "path": "/sdcard/x.pdf", "name": "x.pdf", "size": 10}],
         "calls": [
             {"phone": p(72), "at": at(2), "sec": 60, "type": 1}, {"phone": p(78), "at": at(7), "sec": 30, "type": 1}, {"phone": p(78), "at": at(9), "sec": 65, "type": 2},
             {"phone": p(79), "at": at(9), "sec": 1, "type": 2}, {"phone": p(79), "at": at(9, 10), "sec": 0, "type": 3}, {"phone": p(90), "at": at(9), "sec": 80, "type": 1},
@@ -625,8 +634,9 @@ def waiting(texts, pack):
     check("그 사람 것만", [(r["name"], r["person"]) for r in one["rows"]] == [("문서율 실장", one["people"][0]["id"])] and none["status"] == "none" and none["rows"] == [] and [(r["phone"], r["person"], r.get("by")) for r in new["rows"]] == [(p(72), None, "phone")], (one, none, new))
     allow("calls", False)
     time.sleep(0.5)
+    chatting(talks)
     got = ask("messages", way="unanswered", **span)
-    check("통화 기록 권한이 없으면 called 없음", len(grouped(got["rows"])) == len(want) and not any("called" in r for r in got["rows"]), got["status"])
+    check("통화 기록 권한이 없으면 called 없음", len(grouped(got["rows"])) == len(want) and not any("called" in r for r in got["rows"]), (got["status"], list(grouped(got["rows"])), [r["phone"] for r in got["rows"] if "called" in r]))
     allow("calls")
 
 
