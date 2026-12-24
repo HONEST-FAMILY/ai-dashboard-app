@@ -247,7 +247,7 @@ class VoiceService : Service(), TalkHost {
         }
         VoiceCenter.test(null)
         if (learning) VoiceCenter.learn(null)
-        VoiceCenter.change { VoiceState() }
+        VoiceCenter.change { it.over() }
         super.onDestroy()
     }
 

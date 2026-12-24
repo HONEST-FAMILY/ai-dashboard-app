@@ -25,4 +25,6 @@ data class VoiceState(
     val clip: String? = null,
     val note: String? = null,
     val gone: Boolean = false,
-)
+) {
+    fun over(): VoiceState = VoiceState(turn = turn, clip = clip, note = note, gone = gone)
+}
