@@ -279,7 +279,7 @@ async function voice(req, res, p, part) {
   await wait(plan.delay ?? delay);
   const full = limit || (plan.kind === "limit" && (plan.limit || true));
   if (full) return reply ? send(res, 200, { data: shown(makeTurn("unsure2", f, changes.get(id), held)) }) : over() || send(res, 503, { message: EMPTY[full] || LIMIT, status_code: 503, reason: "limit", ...(EMPTY[full] ? { limit: full, url: URLS[full] } : {}) });
-  if (plan.looks && f.phone !== undefined) { Object.assign(held, { looks: [...plan.looks], plan, sent: f, ready: 0 }); nextLook(held); return send(res, 200, { data: shown(held) }); }
+  if (plan.looks && f.phone !== undefined) { Object.assign(held, { looks: [...plan.looks], plan, sent: f, ready: 0 }); nextLook(held); note({ kind: "handed", id: held.id }); return send(res, 200, { data: shown(held) }); }
   if (plan.kind === "busy") return over() || send(res, 503, { message: "지금은 말을 읽지 못했어요. 잠시 뒤 다시 보내 주세요.", status_code: 503 });
   if (plan.kind === "deaf") return over() || send(res, 422, { message: "소리를 알아듣지 못했어요. 다시 말씀해 주세요.", status_code: 422 });
   if (plan.kind === "gone") return over() || req.destroy();

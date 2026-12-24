@@ -297,9 +297,9 @@ def tape_in_the_making():
     came = {}
 
     def make():
-        if until(t.turns, 60, 0.05):
+        if until(lambda: log("handed", t.since), 60, 0.05):
             came["asked"] = time.time()
-            time.sleep(0.8)
+            time.sleep(0.7)
             shell(f"cat /sdcard/Recordings/tape.tmp > '{where}'; content call --uri content://media/ --method scan_file --arg '{where.replace('/sdcard', '/storage/emulated/0')}'")
             came["made"] = time.time()
 
@@ -313,7 +313,7 @@ def tape_in_the_making():
     got, one = founds(t.since), (answers(t.since) or [{"rows": []}])[0]
     row, sent = (one["rows"] or [{}])[0], (ups(t.since) or [{}])[0]
     info("녹음이 생기기까지, 찾아 보내기까지", [round(came.get("made", 0) - came.get("asked", 0), 2), got and got[0]["waited"]])
-    check("찾는 사이에 다 만들어진 녹음을 기다렸다가 줌", row.get("at") == call["at"] and row.get("file") == where.split("/")[-1] and row.get("name") == "조은별" and one.get("why") is None, [came, one])
+    check("찾는 사이에 다 만들어진 녹음을 기다렸다가 줌", row.get("at") == call["at"] and row.get("file") == where.split("/")[-1] and row.get("name") == "조은별" and one.get("why") is None and 900 <= got[0]["waited"] <= 4500, [got and got[0]["waited"], came, one])
     check("그 녹음이 바이트까지 그대로 이슈에 올라감", sent.get("ref") == row.get("ref") and sent.get("sha") == sha(SOUND) and sent.get("bytes") == len(SOUND), sent)
 
 

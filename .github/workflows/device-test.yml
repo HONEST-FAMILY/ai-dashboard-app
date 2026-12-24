@@ -70,14 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: tv, nth: 1 }
-          - { part: tv, nth: 2 }
-          - { part: tv, nth: 3 }
-          - { part: tv, nth: 4 }
-          - { part: tv_old, nth: 1 }
-          - { part: tv_old, nth: 2 }
-          - { part: tv_old, nth: 3 }
-          - { part: tv_old, nth: 4 }
+          - { part: look, nth: 1 }
+          - { part: look_real, nth: 1 }
+          - { part: look_real, nth: 2 }
+          - { part: lookcrowd, nth: 1 }
+          - { part: look_files, nth: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
