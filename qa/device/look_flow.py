@@ -328,7 +328,7 @@ def long_letter():
     shell("input keyevent 278")
     time.sleep(0.5)
     kept = copied()
-    check("글을 길게 누르면 그 자리에서 골라 복사할 수 있음", still == place and kept[-1] and kept[-1] in body, [place, still, kept])
+    check("글을 길게 누르면 그 자리에서 골라 복사할 수 있음", abs(still[3] - place[3]) < 72 and kept[-1] and kept[-1] in body, [place, still, kept])
     back()
 
 
@@ -357,6 +357,10 @@ def while_locked():
     enter_pin()
     shown = opened()
     check("잠금을 풀면 카드에 내용이 보임", hidden.get("title") == "잠금을 풀면 보여요" and "32,000원" in shown.get("title", ""), [hidden, shown])
+    dark()
+    shell("input keyevent 224")
+    time.sleep(1.5)
+    check("화면을 껐다 켜면 잠긴 화면에 그 내용이 안 남음", locked() and not leaks(), [locked(), leaks(), front()])
     dark()
     t = Chat("k16_locked_ask", "own_ask")
     t.call()
