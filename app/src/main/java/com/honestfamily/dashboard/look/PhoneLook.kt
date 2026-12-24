@@ -1,9 +1,22 @@
 package com.honestfamily.dashboard.look
 
 import android.content.Context
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.SystemClock
+import android.provider.CallLog
+import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.util.Log
+import com.honestfamily.dashboard.PhoneNumbers
+import com.honestfamily.dashboard.voice.Assistant
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 class LookFile(
     val ref: String,
@@ -20,20 +33,201 @@ class LookAnswer(
 )
 
 object PhoneLook {
-    fun field(context: Context): String = "none"
+    private const val LINES = 4
+    private const val ALL_MS = 6_000L
+
+    fun field(context: Context): String {
+        LookNotes.check(context)
+        return LookPermissions.field(context)
+    }
 
     fun answer(context: Context, look: JSONObject, locked: Boolean): LookAnswer {
-        val asks = look.optJSONArray("asks") ?: JSONArray()
-        val answers = JSONArray()
-        for (at in 0 until asks.length()) {
-            answers.put(JSONObject().put("id", asks.getJSONObject(at).optString("id")).put("status", "denied"))
+        val app = context.applicationContext
+        val began = SystemClock.elapsedRealtime()
+        val list = look.optJSONArray("asks") ?: JSONArray()
+        val asks = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { Ask.of(it) }
+        val round = Round(app, began + ALL_MS)
+        val pool = Executors.newFixedThreadPool(asks.size.coerceIn(1, LINES))
+        val found = try {
+            val works = asks.map { ask -> pool.submit(Callable { round.search(ask) }) }
+            asks.zip(works).map { (ask, work) -> result(ask, work, began + ALL_MS, round.signal) }
+        } finally {
+            round.signal.cancel()
+            pool.shutdownNow()
         }
         val data = JSONObject()
             .put("key", look.optString("key"))
             .put("locked", if (locked) 1 else 0)
-            .put("answers", answers)
-        return LookAnswer(data, emptyMap(), emptyMap())
+            .put("answers", JSONArray(found.map { it.answer }))
+        return LookAnswer(
+            data = data,
+            files = found.mapNotNull { one -> one.file?.let { "file_${one.answer.optString("id")}" to it } }.toMap(),
+            log = mapOf(
+                "what" to asks.map { it.what }.distinct().joinToString(","),
+                "ms" to SystemClock.elapsedRealtime() - began,
+                "rows" to found.sumOf { it.answer.optJSONArray("rows")?.length() ?: 0 },
+                "people" to found.sumOf { it.answer.optJSONArray("people")?.length() ?: 0 },
+                "status" to found.map { it.answer.optString("status") }.distinct().joinToString(","),
+            ),
+        )
     }
 
-    fun source(context: Context, ref: String): LookFile? = null
+    fun source(context: Context, ref: String): LookFile? = try {
+        Opening.source(context.applicationContext, ref)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun result(ask: Ask, work: Future<Found>, until: Long, signal: CancellationSignal): Found = try {
+        work.get((until - SystemClock.elapsedRealtime()).coerceAtLeast(1), TimeUnit.MILLISECONDS)
+    } catch (e: Exception) {
+        Log.w("HonestVoice", "look ${ask.what} ${e.javaClass.simpleName}")
+        signal.cancel()
+        Found(Answers.of(ask, Answers.FAILED))
+    }
+}
+
+private class Found(val answer: JSONObject, val file: LookFile? = null)
+
+private class Round(private val context: Context, private val until: Long) {
+    val signal = CancellationSignal()
+    private val known = HashMap<Who, Lazy<List<Person>>>()
+
+    fun search(ask: Ask): Found {
+        val read = Reader(context, signal, minOf(SystemClock.elapsedRealtime() + ONE_MS, until - SPARE_MS))
+        val kind = if (ask.what == "open") Opening.kind(ask.ref) else ask.what
+        return when {
+            kind == null || kind !in LookPermissions.ALL -> Found(Answers.of(ask, Answers.FAILED))
+            !LookPermissions.granted(context, kind) -> Found(Answers.of(ask, Answers.DENIED))
+            ask.what == "open" -> open(ask)
+            else -> Found(Search(context, read, ask, ::persons).answer())
+        }
+    }
+
+    private fun open(ask: Ask): Found {
+        val about = Opening.about(context, ask.ref) ?: return Found(Answers.of(ask, Answers.NONE))
+        val file = when {
+            about.mime.startsWith("image/") -> Opening.photo(context, ask.ref, about)
+            about.size > Opening.MOST -> return Found(Answers.of(ask, Answers.FAILED, why = "too_big"))
+            else -> LookFile(ask.ref, about.name, about.mime, about.size) { Opening.stream(context, about.uri) }
+        }
+        return if (file == null) Found(Answers.of(ask, Answers.FAILED)) else Found(Answers.opened(ask, file), file)
+    }
+
+    private fun persons(who: Who): List<Person> = synchronized(known) { known.getOrPut(who) { lazy { look(who) } } }.value
+
+    private fun look(who: Who): List<Person> {
+        val read = Reader(context, signal, minOf(SystemClock.elapsedRealtime() + ONE_MS, until - SPARE_MS))
+        val people = People(read, LookPermissions.granted(context, "contacts"))
+        val found = people.find(who)
+        val phones = found.flatMap { it.phones }.toSet()
+        val messages = if (LookPermissions.granted(context, "messages")) Messages(read, people) { Notices.letters(context, people) }.last(phones) else emptyMap()
+        val calls = Calls(read, people, LookPermissions.granted(context, "calls"), false).last(phones)
+        found.forEach { person -> person.last = person.phones.flatMap { listOfNotNull(messages[it], calls[it]) }.maxOrNull() }
+        return found.sortedWith(compareByDescending<Person> { it.score }.thenByDescending { it.last ?: 0L }).take(People.MOST)
+    }
+
+    companion object {
+        private const val ONE_MS = 3_500L
+        private const val SPARE_MS = 500L
+    }
+}
+
+private class Search(private val context: Context, private val read: Reader, private val ask: Ask, private val persons: (Who) -> List<Person>) {
+    private val people = People(read, LookPermissions.granted(context, "contacts"))
+
+    fun answer(): JSONObject = when (ask.what) {
+        "contacts" -> contacts()
+        "messages" -> messages()
+        "calls" -> calls()
+        "recordings" -> recordings()
+        "photos" -> Storage(read).photos(ask).let { (rows, seen) -> answer(emptyList(), rows.map { Answers.photo(it) }, seen) }
+        else -> Storage(read).papers(ask).let { (rows, seen) -> answer(emptyList(), rows.map { Answers.paper(it) }, seen) }
+    }
+
+    private fun contacts(): JSONObject {
+        val found = ask.who?.let { persons(it) }.orEmpty()
+        val count = people.count()
+        return Answers.of(ask, status(found.isEmpty()), found, seen = count to null)
+    }
+
+    private fun messages(): JSONObject {
+        val messages = Messages(read, people) { Notices.letters(context, people) }
+        val rows = ArrayList<Triple<Letter, Person?, String?>>()
+        val found = each(
+            person = { person -> messages.find(ask, person.phones.toSet(), names = setOf(Called.of(person.name).whole)).forEach { rows.add(Triple(it, person, null)) } },
+            number = { phones -> messages.find(ask, phones).forEach { rows.add(Triple(it, null, "phone")) } },
+            text = { said -> messages.find(ask, null, said).forEach { rows.add(Triple(it, null, "text")) } },
+            anyone = { messages.find(ask, null).forEach { rows.add(Triple(it, null, null)) } },
+        )
+        val shown = rows.distinctBy { it.first.ref }.sortedByDescending { it.first.at }
+        val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
+        if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
+        return answer
+    }
+
+    private fun calls(): JSONObject {
+        val calls = Calls(read, people, true, LookPermissions.granted(context, "recordings"))
+        val rows = ArrayList<Triple<Call, Person?, String?>>()
+        val found = each(
+            person = { person -> calls.find(ask, person.phones.toSet()).forEach { rows.add(Triple(it, person, null)) } },
+            number = { phones -> calls.find(ask, phones).forEach { rows.add(Triple(it, null, "phone")) } },
+            text = { said -> calls.find(ask, null, said).forEach { rows.add(Triple(it, null, "text")) } },
+            anyone = { calls.find(ask, null).forEach { rows.add(Triple(it, null, null)) } },
+        )
+        val shown = rows.distinctBy { it.first.id }.sortedByDescending { it.first.at }
+        val tapes = calls.tapesOf(shown.map { it.first })
+        return answer(found, shown.map { (one, person, by) -> Answers.call(one, calls.name(one), person, tapes[one.id], by) }, calls.seen(ask))
+    }
+
+    private fun recordings(): JSONObject {
+        val calls = Calls(read, people, LookPermissions.granted(context, "calls"), true)
+        val who = ask.who
+        val found = who?.let { persons(it) }.orEmpty()
+        val near = found.take(NEAREST)
+        val phones = who?.let { near.flatMap { person -> person.phones } + it.phones.map { phone -> PhoneNumbers.normalize(phone) } }?.toSet()
+        val names = who?.let { near.map { person -> Called.of(person.name).whole } + it.names.map { name -> Called.of(name).whole } }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+        val tapes = calls.recordings(ask, phones, names)
+        fun person(phone: String?, name: String?): Person? = near.firstOrNull { phone != null && phone in it.phones }
+            ?: near.firstOrNull { name != null && Called.of(it.name).whole == Called.of(name).whole }
+        val rows = tapes.rows.map { (tape, call) -> Answers.tape(tape, call, call?.let { calls.name(it) }, person(call?.phone ?: tape.phone, call?.name ?: tape.name)) }
+        val answer = answer(found, rows, calls.seenTapes(ask), tapes.why)
+        tapes.call?.let { answer.put("call", Answers.call(it, calls.name(it), person(it.phone, it.name), null)) }
+        return answer
+    }
+
+    private fun each(person: (Person) -> Unit, number: (Set<String>) -> Unit, text: (Needles) -> Unit, anyone: () -> Unit): List<Person> {
+        val who = ask.who
+        if (who == null) {
+            anyone()
+            return emptyList()
+        }
+        val found = persons(who)
+        found.take(NEAREST).filter { it.phones.isNotEmpty() }.forEach(person)
+        val strange = who.phones.map { PhoneNumbers.normalize(it) }.filter { it.isNotEmpty() && found.none { one -> it in one.phones } }.toSet()
+        if (strange.isNotEmpty()) number(strange)
+        if (found.isEmpty()) who.inText().takeIf { !it.empty }?.let(text)
+        return found
+    }
+
+    private fun answer(found: List<Person>, rows: List<JSONObject>, seen: Pair<Int, Long?>, why: String? = null): JSONObject =
+        Answers.of(ask, status(rows.isEmpty()), found, rows, seen, why)
+
+    private fun status(empty: Boolean): String = when {
+        !empty -> Answers.OK
+        read.missed(PLACES.getValue(ask.what)) -> Answers.FAILED
+        else -> Answers.NONE
+    }
+
+    companion object {
+        private const val NEAREST = 3
+        private val PLACES = mapOf(
+            "contacts" to ContactsContract.AUTHORITY,
+            "messages" to "sms",
+            "calls" to CallLog.AUTHORITY,
+            "recordings" to MediaStore.AUTHORITY,
+            "photos" to MediaStore.AUTHORITY,
+            "files" to MediaStore.AUTHORITY,
+        )
+    }
 }
