@@ -30,6 +30,7 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
         private val LETTERS = Regex("[a-z]+")
         private val NICKNAME = Regex("(이?(형님|형|누나|언니|오빠|삼촌|이모|아저씨|선배|쌤)|이|야)$")
         private const val SPELLED = 4
+        private const val CLEAR = "엘엠엔큐씨"
         private val SPELLING = listOf(
             "에이", "비", "씨", "디", "이", "에프", "지", "에이치", "아이", "제이", "케이", "엘", "엠",
             "엔", "오", "피", "큐", "알", "에스", "티", "유", "브이", "더블유", "엑스", "와이", "제트",
@@ -62,7 +63,26 @@ class Called private constructor(val words: List<Word>, val titles: Set<String>,
             if (CHAIR in titles && words.none { it.person }) words.add(Word(CHAIR, "사장").also { titles.add("사장") })
             val families = words.mapNotNull { it.family }.ifEmpty { words.map { it.text }.filter { it.length == 2 && it[0] in SURNAMES }.map { it.take(1) } }.toSet()
             val kept = words.ifEmpty { parts.map { (part) -> Word(if (part.length > 2) part.removeSuffix("님") else part) } }
-            return Called(kept, titles, parts.joinToString("") { it.first }, families, words.isEmpty())
+            return Called(kept, titles, parts.joinToString("") { spelled(it.first) }, families, words.isEmpty())
+        }
+
+        fun bare(text: String): String = COMPANY.replace(text, " ")
+
+        fun others(word: String): List<String> = spelled(word).let { if (it == word) lettered(word) else listOf(it) }
+
+        private fun lettered(word: String): List<String> {
+            val made = ArrayList<String>()
+            val letters = StringBuilder()
+            var at = 0
+            var clear = false
+            while (letters.length < SPELLED) {
+                val name = SPELLING.filter { word.startsWith(it, at) }.maxByOrNull { it.length } ?: break
+                clear = clear || name.length > 1 || (name in CLEAR && word.first() !in SURNAMES)
+                letters.append('a' + SPELLING.indexOf(name))
+                at += name.length
+                if (clear && letters.length > 1) made.add(letters.toString() + word.substring(at))
+            }
+            return made
         }
 
         private fun join(parts: List<String>): List<Pair<String, Boolean>> {

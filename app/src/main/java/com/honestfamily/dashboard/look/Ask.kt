@@ -15,7 +15,7 @@ data class Who(val names: List<String>, val phones: List<String>) {
         return Needles(whole + parts + whole.flatMap { ALSO[it].orEmpty() }, whole.mapNotNull { Mark.of(it) })
     }
 
-    fun says(word: String): Boolean = Needles.pack(word).let { said -> names.any { said in Needles.pack(it) } }
+    fun says(word: String): Boolean = Needles(listOf(word)).packed.any { said -> names.any { said in Needles.pack(it) } }
 
     companion object {
         private val ALSO = mapOf("은행" to listOf("뱅크", "농협", "신협", "금고"), "택배" to listOf("대한통운"), "병원" to listOf("의원", "치과"))
@@ -97,14 +97,15 @@ class Mark private constructor(private val brands: List<String>, val words: List
         fun of(name: String): Mark? {
             val said = Needles.pack(name)
             val (place, words) = WORDS.entries.firstOrNull { said.endsWith(it.key) } ?: return null
-            val brand = said.removeSuffix(place)
-            return Mark(if (brand.isEmpty()) emptyList() else listOfNotNull(brand, BRANDS[brand]), words)
+            val brands = said.removeSuffix(place).let { listOf(it) + Called.others(it) }.filter { it.isNotEmpty() }
+            val same = BRANDS.entries.filter { (name, letters) -> brands.any { name in it || letters in it } }.flatMap { listOf(it.key, it.value) }
+            return Mark((brands + same).distinct(), words)
         }
     }
 }
 
 class Needles(words: List<String>, private val marks: List<Mark> = emptyList()) {
-    val packed: List<String> = words.map { pack(it) }.filter { it.isNotEmpty() }.distinct()
+    val packed: List<String> = words.map { word -> pack(Called.bare(word)).ifEmpty { pack(word) } }.filter { it.isNotEmpty() }.flatMap { listOf(it) + Called.others(it) }.distinct()
     val empty: Boolean get() = packed.isEmpty()
 
     fun inside(text: String?): Boolean {

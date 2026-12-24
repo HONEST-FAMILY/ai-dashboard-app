@@ -94,7 +94,7 @@ class AskTest {
     fun `the pattern for the phone never says no to a letter that has the word`() {
         assertEquals(listOf("%은%행%"), Needles(listOf("은행")).likes())
         assertEquals(listOf("%5%0%"), Needles(listOf("50%")).likes())
-        assertEquals(listOf("%a%b%"), Needles(listOf("a_b")).likes())
+        assertEquals(listOf("%a%b%", "%에%이%비%"), Needles(listOf("a_b")).likes())
         assertEquals(listOf("%"), Needles(listOf("%")).likes().map { it.replace("%%", "%") })
         assertTrue(Needles(listOf("50%")).inside("오늘만 50% 할인"))
         assertFalse(Needles(listOf("50%")).inside("50명 모집"))
@@ -141,6 +141,9 @@ class AskTest {
         assertTrue(from("은행", "15889901", kb))
         assertTrue(from("국민은행", "15889901", kb))
         assertTrue(from("국민 은행", "15889901", kb))
+        assertTrue(from("KB국민은행", "15889901", kb))
+        assertTrue(from("케이비은행", "15889901", kb))
+        assertTrue(from("NH농협은행", "15882100", "[Web발신]\n농협 입금50,000원\n12/23 11:20 잔액1,250,000원"))
         assertFalse(from("신한은행", "15889901", kb))
         assertFalse(from("카드", "15889901", kb))
         assertFalse(from("은행", "01012345678", "내일까지 입금 부탁드려요"))
@@ -155,6 +158,25 @@ class AskTest {
         assertTrue(from("병원", "0205550120", "[Web발신]\n[하나치과의원] 내일 3시 예약입니다"))
         assertFalse(from("가온테크", "15889901", "[Web발신]\n인증번호 482913"))
         assertTrue(Needles(emptyList()).from(null, ""))
+    }
+
+    @Test
+    fun `letters and the way they are read are one word`() {
+        val paid = "[Web발신]\n[KB]12/24 09:41\n123456**789\n(주)케이티\n출금\n88,000\n잔액22,314,480"
+        assertTrue(Needles(listOf("KT")).inside(paid))
+        assertTrue(Needles(listOf("케이티")).inside("[KT] 12월 요금 안내"))
+        assertTrue(Needles(listOf("(주)케이티")).inside("㈜KT 청구서"))
+        assertTrue(Who(listOf("KT"), emptyList()).inText().from(paid, "15889901"))
+        listOf("KT" to "케이티", "LG" to "엘지", "SK" to "에스케이", "NH" to "엔에이치", "KB" to "케이비", "BC" to "비씨", "CJ" to "씨제이", "GS" to "지에스", "IBK" to "아이비케이").forEach { (letters, read) ->
+            assertTrue(letters, Needles(listOf(letters)).inside("주식회사 $read 입금"))
+            assertTrue(read, Needles(listOf(read)).inside("[$letters] 안내"))
+        }
+        listOf("에스케이텔레콤" to "SK텔레콤", "LG유플러스" to "(주)엘지유플러스", "비씨카드" to "BC카드", "GS25" to "지에스25").forEach { (said, text) ->
+            assertTrue(said, Needles(listOf(said)).inside(text))
+            assertTrue(text, Needles(listOf(text)).inside(said))
+        }
+        listOf("이유", "지오", "유지", "이씨", "오이", "아이", "김휘균").forEach { assertEquals(listOf(it), Needles(listOf(it)).packed) }
+        assertEquals(listOf("주식회사"), Needles(listOf("주식회사")).packed)
     }
 
     @Test

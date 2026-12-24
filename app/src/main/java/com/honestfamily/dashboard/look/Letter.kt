@@ -28,6 +28,7 @@ object Letters {
     private const val CODE_MS = 60_000L
     private const val PLATFORM_CUT = 1_000
     private val CODE = Regex("[0-9]{4}|[0-9]{3}[- ][0-9]{3}")
+    private val ASKED = Regex("인증|코드|일회용|비밀번호|(확인|승인) ?번호|otp|code|verif", RegexOption.IGNORE_CASE)
     private val ORDER = listOf("mms", "sms", "chat", "notice")
     private val NO_SUBJECT = setOf("nosubject", "(nosubject)", "제목없음", "(제목없음)")
     val CHARSETS = mapOf(3 to "US-ASCII", 36 to "x-windows-949", 38 to "EUC-KR", 106 to "UTF-8", 1000 to "UTF-16", 1015 to "UTF-16")
@@ -57,7 +58,11 @@ object Letters {
         return short.text.length >= PLATFORM_CUT && long.startsWith(Needles.pack(short.text).dropLast(1))
     }
 
-    fun code(letter: Letter, at: Long): Boolean = !letter.out && abs(letter.at - at) <= CODE_MS && CODE.containsMatchIn(letter.text)
+    fun veiled(shown: List<Letter>, ask: Ask): List<Letter> =
+        if (ask.who == null && ask.words.isEmpty()) emptyList() else shown.filter { it.hidden && it.at in ask.period && ask.way != Ask.OUT }
+
+    fun code(letter: Letter, at: Long): Boolean =
+        !letter.out && abs(letter.at - at) <= CODE_MS && CODE.containsMatchIn(letter.text) && ASKED.containsMatchIn(letter.text)
 
     fun text(subject: String, parts: List<String>): String {
         val body = StringBuilder()

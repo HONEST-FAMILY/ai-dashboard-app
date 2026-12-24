@@ -154,7 +154,7 @@ private class Search(private val context: Context, private val read: Reader, pri
     private fun messages(): JSONObject {
         val messages = Messages(read, people) { Notices.letters(context, people) }
         val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
-        val shown = rows.distinctBy { it.first.ref }.sortedByDescending { it.first.at }
+        val shown = (rows + messages.veiled(ask).map { Triple(it, null, null) }).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
         val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
         return answer

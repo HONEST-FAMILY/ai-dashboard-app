@@ -50,7 +50,7 @@ class Messages(private val read: Reader, private val people: People, private val
         val stored = sms(ask, phones, said, words) + mms(ask, phones, said, words) + chats(ask, phones, said, words)
         val floating = shown.filter { one ->
             one.at in ask.period && way(ask, one.out) && if (one.hidden) {
-                phones == null && said.empty && (words.empty || words.packed.any { it in CODES || CODES.any { code -> code in it } })
+                phones == null && said.empty && words.empty
             } else {
                 (phones == null || one.phone in phones || (one.name != null && Called.of(one.name).whole in names)) &&
                     (said.from(one.text, one.phone) || said.inside(one.name)) && words.inside(one.text)
@@ -58,6 +58,8 @@ class Messages(private val read: Reader, private val people: People, private val
         }.filter { !kept(it) }
         return Letters.merge(stored + floating).take(ask.limit)
     }
+
+    fun veiled(ask: Ask): List<Letter> = Letters.veiled(shown, ask).filter { !kept(it) }
 
     fun last(phones: Set<String>): Map<String, Long> {
         val found = HashMap<String, Long>()
@@ -352,7 +354,6 @@ class Messages(private val read: Reader, private val people: People, private val
         private val ADDRESSES: Uri = Uri.parse("content://mms-sms/canonical-addresses")
         private val BY_PHONE: Uri = Uri.parse("content://mms-sms/messages/byphone")
         private val SENT = listOf(2, 4, 6)
-        private val CODES = listOf("인증", "코드", "번호", "otp", "승인", "code")
         private const val SELF = "insert-address-token"
         private const val CHAT_ROOM = "@rcs.google.com"
         private const val FROM = 137
