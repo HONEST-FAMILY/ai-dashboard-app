@@ -63,6 +63,16 @@ class TapesTest {
     }
 
     @Test
+    fun `a call and its recording tell the company`() {
+        val one = call(1, "14:00:00", 60, name = "정민수")
+        val made = tape(5, "통화 녹음 정민수_261224_140002.m4a")
+        assertEquals("가온테크 과장", Answers.call(one, "정민수", "가온테크 과장", null, made).getString("org"))
+        assertEquals("가온테크 과장", Answers.tape(made, one, "정민수", "가온테크 과장", null).getString("org"))
+        assertTrue(Answers.call(one, null, null, null, null).let { it.has("org") && it.isNull("org") })
+        assertTrue(Answers.tape(made, null, null, null, null).let { it.has("org") && it.isNull("org") })
+    }
+
+    @Test
     fun `why there is no recording`() {
         val now = time("14:10:00")
         val just = call(1, "14:05:00", 280)

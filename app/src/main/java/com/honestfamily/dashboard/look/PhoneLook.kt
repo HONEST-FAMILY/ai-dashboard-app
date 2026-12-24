@@ -94,7 +94,8 @@ private class Round(private val context: Context, private val until: Long) {
     private val known = HashMap<Who, Lazy<List<Person>>>()
 
     fun search(ask: Ask): Found {
-        val read = Reader(context, signal, minOf(SystemClock.elapsedRealtime() + ONE_MS, until - SPARE_MS))
+        val most = if (ask.what == "recordings") TAPE_MS else ONE_MS
+        val read = Reader(context, signal, minOf(SystemClock.elapsedRealtime() + most, until - SPARE_MS))
         val kind = if (ask.what == "open") Opening.kind(ask.ref) else ask.what
         return when {
             kind == null || kind !in LookPermissions.ALL -> Found(Answers.of(ask, Answers.FAILED))
@@ -129,6 +130,7 @@ private class Round(private val context: Context, private val until: Long) {
 
     companion object {
         private const val ONE_MS = 3_500L
+        private const val TAPE_MS = 4_000L
         private const val SPARE_MS = 500L
     }
 }
@@ -153,11 +155,30 @@ private class Search(private val context: Context, private val read: Reader, pri
 
     private fun messages(): JSONObject {
         val messages = Messages(read, people) { Notices.letters(context, people) }
+        if (ask.way == Ask.UNANSWERED) return unanswered(messages)
         val (found, rows) = each<Letter>({ it.phone }) { phones, said, names -> messages.find(ask, phones, said, names) }
         val shown = (rows + messages.veiled(ask).map { Triple(it, null, null) }).distinctBy { it.first.ref }.sortedByDescending { it.first.at }
-        val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), person, by) }, messages.seen(ask))
+        val answer = answer(found, shown.map { (one, person, by) -> Answers.letter(one, one.name ?: people.name(one.phone), company(one.phone, person), person, by) }, messages.seen(ask))
         if (Build.VERSION.SDK_INT >= 36 && !Assistant.chosen(context)) answer.optJSONObject("seen")?.put("held", true)
         return answer
+    }
+
+    private fun unanswered(messages: Messages): JSONObject {
+        val who = ask.who
+        val found = who?.let { persons(it) }.orEmpty()
+        val near = found.take(NEAREST)
+        val phones = who?.let { near.flatMap { person -> person.phones } + it.phones.map { phone -> PhoneNumbers.normalize(phone) } }?.filter { it.isNotEmpty() }?.toSet()
+        val said = if (who != null && phones.isNullOrEmpty()) who.inText() else Needles(emptyList())
+        val rows = if (who != null && phones.isNullOrEmpty() && said.empty) emptyList() else messages.unanswered(ask, phones?.ifEmpty { null }, said)
+        val calls = if (rows.isEmpty() || !LookPermissions.granted(context, "calls")) emptyList() else
+            Calls(read, people, true, false).find(Ask.between(rows.minOf { it.at }, Long.MAX_VALUE), rows.map { it.phone }.toSet())
+        val called = Letters.called(rows, calls)
+        val by = if (who == null) null else if (said.empty) "phone" else "text"
+        val shown = rows.sortedByDescending { it.at }.map { one ->
+            val person = near.firstOrNull { one.phone in it.phones }
+            Answers.letter(one, one.name ?: people.name(one.phone), company(one.phone, person), person, by.takeIf { person == null }, called[one.phone])
+        }
+        return answer(found, shown, messages.seen(Ask.between(ask.from, ask.to, Ask.IN)))
     }
 
     private fun calls(): JSONObject {
@@ -165,7 +186,7 @@ private class Search(private val context: Context, private val read: Reader, pri
         val (found, rows) = each<Call>({ it.phone }) { phones, said, _ -> calls.find(ask, phones, said) }
         val shown = rows.distinctBy { it.first.id }.sortedByDescending { it.first.at }
         val tapes = calls.tapesOf(shown.map { it.first })
-        return answer(found, shown.map { (one, person, by) -> Answers.call(one, calls.name(one), person, tapes[one.id], by) }, calls.seen(ask))
+        return answer(found, shown.map { (one, person, by) -> Answers.call(one, calls.name(one), company(one.phone, person), person, tapes[one.id], by) }, calls.seen(ask))
     }
 
     private fun recordings(): JSONObject {
@@ -178,11 +199,20 @@ private class Search(private val context: Context, private val read: Reader, pri
         val tapes = calls.recordings(ask, phones, names)
         fun person(phone: String?, name: String?): Person? = near.firstOrNull { phone != null && phone in it.phones }
             ?: near.firstOrNull { name != null && Called.of(it.name).whole == Called.of(name).whole }
-        val rows = tapes.rows.map { (tape, call) -> Answers.tape(tape, call, call?.let { calls.name(it) }, person(call?.phone ?: tape.phone, call?.name ?: tape.name)) }
-        val answer = answer(found, rows, calls.seenTapes(ask), tapes.why)
-        tapes.call?.let { answer.put("call", Answers.call(it, calls.name(it), person(it.phone, it.name), null)) }
+        val rows = tapes.rows.map { (tape, call) ->
+            val mine = person(call?.phone ?: tape.phone, call?.name ?: tape.name)
+            val phone = call?.phone?.ifEmpty { null } ?: tape.phone ?: tape.name?.let { people.phones(it).firstOrNull() }
+            Answers.tape(tape, call, call?.let { calls.name(it) }, company(phone.orEmpty(), mine), mine)
+        }
+        val answer = answer(found, rows, tapes.seen, tapes.why)
+        tapes.call?.let { call ->
+            val mine = person(call.phone, call.name)
+            answer.put("call", Answers.call(call, calls.name(call), company(call.phone, mine), mine, null))
+        }
         return answer
     }
+
+    private fun company(phone: String, person: Person?): String? = if (person != null) person.company else people.company(phone)
 
     private fun <T> each(phone: (T) -> String, find: (Set<String>?, Needles, Set<String>) -> List<T>): Pair<List<Person>, List<Triple<T, Person?, String?>>> {
         val rows = ArrayList<Triple<T, Person?, String?>>()
