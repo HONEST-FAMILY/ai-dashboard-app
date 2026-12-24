@@ -14,8 +14,8 @@ android {
         applicationId "com.honestfamily.dashboard"
         minSdk 26
         targetSdk 34
-        versionCode 24
-        versionName "5.0"
+        versionCode 25
+        versionName "6.0"
         buildConfigField 'String', 'WEB_BASE', "\"${testWeb ?: 'https://dashboard.honest-family.com'}\""
         buildConfigField 'String', 'API_BASE', "\"${testApi ?: 'https://api.dashboard.honest-family.com/api'}\""
         buildConfigField 'String', 'WATCH_APK_URL', "\"${testWatchApk ?: 'https://github.com/HONEST-FAMILY/ai-dashboard-app/releases/download/latest/ai-dashboard-watch.apk'}\""
