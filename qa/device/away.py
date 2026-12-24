@@ -48,7 +48,7 @@ tap(yes)
 check("허용을 누르면 제한이 풀림", until(is_free, 8), shell("dumpsys deviceidle whitelist | tail -3"))
 time.sleep(1.5)
 shot("w1_settings")
-check("설정에 '배터리 제한 없음'이 보임", find("배터리 제한 없음") and "폰 마이크로 듣고 있어요" in state(), texts())
+check("설정에 '배터리 제한 없음'이 보임", find("배터리 제한 없음") and phase() == "waiting", texts())
 home()
 time.sleep(2)
 
