@@ -8,6 +8,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -120,6 +121,11 @@ class LookProbe : ContentProvider() {
         put("date", at)
         put("type", type)
         put("read", 1)
+        open(this)
+    }
+
+    private fun open(values: ContentValues) {
+        if (Build.VERSION.SDK_INT >= 37) values.put("restricted", false)
     }
 
     private fun call(one: JSONObject) = ContentValues().apply {
@@ -168,6 +174,7 @@ class LookProbe : ContentProvider() {
             put("m_type", one.optInt("kind", if (out) 128 else 132))
             put("read", 1)
             put("ct_t", "application/vnd.wap.multipart.related")
+            open(this)
             one.optString("sub").takeIf { it.isNotEmpty() }?.let {
                 put("sub", String(it.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1))
                 put("sub_cs", 106)
@@ -217,7 +224,7 @@ class LookProbe : ContentProvider() {
                         .withValue(ContactsContract.RawContacts.AGGREGATION_MODE, if (quick) ContactsContract.RawContacts.AGGREGATION_MODE_DISABLED else ContactsContract.RawContacts.AGGREGATION_MODE_DEFAULT)
                         .withYieldAllowed(true).build()
                 )
-                one.optString("name").takeIf { it.isNotEmpty() }?.let { add(StructuredName.CONTENT_ITEM_TYPE, StructuredName.DISPLAY_NAME to it) }
+                one.optString("name").takeIf { it.isNotEmpty() }?.let { add(StructuredName.CONTENT_ITEM_TYPE, StructuredName.DISPLAY_NAME to it, StructuredName.GIVEN_NAME to it) }
                 texts(one.optJSONArray("phones")).forEach { add(Phone.CONTENT_ITEM_TYPE, Phone.NUMBER to it, Phone.TYPE to Phone.TYPE_MOBILE) }
                 one.optString("nickname").takeIf { it.isNotEmpty() }?.let { add(Nickname.CONTENT_ITEM_TYPE, Nickname.NAME to it) }
                 one.optString("org").takeIf { it.isNotEmpty() }?.let { add(Organization.CONTENT_ITEM_TYPE, Organization.COMPANY to it, Organization.TITLE to one.optString("title").ifEmpty { null }) }

@@ -76,6 +76,8 @@ PEOPLE = [
     ("Kim Dana", "010-2345-0029", {}), ("LK건설 소장님", "010-2345-0030", {}), ("백승아", "010-2345-0031", {}), ("백승하", "010-2345-0032", {}),
     ("남궁민재", "010-2345-0033", {}), ("조은별", "010-2345-0034", {}), ("노을빛 스튜디오", "010-2345-0035", {}), ("문가람", "010-2345-0036", {}),
     ("배수빈", "010-2345-0037", {}), ("전하율", "010-2345-0038", {}), ("하늘 어린이집", "02-345-0039", {}), ("구본아", "010-2345-0040", {}),
+    ("이서진 대리", "010-2345-0041", {}), ("이안나", "010-2345-0042", {"org": "새벽유통", "title": "대리"}), ("이강산 과장", "010-2345-0043", {}), ("문하온", "010-2345-0044", {"org": "모래시계", "title": "팀장"}),
+    ("서이든", "010-2345-0045", {"org": "달빛서점", "title": "대표이사"}), ("강하람 교수", "010-2345-0046", {}), ("한빛은행 성수 최유리 계장", "010-2345-0047", {}), ("성수 부동산 양실장", "010-2345-0048", {}),
 ]
 PHONE = {name: re.sub(r"^\+82 ?", "0", phone).replace("-", "") for name, phone, _ in PEOPLE}
 SAYS = [
@@ -89,6 +91,10 @@ SAYS = [
 ]
 LONG = "계약 조건을 정리해 드립니다.\n" + "\n".join(f"{i}. 항목 {i}번은 {i * 1000:,}원이며 {i}일 안에 처리합니다." for i in range(1, 121))
 HUGE = "가나다라마바사아자차카타파하 " * 1500
+STRANGERS = [
+    {"phone": "01077770001", "text": "안녕하세요 모래시계 노대리입니다.\n시안 확인 부탁드려요", "at": NOW - 40 * MIN - 5000, "type": 1},
+    {"phone": "01077770002", "text": "한빛은행 최유리 계장입니다.\n번호가 바뀌었어요", "at": NOW - 3 * DAY - 7000, "type": 1},
+]
 
 
 def jpeg(width, height, color, turn=1, mark=True):
@@ -109,7 +115,7 @@ def letters():
         text = SAYS[i % len(SAYS)] if i % 25 else LONG
         sender = "15881234" if text.startswith("[Web발신]") else PHONE[name]
         rows.append({"phone": sender, "text": text + (f" {i}" if text in ("네", "ㅇㅇ 알겠어") else ""), "at": NOW - 10 * MIN - i * 97 * MIN - rnd.randrange(50_000), "type": 2 if i % 4 == 3 and sender != "15881234" else 1})
-    return rows
+    return rows + STRANGERS
 
 
 def norm(name):
@@ -212,10 +218,10 @@ def reading(texts, pack):
     a, b, c = got["data"]["answers"]
     rows = a["rows"] + b["rows"] + c["rows"]
     rows = list({r["ref"]: r for r in rows}.values())
-    check("문자 200통이 글자까지 같음", not same_texts(rows, texts, pack), same_texts(rows, texts, pack)[:3])
+    check(f"문자 {len(texts)}통이 글자까지 같음", not same_texts(rows, texts, pack), same_texts(rows, texts, pack)[:3])
     check("최근 것부터 줌", all(x["at"] >= y["at"] for part in (a, b, c) for x, y in zip(part["rows"], part["rows"][1:])))
     kinds = {k: sum(r["kind"] == k for r in rows) for k in ("sms", "mms", "chat", "notice")}
-    check("종류마다 개수가 맞음", kinds == {"sms": 200, "mms": 6, "chat": 3, "notice": 0}, kinds)
+    check("종류마다 개수가 맞음", kinds == {"sms": len(texts), "mms": 6, "chat": 3, "notice": 0}, kinds)
     of = {r["at"] // 1000: r for r in rows if r["kind"] != "sms"}
     sec = lambda minute: (NOW - minute * MIN) // 1000
     one = of.get(sec(7), {})
@@ -233,7 +239,7 @@ def reading(texts, pack):
     check("삼성 채팅+", chat.get("text") == "채팅+로 온 글이에요\n줄도 바꿨어요" and chat.get("kind") == "chat" and chat.get("ref", "").startswith("im:"), chat)
     check("두 곳에 있는 글은 한 번만", sum(r["text"] == texts[4]["text"] and r["phone"] == texts[4]["phone"] for r in rows) == 1)
     check("모든 칸이 있음", all(set(r) >= {"ref", "kind", "way", "at", "phone", "name", "person", "text", "cut", "pictures", "others"} for r in rows))
-    check("살펴본 개수", a["seen"]["count"] + b["seen"]["count"] == 209 and a["seen"]["newest"] == NOW - 100_000 and a["seen"].get("held") is True, (a["seen"], b["seen"]))
+    check("살펴본 개수", a["seen"]["count"] + b["seen"]["count"] == len(texts) + 9 and a["seen"]["newest"] == NOW - 100_000 and a["seen"].get("held") is True, (a["seen"], b["seen"]))
     return rows
 
 
@@ -243,8 +249,8 @@ def picking(texts):
     check("낱말로 찾기", len(got["rows"]) == min(50, len(want)) and all("은행" in r["text"] for r in got["rows"]), (len(got["rows"]), len(want)))
     got = ask("messages", words=["견적서 사진", "없는말"], limit=5)
     check("띄어쓰기 없이도 찾고 사진 문자 안에서도 찾음", [r["kind"] for r in got["rows"]][:1] == ["mms"] and len(got["rows"]) == 1, got["rows"][:1])
-    got = ask("messages", who=who("한빛은행"), way="in", limit=3)
-    check("연락처에 없는 곳은 글에서 찾음", not got["people"] and len(got["rows"]) == 3 and all(r["by"] == "text" for r in got["rows"]), (got["people"], [r.get("by") for r in got["rows"]]))
+    got = ask("messages", who=who("새벽택배"), way="in", limit=3)
+    check("연락처에 없는 곳은 글에서 찾음", not got["people"] and len(got["rows"]) == 3 and all(r["by"] == "text" and "새벽택배" in r["text"] for r in got["rows"]), (got["people"], [r.get("by") for r in got["rows"]]))
     got = ask("messages", words=["절대없는말"], **{"from": NOW - DAY})
     check("없으면 none 과 본 개수", got["status"] == "none" and got["rows"] == [] and got["seen"]["count"] > 5 and got["why"] is None, got)
     lone = [t for t in texts if NOW - 2 * DAY <= t["at"] <= NOW - DAY]
@@ -257,6 +263,52 @@ def picking(texts):
     check("보낸 것만", sent and all(r["way"] == "out" for r in sent) and len(sent) == sum(t["type"] == 2 for t in texts) + 2, len(sent))
     got = ask("messages", limit=1)
     check("방금 온 것 하나", len(got["rows"]) == 1 and got["rows"][0]["at"] == NOW - 100_000, got["rows"])
+
+
+def places(texts):
+    day = {"from": NOW - 4 * DAY, "to": NOW - 3 * DAY}
+    clerk = "한빛은행 성수 최유리 계장"
+    want = sorted(t["text"] for t in texts if day["from"] <= t["at"] <= day["to"] and t["type"] == 1 and ("은행" in t["text"] or t["phone"] == PHONE[clerk]))
+    for label, more in (("", {}), (", 낱말까지 은행이어도", {"words": ["은행"]})):
+        got = ask("messages", who=who("은행"), way="in", limit=20, **day, **more)
+        mine = [r for r in got["rows"] if r["person"] is not None]
+        others = [r for r in got["rows"] if r["person"] is None]
+        check(f"어제 은행에서 온 문자: 은행 사람과 은행 알림을 함께{label}", [p["name"] for p in got["people"]][:1] == [clerk] and sorted(r["text"] for r in got["rows"]) == want and len(mine) == 1 and mine[0]["phone"] == PHONE[clerk]
+              and {r["phone"] for r in others} == {"15881234", "01077770002"} and all(r["by"] == "text" for r in others), ([(p["name"], p["score"]) for p in got["people"]], [(r["phone"], r.get("by"), r["person"], r["text"][:14]) for r in got["rows"]], len(want)))
+    got = ask("messages", who=who("최유리 계장"), limit=5, **{"from": NOW - 3 * DAY - HOUR, "to": NOW - 3 * DAY})
+    check("사람은 있는데 그때 온 글이 없으면 글에서 한 번 더", got["status"] == "ok" and [p["name"] for p in got["people"]] == [clerk] and [(r["phone"], r["by"], r["person"]) for r in got["rows"]] == [("01077770002", "text", None)], got)
+    got = ask("messages", who=who("최유리 계장"), limit=5, **{"from": NOW - 4 * DAY, "to": NOW - 3 * DAY - HOUR})
+    check("사람 글이 있으면 그것만", got["rows"] and all(r["person"] == got["people"][0]["id"] and "by" not in r for r in got["rows"]), got["rows"])
+    got = ask("messages", who=who("택배 기사님"), way="in", limit=2)
+    check("택배 기사님은 택배 글로", len(got["rows"]) == 2 and all("택배" in r["text"] for r in got["rows"]), got["rows"])
+
+
+def called(tapes):
+    want = {
+        "이 대리": ["이서진 대리", "이안나"], "이대리님": ["이서진 대리", "이안나"], "오 과장": ["오지훈 과장"], "김 대리님": ["김휘균 대리"], "문 팀장님": ["문하온"], "서 대표님": ["서이든"],
+        "강 교수님": ["강하람 교수"], "양 실장님": ["성수 부동산 양실장"], "이 대표님": ["이도현 대표님"], "윤 사장님": ["윤재호 사장님"],
+    }
+    wrong = []
+    for said, names in want.items():
+        got = ask("contacts", who=who(said))["people"]
+        if [p["name"] for p in got if p["score"] >= 0.9] != names or any(p["score"] != 0.96 for p in got if p["score"] >= 0.9):
+            wrong.append((said, names, [(p["name"], p["score"], p["last"]) for p in got]))
+    check(f"성과 직함 {len(want)}가지로 사람 찾기", not wrong, wrong)
+    got = ask("contacts", who=who("이 대리"))
+    check("성만 같고 직함이 다른 사람은 넣지 않음", got["status"] == "ok" and not {p["name"] for p in got["people"]} & {"이강산 과장", "이도현 대표님", "이도연"}, [(p["name"], p["score"]) for p in got["people"]])
+    got = ask("contacts", who=who("강 대리"))["people"]
+    check("직함까지 같은 사람이 없으면 성이 같은 사람을 낮은 점수로", {p["name"] for p in got if p["score"] == 0.64} == {"강채원", "강하람 교수"} and all(p["score"] < 0.9 for p in got), [(p["name"], p["score"]) for p in got])
+    got = ask("contacts", who=who("새벽유통 이 대리"))["people"]
+    check("회사까지 말하면 그 사람이 앞", [(p["name"], p["score"]) for p in got][:2] == [("이안나", 0.96), ("이서진 대리", 0.9)], [(p["name"], p["score"]) for p in got])
+    got = ask("contacts", who=who("가온테크 과장님"))["people"]
+    check("회사와 직함으로", [(p["name"], p["score"]) for p in got][:2] == [("정민수", 0.96), ("김휘균 대리", 0.9)], [(p["name"], p["score"]) for p in got])
+    got = ask("messages", who=who("이 대리"), limit=2)
+    ids = {p["id"] for p in got["people"][:2]}
+    check("이 대리 두 사람의 문자를 다 줌", {r["person"] for r in got["rows"]} == ids and len(ids) == 2, [(r["name"], r["text"][:10]) for r in got["rows"]])
+    got = ask("messages", who=who("노 대리님"), limit=3)
+    check("연락처에 없는 노 대리님은 글에서도 찾음", [r["text"] for r in got["rows"] if r.get("by") == "text"] == [STRANGERS[0]["text"]] and all(p["score"] < 0.9 for p in got["people"]), ([(p["name"], p["score"]) for p in got["people"]], [(r["phone"], r.get("by")) for r in got["rows"]]))
+    got = ask("recordings", who=who("김 대리님"), limit=1)
+    check("성과 직함으로 통화 녹음", got["rows"] and got["rows"][0]["at"] == tapes["talk"][0] and got["rows"][0]["name"] == "김휘균 대리", got)
 
 
 def people(texts):
@@ -322,7 +374,7 @@ def talking(tapes, calls):
     size = os.path.getsize(HERE + "/look/call.m4a")
     check("녹음 원본", source.get("real") == size == source.get("size") and source.get("mime", "").startswith("audio/") and pull("source") == open(HERE + "/look/call.m4a", "rb").read(), source)
     fresh = {"phone": PHONE["강채원"], "at": int(time.time() * 1000) - 45_000, "sec": 40, "type": 2, "name": "강채원"}
-    probe("fill", {"calls": [fresh]})
+    info("방금 끊은 통화 넣기", probe("fill", {"calls": [fresh]}))
     got = ask("recordings", who=who("강채원"), limit=1)
     check("방금 끊은 통화는 writing", got["status"] == "none" and got["why"] == "writing" and got["call"]["at"] == fresh["at"], got)
 
@@ -337,7 +389,7 @@ def pictures(shots, papers):
     check("카메라만", len(got["rows"]) == 2 and all(r["album"] == "camera" and r["folder"] == "Camera" for r in got["rows"]), got["rows"])
     camera = {r["name"]: r for r in got["rows"]}
     got = ask("photos", words=["카톡"], limit=10)
-    check("카톡 사진", [r["folder"] for r in got["rows"]] == ["KakaoTalk"], got["rows"])
+    check("카톡 사진", {r["name"] for r in got["rows"]} == {"1766550000000.jpg", "Screenshot_20261224_120000_KakaoTalk.jpg"}, got["rows"])
     turned = camera.get("20261224_111500.jpg", {"ref": "img:0"})
     got = look({"what": "open", "ref": turned["ref"]})
     raw = pull("file_a1")
@@ -419,8 +471,9 @@ def strange(texts):
     info("store 줄", store[-2:])
     info("perms 줄", perms[-2:])
     week = [t for t in texts if t["at"] > NOW - 7 * DAY]
-    check("store 줄", len(store) >= 2 and store[-1]["sms"] == len(week) and store[-1]["mms"] == 6 and store[-1]["chat"] == 4 and store[-1]["im_cols"].startswith("_id,thread_id,address,body,date") and store[-1]["newest_h"] == 0 and store[-1].get("app"), store[-1:])
-    check("채팅+를 못 읽으면 까닭을 남김", store[-2].get("im_why") and "im_cols" not in store[-2], store[-2:-1])
+    full = [x for x in store if "im_cols" in x][-1:]
+    check("store 줄", full and full[0]["sms"] == len(week) and full[0]["mms"] == 6 and full[0]["chat"] == 4 and full[0]["im_cols"].startswith("_id,thread_id,address,body,date") and full[0]["newest_h"] == 0 and full[0].get("app"), (full, len(week)))
+    check("채팅+를 못 읽으면 까닭을 남김", any(x.get("im_why") and "im_cols" not in x for x in store), store[-3:])
     check("perms 줄", perms and set(perms[-1]) >= set(KINDS) | {"blocked"} and all(perms[-1][k] is True for k in KINDS), perms[-1:])
     leak = [x for x in lines if x["event"] in ("store", "perms", "look") and any(n in json.dumps(x, ensure_ascii=False) for n in ("0102345", "김휘균", "은행"))]
     check("기록에 내용, 이름, 번호가 없음", not leak, leak[:1])
@@ -459,20 +512,29 @@ def lost_threads():
     check("대화 목록이 비어도 단체 문자", len(group) == 1, group)
 
 
+def crowded(at):
+    family, first, second = "김이박최정강조윤장임한오서신권황안송류홍", "민서지하도예준소수현유가은태윤재승우나라채원", "준서연우진현아율호빈영희석훈린경미선주은"
+    return family[at % len(family)] + first[at // 7 % len(first)] + second[at // 3 % len(second)] + (" 과장" if at % 9 == 0 else "")
+
+
 def speed():
-    made = probe("crowd", {"people": 5000, "letters": 30000, "photos": 1000, "now": NOW}, 900)
+    made = filled("crowd", {"people": 5000, "letters": 30000, "photos": 1000, "now": NOW}, 900)
     info("5,000명 3만 통 넣기", made)
     info("문자가 있는 곳", probe("threads"))
     time.sleep(5)
     quick("5,000명 3만 통에서도")
     got = ask("messages", who=who("김휘균"), limit=5)
     check("많아도 바로 그 사람", got["people"][0]["name"] == "김휘균 대리" and any(r["person"] == got["people"][0]["id"] for r in got["rows"]), [(p["name"], p["score"]) for p in got["people"]])
+    got = ask("contacts", who=who("김 과장"))["people"]
+    check("김 과장이 스물여덟이어도 가장 최근에 연락한 사람부터", [p["name"] for p in got] == [crowded(at) for at in range(0, 1080, 180)] and all(p["score"] == 0.96 for p in got), ([(p["name"], p["score"], p["last"]) for p in got], [crowded(at) for at in range(0, 1080, 180)]))
 
 
 JOBS = {
     "사람 문자": [{"what": "messages", "who": who("김휘균"), "limit": 5}], "방금 온 문자": [{"what": "messages", "limit": 1, "way": "in"}],
     "낱말": [{"what": "messages", "words": ["은행"], "limit": 20}], "없는 낱말": [{"what": "messages", "words": ["절대없는말"], "limit": 20}],
-    "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("한빛은행"), "limit": 20}],
+    "연락처": [{"what": "contacts", "who": who("박소율 실장")}], "연락처에 없는 이름": [{"what": "messages", "who": who("새벽택배"), "limit": 20}],
+    "사람과 글을 함께": [{"what": "messages", "who": who("은행"), "limit": 20}], "성과 직함": [{"what": "messages", "who": who("이 대리"), "limit": 5}],
+    "흔한 성과 직함": [{"what": "messages", "who": who("김 과장"), "limit": 5}], "성만 같은 사람이 많을 때": [{"what": "messages", "who": who("김 교수님"), "limit": 5}],
     "비슷한 이름": [{"what": "contacts", "who": who("김히균")}],
     "넷을 한꺼번에": [{"what": "messages", "who": who("김휘균"), "limit": 5}, {"what": "calls", "who": who("김휘균"), "limit": 5}, {"what": "recordings", "who": who("김휘균"), "limit": 1}, {"what": "contacts", "who": who("김휘균")}],
 }
@@ -497,14 +559,23 @@ def safely(name, work, *args):
         check(name, False, traceback.format_exc()[-1500:])
 
 
+def filled(method, data, wait):
+    shell(f"appops set {APP} READ_RESTRICTED_MESSAGES allow")
+    made = probe(method, data, wait)
+    said = shell(f"appops set {APP} READ_RESTRICTED_MESSAGES default; appops get {APP} READ_RESTRICTED_MESSAGES")
+    info("문자 넣기를 마치고 되돌림", said)
+    return made
+
+
 def prepare():
     ready()
     probe("chat", {"mode": "ok"})
     texts, pack = small()
     tapes, calls, shots, papers = media()
     calls += [{"phone": PHONE[PEOPLE[i % 40][0]], "at": NOW - 6 * HOUR - i * 173 * MIN, "sec": 0 if i % 5 in (3, 4) else 20 + i, "type": [1, 2, 1, 3, 5][i % 5], "name": PEOPLE[i % 40][0]} for i in range(55)]
-    made = probe("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE], "sms": texts, "calls": calls, **pack}, 300)
+    made = filled("fill", {"contacts": [{"name": n, "phones": [p], **more} for n, p, more in PEOPLE], "sms": texts, "calls": calls, **pack}, 300)
     info("넣기", made)
+    info("앱이 볼 수 있는 것", {k[-40:]: v[:24] for k, v in probe("threads").items()})
     time.sleep(3)
     return texts, pack, tapes, calls, shots, papers
 
@@ -520,6 +591,8 @@ if __name__ == "__main__":
     safely("고르기", picking, texts)
     safely("사람", people, texts)
     safely("통화", talking, tapes, calls)
+    safely("성과 직함", called, tapes)
+    safely("곳", places, texts)
     safely("사진과 파일", pictures, shots, papers)
     safely("이상한 곳", strange, texts)
     safely("권한", denied)
