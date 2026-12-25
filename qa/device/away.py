@@ -177,7 +177,7 @@ def killed_as_assistant():
 @scene
 def record():
     seen = until(lambda: log("listening"), 60, 2)
-    check("듣기 기록이 서버로 감", seen and seen[0]["app"] == "6.0" and seen[0]["os"] == "17", seen and {k: v for k, v in seen[0].items() if k != "rows"})
+    check("듣기 기록이 서버로 감", seen and seen[0]["app"] == "7.0" and seen[0]["os"] == "17", seen and {k: v for k, v in seen[0].items() if k != "rows"})
     every = rows()
     kinds = sorted({r["event"] for r in every})
     info("기록 종류", kinds)

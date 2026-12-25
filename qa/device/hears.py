@@ -40,6 +40,7 @@ def talk(name, sound):
         if t.woke:
             t.say(sound, once=True)
         t.end(spare=0.6)
+        until(lambda: t.turns() or row(t), 8, 0.4)
         if t.turns() or row(t).get("move"):
             break
         info("폰이 말을 못 들어 한 번 더", [sound, t.marks, row(t), ear(t.since)])
@@ -88,6 +89,18 @@ def about_music():
     music(False)
     check("'다음 곡'은 폰이 알아듣거나, 아니면 서버로 감", all((s[2] == "next" and not s[1]) or (not s[2] and s[1] == 1) for s in seen), seen)
     check("네 번 가운데 두 번 넘게 폰이 바로 알아들음", sum(s[2] == "next" for s in seen) >= 2, seen)
+
+
+@scene
+def play_in_quiet():
+    music(False)
+    seen = []
+    for n in range(3):
+        t = talk(f"h7_play{n}", "e_play")
+        r, early, drop = row(t), log("early", t.since), log("drop", t.since)
+        seen.append([len(t.turns()), r.get("move"), r.get("move_ms"), r.get("early"), len(early), len(drop), "say_tomorrow" in t.said, ear(t.since)])
+        info("조용할 때 '노래 틀어 줘' [서버로 간 수, 폰이 한 일, 걸린 ms, 미리 보낸 것, 서버가 받은 것, 버린 것, 답을 읽었나, 귀]", seen[-1])
+    check("조용할 때 '노래 틀어 줘'는 폰이 하고, 미리 보낸 것은 버려서 두 번 하지 않음", sum(s[1] == "play" for s in seen) >= 2 and all((s[1] == "play" and not s[0] and s[4] == s[5] and not s[6]) or (not s[1] and s[0] == 1) for s in seen), seen)
 
 
 @scene

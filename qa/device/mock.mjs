@@ -182,7 +182,7 @@ post({kind:"page",had,path:location.pathname+location.search,bridge:typeof windo
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
 const shown = (turn) => {
-  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, got, did, ...rest } = turn;
+  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, got, did, voiceMs, ...rest } = turn;
   if (look) return { ...rest, status: "look", kind: null, heard: "어제 은행에서 온 문자 뭐야?", clip: null, say: null, items: [], change: null, order: null, do: null, listen_ms: 0, look };
   if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, do: null, listen_ms: 0 };
   return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
@@ -192,7 +192,7 @@ const makeTurn = (step, f, change = null, held = null) => {
   const plan = typeof step === "string" ? { kind: step } : step;
   const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f, found: held?.got });
   const id = held ? held.id : ++turnNo;
-  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ...(plan.listen_ms === undefined ? {} : { listen_ms: plan.listen_ms }), ready: Date.now() + (plan.thinking || 0) };
+  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ...(plan.listen_ms === undefined ? {} : { listen_ms: plan.listen_ms }), voiceMs: plan.voice ?? 600, ready: Date.now() + (plan.thinking || 0) };
   if (f.late === "1") turn.listen_ms = 0;
   if (turn.change) talks.get(talkId).change = turn.change.id;
   turns.set(id, turn);
@@ -220,7 +220,7 @@ async function tell(res, f, turn) {
   if (!words) return res.end();
   note({ kind: "speech", id: turn.id, mode: speech, part: aloud ? "aloud" : null, stream: true });
   if (speech === "none" || limit) return res.end();
-  if (speech === "slow") await wait(9000); else await wait(600);
+  if (speech === "slow") await wait(9000); else await wait(turn.voiceMs ?? 600);
   return pour(res, pcm(aloud ? turn.aloudWav : turn.wav));
 }
 const texts = (b) => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null).map(([k, v]) => [k, String(v)]));
