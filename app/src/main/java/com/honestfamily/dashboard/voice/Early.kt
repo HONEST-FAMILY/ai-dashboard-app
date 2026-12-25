@@ -39,6 +39,39 @@ class Early(val clientId: String) {
     }
 }
 
+class Lane<T : Any> {
+    private var live: T? = null
+    private var over = false
+
+    @get:Synchronized
+    var round = 0
+        private set
+
+    @Synchronized
+    fun put(mine: Int, sent: T): Boolean {
+        if (over || round != mine) return false
+        live = sent
+        return true
+    }
+
+    @Synchronized
+    fun next(): T? {
+        round++
+        return take()
+    }
+
+    @Synchronized
+    fun end(mine: Int = round, first: () -> Unit = {}): Boolean {
+        if (over || round != mine) return false
+        over = true
+        first()
+        return true
+    }
+
+    @Synchronized
+    fun take(): T? = live.also { live = null }
+}
+
 class Answers(
     private val start: (() -> Unit) -> Unit,
     private val hungMs: Long = HUNG_MS,

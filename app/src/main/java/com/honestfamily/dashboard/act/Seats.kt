@@ -1,6 +1,8 @@
 package com.honestfamily.dashboard.act
 
 import android.content.Context
+import android.content.Intent
+import com.honestfamily.dashboard.voice.VoiceSettingsActivity
 import org.json.JSONObject
 
 interface MoveShelf {
@@ -18,6 +20,10 @@ object Seats {
 
         override fun able(): Map<String, String> = emptyMap()
     }
+
+    fun can(context: Context): String = ""
+
+    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra("acts", true)
 
     fun ear(context: Context): MoveEar = object : MoveEar {
         override fun ready() = Unit

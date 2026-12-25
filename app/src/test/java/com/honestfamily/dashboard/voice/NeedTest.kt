@@ -23,6 +23,15 @@ class NeedTest {
     }
 
     @Test
+    fun `switches for doing things are apart from what may be read`() {
+        assertEquals(listOf(Need("overlay"), Need("titles"), Need("alarms")), of("overlay", "titles", "alarms"))
+        assertEquals(listOf(Need("calls", listOf("calls")), Need(Need.DIAL)), of("calls", Need.act("calls")))
+        assertEquals(listOf(Need(Need.DIAL)), of("calls", Need.DIAL) { it == "calls" })
+        assertEquals("overlay", Need.act("overlay"))
+        assertEquals(Need("overlay"), Need.together(of("overlay", "titles")))
+    }
+
+    @Test
     fun `more than three are asked together`() {
         assertEquals(
             listOf(Need(Need.PHONE, listOf("contacts", "messages", "calls")), Need("voice")),
