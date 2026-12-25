@@ -11,7 +11,7 @@ overlay(True)
 
 def plan():
     if MORE:
-        return sorted((one for one in BOOK if one.startswith("m")), key=lambda one: (one[-1], int(one[1:].split("_")[0])))
+        return sorted((one for one in BOOK if one.startswith(("m", "f"))), key=lambda one: (one[-1], one[0], int(one[1:].split("_")[0])))
     asked = [f"o{k}_{i}" for k in range(7) for i in range(4)]
     return asked + sorted((one for one in BOOK if one.startswith("h")), key=lambda one: int(one[1:])) if KIND in ("quiet", "still") else asked
 
@@ -31,7 +31,7 @@ def ready():
 
 def once(name, nth):
     ready()
-    text, joined = BOOK[name], int(name[-1]) >= 2 if name[0] in "om" else False
+    text, joined = BOOK[name], int(name[-1]) >= 2 if name[0] in "omf" else False
     before, since = loudness(), up()
     t = Chat(f"n_{KIND}_{name}", "ignored")
     with Street("quiet" if KIND == "still" else KIND, nth, t.rec) as street:

@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [wrong-quiet_more, wrong-road_more]
+        part: [act_whole, speed-quiet, speed-wind, speed-road, speed-loop, speed-song, wrong-quiet, wrong-still, wrong-wind, wrong-road, wrong-song, wrong-quiet_more, wrong-wind_more, wrong-road_more, wrong-song_more]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
