@@ -8,7 +8,7 @@ import kotlin.math.max
 class MoveGraph private constructor(private val parts: List<IntArray>) {
     constructor(phrases: List<List<String>>, rules: JSONObject?, around: JSONObject?) : this(drawn(phrases, rules, around))
 
-    class Costs(val each: FloatArray, val other: Float, val silence: Float, val steps: Int)
+    class Costs(val each: FloatArray, val before: FloatArray, val after: FloatArray, val other: Float, val silence: Float, val steps: Int)
 
     private class Key(val row: IntArray) {
         private val hash = row.contentHashCode()
@@ -31,6 +31,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
     private class Draft(rules: JSONObject?, private val between: List<String>) {
         val said = ArrayList<Row>()
         val free = ArrayList<Row>()
+        private val heads = Row()
         private val same = lists(rules?.optJSONArray("same"))
         private val also = rules?.optJSONObject("also")
         private val tails = words(rules?.optJSONArray("tail")).toSet() + ASK
@@ -86,7 +87,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 val next = if (last) to else spot()
                 said[at].add(sound)
                 said[at].add(next)
-                if (!last) skip(from, next)
+                if (sounds.size - i - 1 >= CUT) skip(from, next)
                 at = next
             }
             return to
@@ -104,7 +105,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 kept.forEachIndexed { i, part ->
                     val last = i == kept.size - 1
                     path += if (last) "$part." else "$part "
-                    at = shared.getOrPut(path) { word(at, part, last, kept.size == 1) }
+                    at = shared.getOrPut(path) { word(at, part, last, kept.size == 1).also { heads.add(it) } }
                 }
                 skip(at, end)
             }
@@ -113,6 +114,9 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
 
         fun others(from: Int, chains: JSONArray): Int {
             val end = spot()
+            val head = spot()
+            for (i in 0 until heads.size) skip(heads.all[i], head)
+            say(head, ANYTHING, end)
             for (i in 0 until chains.length()) {
                 var at = from
                 for (words in lists(chains.optJSONArray(i), true)) {
@@ -182,6 +186,12 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
         var on = FloatArray(size) { NEVER }
         var fresh = FloatArray(size)
         val gap = FloatArray(size) { NEVER }
+        var began = IntArray(size)
+        var anew = IntArray(size)
+        val gapBegan = IntArray(size)
+        val gapEnded = IntArray(size)
+        val loud = FloatArray(steps)
+        val still = FloatArray(steps)
         val cost = FloatArray(LABELS)
         var silence = 0f
         var quiet = false
@@ -196,7 +206,6 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
             } else {
                 quiet = false
             }
-            used++
             var any = WORST
             for (i in 0 until KoreanSounds.COUNT) {
                 cost[i] = max(chances[row + i] - top, WORST)
@@ -206,29 +215,84 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
             cost[REST] = any
             for (i in 0 until size) {
                 var best = on[i]
+                var start = began[i]
                 val own = label[i]
                 val pay = if (own == FIRST) toll else 0f
                 for (a in offset[i] until offset[i + 1]) {
                     val j = before[a]
                     if (j < 0) {
-                        if (silence - pay > best) best = silence - pay
+                        if (silence - pay > best) {
+                            best = silence - pay
+                            start = used
+                        }
                     } else {
-                        if (gap[j] - pay > best) best = gap[j] - pay
-                        if (on[j] - pay > best && (label[j] != own || own >= FIRST)) best = on[j] - pay
+                        if (gap[j] - pay > best) {
+                            best = gap[j] - pay
+                            start = gapBegan[j]
+                        }
+                        if (on[j] - pay > best && (label[j] != own || own >= FIRST)) {
+                            best = on[j] - pay
+                            start = began[j]
+                        }
                     }
                 }
                 fresh[i] = best + cost[own]
+                anew[i] = start
             }
             val blank = cost[0]
-            for (i in 0 until size) gap[i] = (if (gap[i] > on[i]) gap[i] else on[i]) + blank
-            val old = on
-            on = fresh
-            fresh = old
+            for (i in 0 until size) {
+                if (on[i] >= gap[i]) {
+                    gap[i] = on[i]
+                    gapBegan[i] = began[i]
+                    gapEnded[i] = used
+                }
+                gap[i] += blank
+            }
+            on = fresh.also { fresh = on }
+            began = anew.also { anew = began }
             silence += blank
+            loud[used] = any
+            still[used++] = blank
         }
         val each = FloatArray(count + 1) { NEVER }
-        for (i in finals.indices) each[owner[i]] = max(each[owner[i]], max(on[finals[i]], gap[finals[i]]))
-        return Costs(each.copyOf(count), each[count], silence, used)
+        val from = IntArray(count + 1)
+        val to = IntArray(count + 1)
+        for (i in finals.indices) {
+            val spot = finals[i]
+            val who = owner[i]
+            if (on[spot] > each[who]) {
+                each[who] = on[spot]
+                from[who] = began[spot]
+                to[who] = used
+            }
+            if (gap[spot] > each[who]) {
+                each[who] = gap[spot]
+                from[who] = gapBegan[spot]
+                to[who] = gapEnded[spot]
+            }
+        }
+        val before = beside(used) { loud[it] to still[it] }
+        val after = beside(used) { loud[used - 1 - it] to still[used - 1 - it] }
+        return Costs(each.copyOf(count), FloatArray(count) { before[from[it]] }, FloatArray(count) { after[used - to[it]] }, each[count], silence, used)
+    }
+
+    private fun beside(steps: Int, at: (Int) -> Pair<Float, Float>): FloatArray {
+        val out = FloatArray(steps + 1) { NEVER }
+        val on = FloatArray(SHORT) { NEVER }
+        val gap = FloatArray(SHORT) { NEVER }
+        var silence = 0f
+        for (step in 0 until steps) {
+            val (loud, still) = at(step)
+            for (i in SHORT - 1 downTo 0) {
+                val come = if (i == 0) silence else max(on[i - 1], gap[i - 1])
+                val stay = if (i == SHORT - 1) max(on[i], gap[i]) else on[i]
+                gap[i] = max(gap[i], on[i]) + still
+                on[i] = max(stay, come) + loud
+            }
+            silence += still
+            out[step + 1] = max(on[SHORT - 1], gap[SHORT - 1]) - silence
+        }
+        return out
     }
 
     private class Reach(private val draft: Draft) {
@@ -265,6 +329,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
         private const val ANYTHING = "*"
         private const val SHORT = 3
         private const val LONG = 8
+        private const val CUT = 4
         private const val FIRST = KoreanSounds.COUNT
         private const val REST = FIRST + 1
         private const val LABELS = REST + 1
