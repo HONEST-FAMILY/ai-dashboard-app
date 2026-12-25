@@ -18,6 +18,7 @@ class EarProbe : BroadcastReceiver() {
         val app = context.applicationContext
         val key = intent.getStringExtra("key").orEmpty()
         val rounds = intent.getStringExtra("rounds")?.toInt() ?: 2
+        say(key, "begin")
         val hold = goAsync()
         thread {
             try {
@@ -42,6 +43,16 @@ class EarProbe : BroadcastReceiver() {
         val index = JSONArray(File(folder, "sounds.json").readText())
         val bytes = File(folder, "sounds.i16").readBytes()
         val memory = memory()
+        say(key, "files read, sounds ${index.length()}")
+        val meta = JSONObject(app.assets.open("voice/move/meta.json").bufferedReader().use { it.readText() })
+        repeat(4) {
+            val built = took { MoveGraph(all.map { it.words }, book.optJSONObject("rules"), meta.optJSONObject("around")) }
+            say(key, "graph $it ms ${built / 1000.0}")
+        }
+        val bare = KoreanMoveEar({ name -> app.assets.open("voice/move/$name").use { it.readBytes() } }) { null }
+        val model = took { bare.ready() }
+        bare.close()
+        say(key, "model alone ms ${model / 1000.0}")
         val ear = KoreanMoveEar.of(app)
         val first = took { ear.ready() }
         val again = took { ear.ready() }

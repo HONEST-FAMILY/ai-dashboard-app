@@ -26,10 +26,9 @@ shell("chmod -R 755 /data/local/tmp/ear")
 print("INFO copy |", shell(f"run-as {APP} sh -c 'mkdir -p files/ear no_backup && cp /data/local/tmp/ear/sounds.* files/ear/ && cp /data/local/tmp/ear/moves.json no_backup/ && ls -l files/ear no_backup'"))
 want = json.load(open(HERE + "/ear/sounds.json"))
 for turn in range(2):
-    shell(f"am force-stop {APP}")
     shell("logcat -c")
-    shell(f"am broadcast -f 0x10000020 -n {APP}/.act.EarProbe --es key t{turn} --es rounds 3")
-    end = time.time() + 240
+    print("INFO call |", shell(f"am broadcast -n {APP}/.act.EarProbe --es key t{turn} --es rounds 3").replace("\n", " / ")[:400], flush=True)
+    end = time.time() + 120
     while time.time() < end and f"t{turn} end" not in shell("logcat -d -s EarProbe:I"):
         time.sleep(3)
     lines = [l.split(f"t{turn} ", 1)[1] for l in shell("logcat -d -s EarProbe:I").splitlines() if f"t{turn} " in l]
@@ -48,6 +47,9 @@ for turn in range(2):
             for x in one:
                 if x["got"] != want[x["i"]]["mac"]:
                     print("INFO differs |", want[x["i"]]["text"], want[x["i"]]["cond"], "phone", x["got"], "mac", want[x["i"]]["mac"])
+    if not rows:
+        for l in [l for l in shell("logcat -d").splitlines() if "honestfamily" in l or "EarProbe" in l or "AndroidRuntime" in l or "DEBUG" in l][-40:]:
+            print("INFO log |", l[:300])
     print("PASS" if rows and len(rows) == 3 * len(want) else "FAIL", "turn", turn, len(rows))
 fatal = [l for l in shell("logcat -d").splitlines() if "FATAL" in l or "onnxruntime" in l.lower() and " E " in l]
 print("INFO fatal |", fatal[:5])
