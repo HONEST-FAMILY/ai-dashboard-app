@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.voice.VoiceCenter
@@ -84,6 +85,7 @@ class ClockService : Service() {
 
     private fun leave() {
         running = null
+        endedAt = SystemClock.elapsedRealtime()
         sound.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf(latest)
@@ -111,9 +113,14 @@ class ClockService : Service() {
         const val STOP = "com.honestfamily.dashboard.act.CLOCK_STOP"
         const val AGAIN = "com.honestfamily.dashboard.act.CLOCK_AGAIN"
 
+        private const val JUST_NOW_MS = 20_000L
+        @Volatile private var endedAt = 0L
+
         @Volatile
         var running: ClockService? = null
             private set
+
+        fun justEnded(): Boolean = running != null || (endedAt > 0 && SystemClock.elapsedRealtime() - endedAt < JUST_NOW_MS)
 
         fun ring(context: Context) {
             try {

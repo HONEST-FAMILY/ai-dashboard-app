@@ -39,7 +39,10 @@ object Clocks {
         val gone = when {
             all -> rows
             id != null -> rows.filter { it.isFor(id) }
-            else -> ringing(context).ifEmpty { listOfNotNull(rows.minByOrNull { it.at }) }
+            else -> ringing(context).ifEmpty {
+                if (ClockService.justEnded()) return true
+                listOfNotNull(rows.minByOrNull { it.at })
+            }
         }
         remove(context, gone)
         return gone.isNotEmpty()
