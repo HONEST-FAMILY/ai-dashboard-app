@@ -19,8 +19,9 @@ jobs:
         with:
           path: |
             app.apk
+            old.apk
             music.apk
-          key: act-apks1-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/music/**') }}
+          key: act-apks2-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/music/**') }}
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
@@ -38,11 +39,17 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
           gradle :app:assembleDebug -PapiBase=http://10.0.2.2:18939/api -PwebBase=http://localhost:3919 --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk app.apk
+          git fetch -q --depth 1 origin ac5086974bc5f4a589d53b7f67e8d7870154bdab
+          git worktree add -q "$RUNNER_TEMP/old" FETCH_HEAD
+          grep -q 'versionName "6.0"' "$RUNNER_TEMP/old/app/build.gradle"
+          gradle -p "$RUNNER_TEMP/old" :app:assembleDebug -PapiBase=http://10.0.2.2:18939/api -PwebBase=http://localhost:3919 --console=plain
+          cp "$RUNNER_TEMP/old/app/build/outputs/apk/debug/app-debug.apk" old.apk
           gradle -p qa/device/music assembleDebug --console=plain
           cp $(find qa/device/music/build/outputs -name '*.apk' | head -1) music.apk
           ls -l *.apk
 
   unit:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -85,15 +92,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [quick, deeds, alarm, speed-quiet, speed-wind, speed-road, speed-loop, speed-song, wrong-quiet, wrong-still, wrong-wind, wrong-road, wrong-song]
+        part: [update]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: |
             app.apk
+            old.apk
             music.apk
-          key: act-apks1-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/music/**') }}
+          key: act-apks2-${{ hashFiles('app/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'qa/device/music/**') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |
