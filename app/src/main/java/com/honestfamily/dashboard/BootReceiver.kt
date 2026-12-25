@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.honestfamily.dashboard.act.Clocks
 import com.honestfamily.dashboard.voice.VoiceNotices
 import com.honestfamily.dashboard.voice.VoicePrefs
 import com.honestfamily.dashboard.voice.VoiceService
@@ -13,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in ALARMS_LOST) {
             ReminderScheduler.restore(context)
+            Clocks.restore(context)
             ReminderWorker.keep(context)
             ReminderWorker.soon(context)
         }

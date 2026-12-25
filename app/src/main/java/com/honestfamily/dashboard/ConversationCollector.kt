@@ -56,8 +56,10 @@ object ConversationCollector {
     fun anyEnabled(context: Context): Boolean =
         isNotificationsEnabled(context) || isSmsEnabled(context) || isCallsEnabled(context)
 
-    fun setNotificationsEnabled(context: Context, enabled: Boolean) =
+    fun setNotificationsEnabled(context: Context, enabled: Boolean) {
         setEnabled(context, KEY_NOTIFICATIONS, null, enabled)
+        if (hasNotificationAccess(context)) ChatNotificationListener.settle(context)
+    }
 
     fun setSmsEnabled(context: Context, enabled: Boolean) =
         setEnabled(context, KEY_SMS, KEY_SMS_SINCE, enabled)

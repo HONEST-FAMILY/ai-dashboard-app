@@ -69,6 +69,15 @@
     <string name="voice_orders_title">최근에 말로 시킨 이슈</string>
     <string name="voice_more_settings">더 보기</string>
     <string name="voice_assistant_title">듣기가 꺼지면 스스로 켜기</string>
+    <string name="act_title">음악, 앱 열기, 전화</string>
+    <string name="act_overlay">다른 앱 위에 표시</string>
+    <string name="act_calls">전화 걸기</string>
+    <string name="act_titles">노래 제목 읽기</string>
+    <string name="act_guide">폰이 막아 뒀어요. 한 번만 풀면 돼요.\n1. 아래 ‘앱 정보 열기’를 눌러요\n2. 오른쪽 위 점 세 개 → ‘제한된 설정 허용’을 눌러요. 안 보이면 막힌 스위치를 한 번 눌러 보고 다시 와요\n3. 여기로 돌아와서 ‘켜기’를 눌러요</string>
+    <string name="act_clocks_title">맞춰 둔 알람과 타이머</string>
+    <string name="clock_stop">끄기</string>
+    <string name="clock_again">5분 뒤 다시</string>
+    <string name="clock_ring_title">알람과 타이머</string>
     <string name="voice_know_title">알아 두세요</string>
     <string name="voice_back">뒤로</string>
     <string name="voice_offer_title">말로 물어보고 시킬 수 있어요</string>
