@@ -42,6 +42,12 @@ def not_allowed_yet():
     check("알림을 누르면 열림", tap_note("시험 뮤직 열기") and until(lambda: opened(since, "qamusic:second"), 6, 0.3) and MUSIC in top(), [opened(since), top()])
     check("누른 알림은 사라짐", until(lambda: not open_note(), 5, 0.5) is not None, open_note())
     other_app()
+    since = up()
+    best = do([{"act": "session_search", "app": MUSIC, "query": "가을"}, LINK, {"act": "launch", "app": MUSIC}, {"act": "open", "url": "https://www.google.com/"}])
+    got = [(r["try"], r["result"]) for r in did(best)]
+    rows = open_note(5)
+    check("여는 길이 여럿이어도 막히면 가장 앞의 것이 알림에 남음", got == [(1, "blocked")] and len(rows) == 1 and tap_note("시험 뮤직 열기") and until(lambda: opened(since, "qamusic:second"), 6, 0.3), [got, rows, opened(since)])
+    other_app()
     two = do({"act": "launch", "names": ["그런앱", "시험뮤직"]})
     check("앱 열기도 허락이 없으면 blocked", ended(two) == ["blocked"], did(two))
     shell(f"am start -n {APP}/.MainActivity")
@@ -128,9 +134,9 @@ def from_locked():
     home()
     dark()
     since = up()
-    late = do(LINK, when="unlocked", for_s=4)
-    got = ended(late, 12)
-    check("때를 넘기면 timeout 이고 알림을 남김", got == ["timeout"] and open_note(5), [did(late), open_note()])
+    late = do([LINK, {"act": "launch", "app": SETTINGS}], for_s=4)
+    got = [(r["try"], r["result"]) for r in did(late, 12)]
+    check("때를 넘기면 timeout 이고 알림을 남김", got == [(0, "timeout")] and open_note(5), [did(late), open_note()])
     unlock()
     time.sleep(2)
     check("때를 넘긴 것은 저절로 열리지 않음", not opened(since), opened(since))
@@ -178,6 +184,22 @@ def youtube():
         check(f"유튜브 {name} 주소가 유튜브 앱에서 열림", got == ["ok"] and "youtube" in where, [did(one), where])
         info(f"유튜브 {name} 소리와 글", [loud(x, 0, 14), texts()[:14], shell("dumpsys media_session | grep -E 'package=|state=PlaybackState' | head -6")])
     back()
+
+
+@part
+def apps_change():
+    app = "com.google.android.youtube"
+    if "youtube" not in shell(f"pm list packages {app}"):
+        return
+    seen = []
+    for todo in ("disable-user --user 0", "enable --user 0"):
+        shell(f"pm {todo} {app}")
+        time.sleep(3)
+        talk(True)
+        time.sleep(1.2)
+        seen.append("youtube" in able().get("apps", "").split(","))
+        talk(False)
+    check("앱을 지우거나 새로 깔면 다음 말부터 바로 앎", seen == [False, True], seen)
 
 
 def in_call():

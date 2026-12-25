@@ -91,9 +91,16 @@ def by_word():
     check("'꺼 줘'로 울리던 둘 다 꺼지고 안 울린 것은 남음", got == ["ok"] and not [b for b in rows if b > stopped + 0.6] and [r["id"] for r in clocks()[0]] == ["t5"], [got, clocks()])
     check("꺼지면 음악이 이어짐", playing() == "sounding 0", music(since)[-4:])
     three = do({"act": "clock_stop"})
+    check("울림이 꺼진 바로 뒤에 늦게 온 '꺼 줘'는 다음에 울릴 것을 지우지 않음", ended(three) == ["ok"] and [r["id"] for r in clocks()[0]] == ["t5"], clocks())
+    time.sleep(21)
+    three = do({"act": "clock_stop"})
     check("울리는 것이 없으면 맞춰 둔 것을 지움", ended(three) == ["ok"] and clocks() == ([], []), clocks())
     four = do({"act": "clock_stop"})
     check("아무것도 없으면 no_session", ended(four) == ["no_session"], did(four))
+    ended(do(*[timer(f"many{n}-3b7d-4bad-9bdd-2b0d7b3dcb6d", 3600 + n, "가나다라마바사아자차카타파하" * 5) for n in range(30)]))
+    many = able().get("clocks", "")
+    check("서른 개를 맞춰도 보내는 값은 4000자를 안 넘음", len(clocks()[0]) == 30 and 0 < len(many) < 4000 and len(json.loads(many)) == 16, [len(clocks()[0]), len(many)])
+    off()
     no_music()
 
 
