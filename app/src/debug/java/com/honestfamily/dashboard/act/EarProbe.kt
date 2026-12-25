@@ -1,16 +1,20 @@
 package com.honestfamily.dashboard.act
 
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtSession
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
+import com.honestfamily.dashboard.voice.Onnx
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.concurrent.thread
 
 class EarProbe : BroadcastReceiver() {
@@ -18,17 +22,45 @@ class EarProbe : BroadcastReceiver() {
         val app = context.applicationContext
         val key = intent.getStringExtra("key").orEmpty()
         val rounds = intent.getStringExtra("rounds")?.toInt() ?: 2
+        val mode = intent.getStringExtra("mode") ?: "ear"
         say(key, "begin")
         val hold = goAsync()
         thread {
             try {
-                listen(app, key, rounds)
+                if (mode == "ear") listen(app, key, rounds) else model(app, key, mode)
             } catch (e: Throwable) {
                 say(key, "error $e")
             }
             say(key, "end")
             hold.finish()
         }
+    }
+
+    private fun model(app: Context, key: String, mode: String) {
+        var bytes = ByteArray(0)
+        val read = took { bytes = app.assets.open("voice/move/ear.onnx").use { it.readBytes() } }
+        say(key, "$mode asset ms ${read / 1000.0} size ${bytes.size}")
+        val environment = Onnx.environment
+        say(key, "$mode environment")
+        val options = OrtSession.SessionOptions()
+        options.setIntraOpNumThreads(if (mode == "one") 1 else 2)
+        options.setInterOpNumThreads(1)
+        options.setOptimizationLevel(if (mode == "none") OrtSession.SessionOptions.OptLevel.NO_OPT else OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        if (mode != "spin") options.addConfigEntry("session.intra_op.allow_spinning", "0")
+        if (mode == "plain") options.addConfigEntry("session.disable_prepacking", "1")
+        say(key, "$mode options")
+        lateinit var session: OrtSession
+        val made = took { session = environment.createSession(bytes, options) }
+        say(key, "$mode session ms ${made / 1000.0}")
+        repeat(3) {
+            val run = took {
+                OnnxTensor.createTensor(environment, FloatBuffer.allocate(300 * 80), longArrayOf(1, 300, 80)).use { input ->
+                    session.run(mapOf("mel" to input)).use { result -> (result.get(0) as OnnxTensor).floatBuffer.remaining() }
+                }
+            }
+            say(key, "$mode run ms ${run / 1000.0}")
+        }
+        session.close()
     }
 
     private fun listen(app: Context, key: String, rounds: Int) {
