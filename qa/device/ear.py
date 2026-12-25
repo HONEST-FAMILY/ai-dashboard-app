@@ -77,6 +77,8 @@ for turn, name in enumerate(("just installed", "just installed, opened again", "
                 if x["got"] != want[x["i"]]["mac"]:
                     print("INFO differs |", want[x["i"]]["text"], want[x["i"]]["cond"], "phone", x["got"], "mac", want[x["i"]]["mac"])
     print("PASS" if len(rows) == 3 * len(want) else "FAIL", name, len(rows))
-for n, mode in enumerate(("basic", "none", "one")):
+for n, mode in enumerate(("arena", "free")):
+    shell(f"am force-stop {APP}")
+    time.sleep(3)
     rows, whole = call(f"m{n}", mode, 1, 40)
     print("PASS" if whole else "FAIL", "model", mode)

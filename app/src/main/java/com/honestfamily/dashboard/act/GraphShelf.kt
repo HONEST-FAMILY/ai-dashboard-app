@@ -4,7 +4,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-class MoveShelf(private val file: File) {
+class GraphShelf(private val file: File) {
     fun graph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObject?): MoveGraph {
         val key = mark("$phrases $rules $around".toByteArray())
         return kept(key) ?: MoveGraph(phrases, rules, around).also { keep(key, it.saved()) }

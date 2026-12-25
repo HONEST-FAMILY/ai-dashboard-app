@@ -7,10 +7,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 class KoreanMoveEarTest {
     private val move = Move("next", listOf("다음 곡"), true, Doing.parse(JSONObject().put("acts", JSONArray("""[{"tries": [{"act": "key", "key": "next"}]}]""")))!!)
-    private val shelf = MoveShelf(File("/dev/null/moves.graph"))
+    private val shelf = GraphShelf(File("/dev/null/moves.graph"))
     private val sound = ShortArray(32_000) { ((it * 37) % 2000 - 1000).toShort() }
 
     private fun silent(ear: KoreanMoveEar) {
@@ -28,6 +30,20 @@ class KoreanMoveEarTest {
     fun `a broken model means nothing is heard`() {
         silent(KoreanMoveEar({ ByteArray(100) }, shelf) { "not json" })
         silent(KoreanMoveEar({ if (it.endsWith(".json")) """{"model": "ear.onnx", "limits": {"sure": {"cost": 9, "share": 1, "gap": 1}, "near": {"cost": 9, "share": 1, "gap": 1}}}""".toByteArray() else ByteArray(100) }, shelf) { """{"moves": []}""" })
+    }
+
+    @Test
+    fun `words said while the ear is still opening are left to the server`() {
+        val opening = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val ear = KoreanMoveEar({ opening.countDown(); finish.await(); ByteArray(0) }, shelf) { null }
+        val first = thread { ear.ready() }
+        opening.await()
+        val began = System.nanoTime()
+        assertNull(ear.hear(sound, listOf(move)))
+        assertTrue((System.nanoTime() - began) / 1_000_000 < 1_000)
+        finish.countDown()
+        first.join()
     }
 
     @Test

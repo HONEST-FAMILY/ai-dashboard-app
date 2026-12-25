@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-class MoveShelfTest {
+class GraphShelfTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -18,7 +18,7 @@ class MoveShelfTest {
 
     private fun file() = File(folder.root, "deep/moves.graph")
 
-    private fun graph(lines: List<List<String>> = this.lines) = MoveShelf(file()).graph(lines, rules, around)
+    private fun graph(lines: List<List<String>> = this.lines) = GraphShelf(file()).graph(lines, rules, around)
 
     @Test
     fun `a graph read back is the graph that was made`() {
@@ -52,6 +52,6 @@ class MoveShelfTest {
 
     @Test
     fun `a place that cannot be written still gives the graph`() {
-        assertArrayEquals(graph().saved(), MoveShelf(File("/dev/null/moves.graph")).graph(lines, rules, around).saved())
+        assertArrayEquals(graph().saved(), GraphShelf(File("/dev/null/moves.graph")).graph(lines, rules, around).saved())
     }
 }

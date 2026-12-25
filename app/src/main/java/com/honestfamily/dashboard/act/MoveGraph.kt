@@ -45,6 +45,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
         fun skip(from: Int, to: Int) = free[from].add(to)
 
         fun say(from: Int, word: String, to: Int) {
+            if (word == ANYTHING) return anything(from, to)
             val sounds = known.getOrPut(word) { KoreanSounds.of(word) }
             var at = from
             sounds.forEachIndexed { i, sound ->
@@ -52,6 +53,17 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 said[at].add(sound)
                 said[at].add(next)
                 at = next
+            }
+        }
+
+        private fun anything(from: Int, to: Int) {
+            var at = from
+            repeat(LONG) { i ->
+                val next = spot()
+                said[at].add(if (i == 0) FIRST else REST)
+                said[at].add(next)
+                at = next
+                if (i >= SHORT - 1) skip(at, to)
             }
         }
 
@@ -153,6 +165,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
     private val finals = parts[3]
     private val owner = parts[4]
     private val count = parts[5][0]
+    private val toll = parts[5][1] / TENTHS
 
     val size: Int get() = label.size
 
@@ -169,7 +182,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
         var on = FloatArray(size) { NEVER }
         var fresh = FloatArray(size)
         val gap = FloatArray(size) { NEVER }
-        val cost = FloatArray(KoreanSounds.COUNT)
+        val cost = FloatArray(LABELS)
         var silence = 0f
         var quiet = false
         var used = 0
@@ -184,17 +197,24 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 quiet = false
             }
             used++
-            for (i in cost.indices) cost[i] = max(chances[row + i] - top, WORST)
+            var any = WORST
+            for (i in 0 until KoreanSounds.COUNT) {
+                cost[i] = max(chances[row + i] - top, WORST)
+                if (i > 0 && cost[i] > any) any = cost[i]
+            }
+            cost[FIRST] = any
+            cost[REST] = any
             for (i in 0 until size) {
                 var best = on[i]
                 val own = label[i]
+                val pay = if (own == FIRST) toll else 0f
                 for (a in offset[i] until offset[i + 1]) {
                     val j = before[a]
                     if (j < 0) {
-                        if (silence > best) best = silence
+                        if (silence - pay > best) best = silence - pay
                     } else {
-                        if (gap[j] > best) best = gap[j]
-                        if (on[j] > best && label[j] != own) best = on[j]
+                        if (gap[j] - pay > best) best = gap[j] - pay
+                        if (on[j] - pay > best && (label[j] != own || own >= FIRST)) best = on[j] - pay
                     }
                 }
                 fresh[i] = best + cost[own]
@@ -242,6 +262,14 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
         private const val RIEUL = 8
         private const val TAILS = 2
         private const val PARTS = 6
+        private const val ANYTHING = "*"
+        private const val SHORT = 3
+        private const val LONG = 8
+        private const val FIRST = KoreanSounds.COUNT
+        private const val REST = FIRST + 1
+        private const val LABELS = REST + 1
+        private const val TOLL = 12.0
+        private const val TENTHS = 10f
         private val CALL = listOf("헤이", "어니스트")
         private val ENDINGS = listOf("으로", "로", "을", "를", "이", "가", "은", "는", "요")
 
@@ -277,7 +305,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
             fun state(set: IntArray): Int = number.getOrPut(Key(set)) { sets.add(set); sets.size - 1 }
             state(reach.of(intArrayOf(0)))
             var next = 0
-            val split = Array(KoreanSounds.COUNT) { Row() }
+            val split = Array(LABELS) { Row() }
             while (next < sets.size) {
                 val set = sets[next++]
                 split.forEach { it.size = 0 }
@@ -318,7 +346,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 for (i in rows[from].indices step 2) {
                     val sound = rows[from][i]
                     val to = rows[from][i + 1]
-                    val id = node.getOrPut(to.toLong() * KoreanSounds.COUNT + sound) {
+                    val id = node.getOrPut(to.toLong() * LABELS + sound) {
                         labels.add(sound)
                         sources.add(Row())
                         into[to].add(labels.size - 1)
@@ -340,7 +368,7 @@ class MoveGraph private constructor(private val parts: List<IntArray>) {
                 last.add(into[to].all[j])
                 who.add(win)
             }
-            return listOf(labels.done(), starts.done(), links.done(), last.done(), who.done(), intArrayOf(phrases.size))
+            return listOf(labels.done(), starts.done(), links.done(), last.done(), who.done(), intArrayOf(phrases.size, ((around?.optDouble("toll", TOLL) ?: TOLL) * TENTHS).toInt()))
         }
 
         private fun upward(arcs: List<IntArray>): IntArray {

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MoveLimitsTest {
-    private val limits = MoveLimits(JSONObject("""{"sure": {"cost": 10, "share": 0.2, "gap": 3}, "near": {"cost": 15, "share": 0.3, "gap": 2}}"""))
+    private val limits = MoveLimits(JSONObject("""{"least": 8, "sure": {"cost": 10, "share": 0.2, "gap": 3}, "near": {"cost": 15, "share": 0.3, "gap": 2}}"""))
 
     private fun chosen(silence: Float, vararg costs: Float, other: Float = -1e9f) = limits.choose(costs.toList(), other, silence)?.let { it.index to it.sure }
 
@@ -41,5 +41,11 @@ class MoveLimitsTest {
         assertNull(chosen(-60f, -16f, -30f))
         assertNull(chosen(-20f, -8f, -30f))
         assertNull(chosen(0f, -6f, -12f))
+    }
+
+    @Test
+    fun `next to no sound is no word`() {
+        assertNull(chosen(-7f, 0f, -30f))
+        assertEquals(0 to true, chosen(-9f, 0f, -30f))
     }
 }

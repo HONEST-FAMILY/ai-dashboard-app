@@ -50,18 +50,27 @@ class EarProbe : BroadcastReceiver() {
         options.setOptimizationLevel(if (mode == "basic") OrtSession.SessionOptions.OptLevel.BASIC_OPT else OrtSession.SessionOptions.OptLevel.NO_OPT)
         if (mode != "spin") options.addConfigEntry("session.intra_op.allow_spinning", "0")
         if (mode == "plain") options.addConfigEntry("session.disable_prepacking", "1")
-        say(key, "$mode options")
+        if (mode != "arena") {
+            options.setCPUArenaAllocator(false)
+            options.setMemoryPatternOptimization(false)
+        }
+        say(key, "$mode options, ${memory()}")
         lateinit var session: OrtSession
         val made = took { session = environment.createSession(bytes, options) }
-        say(key, "$mode session ms ${made / 1000.0}")
-        repeat(3) {
-            val run = took {
-                OnnxTensor.createTensor(environment, FloatBuffer.allocate(300 * 80), longArrayOf(1, 300, 80)).use { input ->
+        bytes = ByteArray(0)
+        say(key, "$mode session ms ${made / 1000.0}, ${memory()}")
+        val runs = LongArray(24) { i ->
+            val frames = listOf(160, 300, 420, 600)[i % 4].toLong()
+            took {
+                OnnxTensor.createTensor(environment, FloatBuffer.allocate(frames.toInt() * 80), longArrayOf(1, frames, 80)).use { input ->
                     session.run(mapOf("mel" to input)).use { result -> (result.get(0) as OnnxTensor).floatBuffer.remaining() }
                 }
             }
-            say(key, "$mode run ms ${run / 1000.0}")
         }
+        say(key, "$mode run ms by length " + (0 until 4).joinToString { n -> runs.filterIndexed { i, _ -> i % 4 == n }.sorted()[3].let { "${it / 1000.0}" } } + ", ${memory()}")
+        Runtime.getRuntime().gc()
+        Thread.sleep(3000)
+        say(key, "$mode three seconds later ${memory()}")
         session.close()
     }
 
@@ -105,6 +114,11 @@ class EarProbe : BroadcastReceiver() {
             }
         }
         say(key, "memory heard ${memory()}")
+        if ((part + 1) * PART >= index.length()) {
+            Runtime.getRuntime().gc()
+            Thread.sleep(2000)
+            say(key, "memory two seconds after the last sound, still open ${memory()}")
+        }
         if ((part + 1) * PART >= index.length()) {
             val shut = took { ear.close() }
             Runtime.getRuntime().gc()
