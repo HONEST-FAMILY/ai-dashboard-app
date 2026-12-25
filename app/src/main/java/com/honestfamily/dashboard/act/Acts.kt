@@ -71,13 +71,13 @@ class Acts private constructor(context: Context) : Doer {
         if (musicOn) able["music_on"] = "1"
         val clocks = Clocks.all(context)
         if (clocks.isNotEmpty()) able["clocks"] = clocks(clocks)
-        if (home.stale) care.execute { home.read() }
+        refresh()
         return able
     }
 
     private fun clocks(rows: List<Clock>): String {
         val ringing = Clocks.ringing(context).map { it.id }.toSet()
-        return JSONArray(rows.map { row -> row.json().apply { if (row.id in ringing) put("ringing", true) } }).toString()
+        return JSONArray(rows.sortedBy { it.at }.take(MOST_CLOCKS).map { row -> row.json().apply { if (row.id in ringing) put("ringing", true) } }).toString()
     }
 
     @Synchronized
@@ -87,6 +87,11 @@ class Acts private constructor(context: Context) : Doer {
         talking = now
         val at = SystemClock.elapsedRealtime()
         if (now) musicOn = players.sounding() || (musicOn && at - endedAt < RESUME_MS) else endedAt = at
+        if (now) refresh()
+    }
+
+    private fun refresh() {
+        if (home.stale) care.execute { home.read() }
     }
 
     private fun steps(doing: Doing, turn: Int, before: Boolean, say: (String) -> Unit): List<Did> {
@@ -97,7 +102,9 @@ class Acts private constructor(context: Context) : Doer {
         var pressed: String? = null
         val did = doing.steps.map { step ->
             var last = Did(0, Results.FAILED, 0)
+            var stuck: Did? = null
             for ((at, act) in step.tries.withIndex()) {
+                if (stuck != null && act.name in DOORS) continue
                 val began = SystemClock.elapsedRealtime()
                 val result = when (act.name) {
                     in DOORS -> open(act, until, turn, held)
@@ -105,11 +112,13 @@ class Acts private constructor(context: Context) : Doer {
                     else -> held ?: attempt(act, say)
                 }
                 last = Did(at, result, SystemClock.elapsedRealtime() - began)
+                if (act.name in DOORS && result in STUCK) stuck = last
                 if (result != Results.OK) continue
                 if (act.name in DOORS) pressed = null
                 if (act.name in MUSIC) pressed = pressing(act)
                 break
             }
+            if (last.result != Results.OK) last = stuck ?: last
             if (last.result != Results.OK && step.tries.any { it.name in DOORS }) shut = last.result
             last
         }
@@ -348,7 +357,9 @@ class Acts private constructor(context: Context) : Doer {
         private const val SETTLE_MS = 1_200L
         private const val MENDS = 2
         private const val RESUME_MS = 4_000L
+        private const val MOST_CLOCKS = 16
         private val DOORS = setOf(Opener.OPEN, Opener.LAUNCH, Opener.SEARCH)
+        private val STUCK = setOf(Results.BLOCKED, Results.LOCKED, Results.TIMEOUT)
         private val MUSIC = setOf("key", "session", "session_search")
         private val VIDEO = setOf("com.google.android.youtube", "com.android.chrome", "com.sec.android.app.sbrowser")
         private val LOADING = setOf(
