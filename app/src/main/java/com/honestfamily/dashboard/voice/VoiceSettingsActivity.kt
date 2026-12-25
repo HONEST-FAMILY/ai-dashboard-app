@@ -423,12 +423,10 @@ class VoiceSettingsActivity : AppCompatActivity() {
             if (calls) tryStart(LookPermissions.appInfo(this)) else askCalls()
         }
         val titles = ActAccess.titles(this)
-        row(
-            acts,
-            getString(R.string.act_titles),
-            "켜면 “이 노래 뭐야”에 대답하고, 다음 곡으로 넘어갔는지도 확인해요. 알림 내용은 읽지 않아요. 안 켜도 돼요",
-            if (titles) null else "켜기",
-        ) {
+        val does = "“이 노래 뭐야”에 대답하고, 다음 곡으로 넘어갔는지도 확인해요"
+        val unread = if (NoticeUse.mayRead(this)) "" else ". 알림 내용은 읽지 않아요"
+        val detail = if (titles) does + unread else "켜면 $does. 알림 내용은 읽지 않아요. 안 켜도 돼요"
+        row(acts, getString(R.string.act_titles), detail, if (titles) null else "켜기") {
             if (!titles) NoticeUse.forTitles(this)
             tryOpen(ActAccess.TITLES, ActAccess.titlesScreens(this))
         }

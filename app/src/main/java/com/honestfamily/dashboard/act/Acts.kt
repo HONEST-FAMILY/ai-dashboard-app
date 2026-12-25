@@ -124,16 +124,16 @@ class Acts(context: Context) : Doer {
     @SuppressLint("MissingPermission")
     private fun attempt(act: Act, say: (String) -> Unit): String = try {
         when (act.name) {
-            "key" -> key(act.json.optString("key"))
-            "session" -> session(act.json.optString("app"), act.json.optString("do"))
-            "session_search" -> search(act.json.optString("app"), act.json.optString("query"))
+            "key" -> key(act.json.text("key"))
+            "session" -> session(act.json.text("app"), act.json.text("do"))
+            "session_search" -> search(act.json.text("app"), act.json.text("query"))
             "volume" -> volume(number(act, "by"), number(act, "to"))
             "playing" -> playing(say)
             "timer" -> set(Clock.timer(act.json, System.currentTimeMillis()))
             "alarm" -> set(Clock.alarm(act.json, System.currentTimeMillis(), ZoneId.systemDefault()))
             "clock_stop", "timer_stop" -> stop(act)
-            "call" -> call(act.json.optString("number"))
-            "say" -> speak(act.json.optString("text"), say)
+            "call" -> call(act.json.text("number"))
+            "say" -> speak(act.json.text("text"), say)
             "recipe", "recipe_end" -> Results.OK
             else -> Results.FAILED
         }
@@ -242,7 +242,7 @@ class Acts(context: Context) : Doer {
     private fun search(app: String, query: String): String {
         val rows = players.all() ?: return Results.NOT_ALLOWED
         val player = players.main(rows.filter { it.packageName == app }) ?: return Results.NO_SESSION
-        if (query.isBlank()) return Results.FAILED
+        if (query.isEmpty()) return Results.FAILED
         val before = players.mark(player)
         player.transportControls.playFromSearch(query, Bundle())
         val started = until(SEARCH_MS) { players.going(player) && (players.mark(player).song != before.song || moved(player, before)) }
@@ -283,7 +283,7 @@ class Acts(context: Context) : Doer {
     }
 
     private fun stop(act: Act): String {
-        val id = act.json.optString("id").takeIf { it.isNotEmpty() && !act.json.isNull("id") }
+        val id = act.json.text("id").ifEmpty { null }
         return if (Clocks.stop(context, id, act.json.optBoolean("all"))) Results.OK else Results.NO_SESSION
     }
 
@@ -295,8 +295,8 @@ class Acts(context: Context) : Doer {
     }
 
     private fun speak(text: String, say: (String) -> Unit): String {
-        if (text.isBlank()) return Results.FAILED
-        say(text.trim())
+        if (text.isEmpty()) return Results.FAILED
+        say(text)
         return Results.OK
     }
 
@@ -309,8 +309,8 @@ class Acts(context: Context) : Doer {
     }
 
     private fun pressing(act: Act): String = when (act.name) {
-        "key" -> act.json.optString("key")
-        "session" -> act.json.optString("do")
+        "key" -> act.json.text("key")
+        "session" -> act.json.text("do")
         else -> "play"
     }
 
@@ -318,7 +318,7 @@ class Acts(context: Context) : Doer {
         until(TALK_MS) { !VoiceCenter.talking || turn != newest.get() }
         repeat(MENDS) {
             SystemClock.sleep(SETTLE_MS)
-            if (VoiceCenter.talking || turn != newest.get()) return
+            if (VoiceCenter.talking || turn != newest.get() || audio.mode in ON_THE_PHONE) return
             players.press(KEYS.getValue(Mend.press(pressed, before, players.sounding()) ?: return@repeat))
         }
     }
@@ -363,6 +363,7 @@ class Acts(context: Context) : Doer {
             PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
         )
         private val STOPS = setOf("pause", "stop")
+        private val ON_THE_PHONE = setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL)
         private val KEYS = mapOf(
             "next" to KeyEvent.KEYCODE_MEDIA_NEXT,
             "previous" to KeyEvent.KEYCODE_MEDIA_PREVIOUS,

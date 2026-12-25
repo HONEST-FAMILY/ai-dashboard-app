@@ -54,10 +54,9 @@ class Opener(private val context: Context, private val home: HomeApps) {
     }
 
     private fun address(json: JSONObject): Door {
-        val address = Uri.parse(json.optString("url"))
-        if (address.scheme.isNullOrEmpty() || address.scheme?.lowercase() in CLOSED) return none(Results.FAILED)
-        val action = json.optString("action").ifEmpty { Intent.ACTION_VIEW }
-        if (action !in ACTIONS) return none(Results.FAILED)
+        val address = json.text("url").ifEmpty { null }?.let { Uri.parse(it) }
+        val action = json.text("action").ifEmpty { Intent.ACTION_VIEW }
+        if (action !in ACTIONS || !fits(address, action)) return none(Results.FAILED)
         val extras = json.optJSONObject("extras")
         val intent = Intent(action, address)
         extras?.keys()?.forEach { name ->
@@ -68,21 +67,26 @@ class Opener(private val context: Context, private val home: HomeApps) {
                 is String -> intent.putExtra(name, value)
             }
         }
-        return ready(intent, name(json, "app"))
+        return ready(intent, json.text("app").ifEmpty { null })
+    }
+
+    private fun fits(address: Uri?, action: String): Boolean {
+        val scheme = address?.scheme?.lowercase() ?: return address == null && action != Intent.ACTION_VIEW
+        return scheme.isNotEmpty() && scheme !in CLOSED
     }
 
     private fun app(json: JSONObject): Door {
         val names = json.optJSONArray("names")
         val wanted = (0 until (names?.length() ?: 0)).map { names!!.optString(it) }
-        val app = name(json, "app")?.takeIf { home.has(it) } ?: AppNames.pick(wanted, home.all()) ?: AppNames.pick(wanted, home.read())
+        val app = json.text("app").ifEmpty { null }?.takeIf { home.has(it) } ?: AppNames.pick(wanted, home.all()) ?: AppNames.pick(wanted, home.read())
         val intent = app?.let { context.packageManager.getLaunchIntentForPackage(it) } ?: return none(Results.NO_APP)
         return Door(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), home.label(app))
     }
 
     private fun search(json: JSONObject): Door {
-        val query = name(json, "query") ?: return none(Results.FAILED)
-        val title = name(json, "title")
-        val artist = name(json, "artist")
+        val query = json.text("query").ifEmpty { return none(Results.FAILED) }
+        val title = json.text("title").ifEmpty { null }
+        val artist = json.text("artist").ifEmpty { null }
         val focus = when {
             title != null -> "vnd.android.cursor.item/audio"
             artist != null -> "vnd.android.cursor.item/artist"
@@ -93,7 +97,7 @@ class Opener(private val context: Context, private val home: HomeApps) {
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, focus)
         title?.let { intent.putExtra(MediaStore.EXTRA_MEDIA_TITLE, it) }
         artist?.let { intent.putExtra(MediaStore.EXTRA_MEDIA_ARTIST, it) }
-        return ready(intent, name(json, "app"))
+        return ready(intent, json.text("app").ifEmpty { null })
     }
 
     private fun ready(intent: Intent, app: String?): Door {
@@ -104,8 +108,6 @@ class Opener(private val context: Context, private val home: HomeApps) {
     }
 
     private fun none(why: String) = Door(null, null, why)
-
-    private fun name(json: JSONObject, key: String): String? = if (json.isNull(key)) null else json.optString(key).trim().ifEmpty { null }
 
     private fun inFront(): Boolean {
         val me = ActivityManager.RunningAppProcessInfo()

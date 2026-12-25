@@ -177,6 +177,19 @@ class MoveBookTest {
     }
 
     @Test
+    fun `a page without limits keeps the first ones`() {
+        val moves = JSONObject(first).getJSONArray("moves")
+        (0 until moves.length()).forEach { moves.getJSONObject(it).remove("only") }
+        val book = book()
+        assertTrue(book.keep(JSONObject().put("version", "9").put("moves", moves).put("rules", JSONObject.NULL).put("apps", JSONObject.NULL)))
+        assertEquals("9", book.version)
+        assertEquals(listOf("play"), book.now(playing = false).map { it.id })
+        assertTrue(book.now(playing = true, titles = true).none { it.id == "play" || it.id == "clock_stop" })
+        assertEquals(listOf("clock_stop", "play"), book.now(playing = false, ringing = true).map { it.id })
+        assertEquals("next", book.match("다음 곡 좀 틀어 줘")?.id)
+    }
+
+    @Test
     fun `a broken page is read as the first one`() {
         File(folder.root, "moves.json").writeText("{\"version\":\"8\",\"mov")
         assertEquals("7.0-1", book().version)
