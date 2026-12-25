@@ -150,6 +150,54 @@ def quiet_times():
     shell("cmd notification set_dnd off")
 
 
+@part
+def on_a_call():
+    number = "01044440000"
+    ended(do(timer("call", 24, "통화")))
+    at = due("call")
+    adb("emu", "gsm", "call", number)
+    until(lambda: "mCallState=1" in shell("dumpsys telephony.registry | grep mCallState"), 10, 0.4)
+    shell("input keyevent 5")
+    on = until(lambda: "mCallState=2" in shell("dumpsys telephony.registry | grep mCallState"), 10, 0.4)
+    rec = Recorder()
+    wait_ring(at)
+    leave(at, 6)
+    adb("emu", "gsm", "cancel", number)
+    until(lambda: "mCallState=0" in shell("dumpsys telephony.registry | grep mCallState"), 10, 0.4)
+    over = rec.now()
+    time.sleep(9)
+    x = rec.stop("ring_on_call")
+    rows = beats(x, 60)
+    during, after = [v for t, v in rows if t < over], [v for t, v in rows if t > over + 4.5]
+    check("통화 중에는 작게 울리고, 끊으면 다시 크게 울림", on and during and after and max(during) * 3 < max(after), [on, rows, round(over, 1)])
+    off()
+
+
+@part
+def long_listening():
+    ended(do(timer("cook", 24, "두부")))
+    at = due("cook")
+    ask("phase", to="HEARING")
+    rec = Recorder()
+    wait_ring(at)
+    leave(at, 4)
+    x = rec.stop("ring_long_listening")
+    late = first_beat(rec, x, at)
+    check("오래 듣기만 하는 중(레시피)에는 바로 울림", "HEARING ->" in ask("phase", to="HEARING") and late is not None and -0.5 <= late <= 2.5, [f"{late}초 늦음", beats(x)[:3]])
+    ask("phase", to="ANSWERING")
+    rec = Recorder()
+    time.sleep(5)
+    check("읽어 주기 시작하면 조용해짐", not beats(rec.stop("ring_reading")), "")
+    rec = Recorder()
+    ask("phase", to="HEARING")
+    began = rec.now()
+    time.sleep(19)
+    rows = beats(rec.stop("ring_again_listening"))
+    check("말을 들을 때는 15초까지 기다렸다 다시 울림", rows and 13.5 <= rows[0][0] - began <= 18, [round(began, 1), rows[:3]])
+    ask("phase", to="WAITING")
+    off()
+
+
 def alarm_volume(to=None):
     if to is not None:
         shell(f"cmd audio set-volume 4 {to}")

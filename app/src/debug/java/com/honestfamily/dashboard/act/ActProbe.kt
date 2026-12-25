@@ -38,6 +38,13 @@ class ActProbe : BroadcastReceiver() {
             }
             "moves" -> later { say(key, "${acts.moves().map { it.id }} music ${acts.musicOn}") }
             "talk" -> talk(app, key, intent.getStringExtra("on") == "yes")
+            "phase" -> later {
+                val to = Phase.valueOf(intent.getStringExtra("to").orEmpty())
+                val before = VoiceCenter.state.phase
+                busy(to != Phase.WAITING)
+                VoiceCenter.change { it.copy(phase = to) }
+                say(key, "phase $before -> $to")
+            }
             "titles" -> {
                 NoticeUse.forTitles(app)
                 say(key, "marked")
@@ -103,10 +110,9 @@ class ActProbe : BroadcastReceiver() {
     }
 
     companion object {
-        private var made: Acts? = null
         private var speaker: Speaker? = null
 
-        private fun acts(app: Context): Acts = made ?: Acts(app).also { made = it }
+        private fun acts(app: Context): Acts = Acts.of(app)
 
         private fun say(key: String, what: String) {
             Log.i("QaAct", "$key $what")

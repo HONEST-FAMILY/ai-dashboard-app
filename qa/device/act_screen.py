@@ -79,55 +79,86 @@ def first_look():
     shot("s2_section")
 
 
+OURS = "AI 대시보드"
+
+
+def ours(back_most=5):
+    for _ in range(back_most):
+        if "VoiceSettings" in top():
+            break
+        back()
+        time.sleep(1)
+    time.sleep(1.2)
+    return "VoiceSettings" in top()
+
+
+def guarded():
+    return shell(f"appops get {APP} ACCESS_RESTRICTED_SETTINGS").split(";")[0].strip()
+
+
+def overlay_screen():
+    tap(reach("음악, 앱 열기, 전화") and reach("다른 앱 위에 표시"))
+    on = until(lambda: "settings" in top().lower() and "VoiceSettings" not in top(), 8, 0.3)
+    return on and until(lambda: find(OURS), 8, 0.5)
+
+
 @part
 def shut():
     shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS deny")
     screen()
-    tap(reach("음악, 앱 열기, 전화") and reach("다른 앱 위에 표시"))
-    on = until(lambda: "settings" in top().lower() and "VoiceSettings" not in top(), 8, 0.3)
-    time.sleep(1.5)
-    shot("s3_overlay_screen")
-    info("다른 앱 위에 표시 화면", [top(), texts()[:12]])
-    check("켜기를 누르면 폰 설정이 열림", on, top())
-    back()
-    until(lambda: "VoiceSettings" in top(), 6, 0.3)
-    if "VoiceSettings" not in top():
-        back()
-    time.sleep(1.5)
-    guide = reach("제한된 설정 허용", part=True)
-    shot("s4_guide")
-    check("안 켜고 돌아오면 푸는 차례가 보임", guide and guide["text"].count("\n") == 3, guide and guide["text"])
-    tap(reach("앱 정보 열기"))
-    time.sleep(2)
-    shot("s5_app_info")
-    check("앱 정보가 열림", "settings" in top().lower() and "VoiceSettings" not in top(), top())
-    tap(find("More options") or find("옵션 더보기"))
+    row = overlay_screen()
     time.sleep(1)
-    shot("s6_app_info_more")
-    info("앱 정보 오른쪽 위 점 셋", texts()[-6:])
-    back()
-    back()
+    shot("s3_overlay_screen")
+    check("켜기를 누르면 폰 설정이 열림", row, [top(), texts()[:3]])
+    check("안 켜고 돌아오면 푸는 차례가 보임", ours() and reach("제한된 설정 허용", part=True), texts()[-8:])
+    shot("s4_guide")
+    tap(reach("앱 정보 열기"))
+    until(lambda: find("App info"), 8, 0.5)
+    time.sleep(1)
+    more = find("More options")
+    shot("s5_app_info")
+    info("막힌 줄을 눌러 보기 전 앱 정보", ["점 셋 있음" if more else "점 셋 없음", guarded(), top()])
+    ours()
+    row = overlay_screen()
+    tap(row)
+    time.sleep(2)
+    said = texts()
+    shot("s6_blocked")
+    info("막힌 줄을 누르면", [said, guarded(), top()])
+    tap(find("Close") or find("OK") or find("Got it"))
+    time.sleep(1)
+    check("돌아오면 푸는 차례가 그대로 있음", ours() and reach("제한된 설정 허용", part=True), top())
+    tap(reach("앱 정보 열기"))
+    until(lambda: find("App info"), 8, 0.5)
+    more = until(lambda: find("More options"), 4, 0.5)
+    tap(more)
+    time.sleep(1)
+    shot("s7_app_info_more")
+    allow = find("Allow restricted settings")
+    info("점 셋을 누르면", [texts()[-6:], guarded()])
+    check("안내글대로 하면 앱 정보에 '제한된 설정 허용'이 나옴", more and allow, guarded())
+    tap(allow)
+    time.sleep(2)
+    shot("s8_allowed")
+    info("허용을 누른 뒤", [guarded(), top(), texts()[:6]])
+    check("제한이 풀림", "allow" in guarded(), guarded())
+    ours()
 
 
 @part
 def turning_on():
-    shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS allow")
+    if "allow" not in guarded():
+        shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS allow")
     screen()
-    tap(reach("음악, 앱 열기, 전화") and reach("다른 앱 위에 표시"))
-    until(lambda: "VoiceSettings" not in top(), 8, 0.3)
+    tap(overlay_screen())
     time.sleep(1.5)
-    for _ in range(2):
-        if shell(f"appops get {APP} SYSTEM_ALERT_WINDOW").find("allow") >= 0:
-            break
-        node = next((n for n in nodes() if n.get("checkable") == "true"), None) or find("Honest", part=True) or find("어니스트", part=True)
-        tap(node)
-        time.sleep(1.5)
-    shot("s7_overlay_on")
+    tap(until(lambda: next((n for n in nodes() if n.get("checkable") == "true"), None), 5, 0.5))
+    time.sleep(1.5)
+    shot("s9_overlay_on")
     info("켠 뒤", [top(), shell(f"appops get {APP} SYSTEM_ALERT_WINDOW")])
-    screen()
-    check("켜고 돌아오면 줄이 켜진 모양이 됨", label("다른 앱 위에 표시") in ("", None) and not find("제한된 설정 허용", part=True), texts()[:14])
-    top_of()
-    shot("s8_after_on")
+    back_ = ours()
+    shot("s9b_after_on")
+    check("켜고 돌아오면 줄이 켜진 모양이 되고 푸는 차례가 사라짐", back_ and "overlay" in able().get("can", "") and label("다른 앱 위에 표시") == "" and not find("제한된 설정 허용", part=True), [able().get("can"), texts()[:14]])
 
 
 @part
@@ -136,11 +167,11 @@ def titles():
     tap(reach("노래 제목 읽기"))
     on = until(lambda: "VoiceSettings" not in top(), 8, 0.3)
     time.sleep(1.5)
-    shot("s9_titles_screen")
+    shot("s10_titles_screen")
     info("알림 접근 화면", [top(), texts()[:14]])
     tap(next((n for n in nodes() if n.get("checkable") == "true"), None))
     time.sleep(1.5)
-    shot("s10_titles_ask")
+    shot("s10b_titles_ask")
     tap(find("Allow") or find("허용"))
     time.sleep(3)
     back()
