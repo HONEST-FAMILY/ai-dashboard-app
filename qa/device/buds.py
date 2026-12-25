@@ -101,6 +101,25 @@ def told(since):
     return [(r["event"], r["detail"]) for r in rows(since) if r["event"] in ("wake", "wake_skip", "talk", "mic", "mic_fail", "error")]
 
 
+def of_day(ms):
+    return ms / 1000 % 86400
+
+
+def greeting(since):
+    wake = next((r["at"] for r in reversed(rows(since)) if r["event"] == "wake"), None)
+    raw = shell("dumpsys audio | grep -E 'piid:[0-9]+' | grep -E '^ *[0-9]{2}-[0-9]{2} ' | tail -70")
+    seen_at = {}
+    for line in raw.split("\n"):
+        m = re.search(r"\d\d-\d\d (\d\d):(\d\d):(\d\d)[:.](\d{3}).*?piid:(\d+).*?event:(\w+)", line)
+        if m:
+            seen_at.setdefault(m[5], {}).setdefault(m[6], int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000)
+    if wake is None:
+        return None, raw[-900:]
+    began = [(e["started"] - of_day(wake), e["released"] - of_day(wake)) for e in seen_at.values() if "started" in e and "released" in e]
+    mine = sorted((round(a, 2), round(b, 2)) for a, b in began if -0.2 < a < 1.5 and b - a > 1.2)
+    return (min(b for _, b in mine) if mine else None), mine or raw[-900:]
+
+
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
 rooted()
 info("설치", adb("install", "-r", "-g", "player.apk", timeout=180))
@@ -148,7 +167,10 @@ home()
 info("꽂기", plug(True))
 time.sleep(5)
 info("버즈 마이크 소리", ear("hum 8"))
+before = int(time.time() * 1000)
 check("5.0: 버즈가 있어도 화면이 켜져 있으면 대답함", reacts(), words())
+old_way = greeting(before)
+info("5.0: 부른 것을 알아채고 버즈의 '네'가 끝날 때까지", old_way)
 dark()
 both = until(lambda: "버즈와 폰 마이크로 듣고 있어요" in words(), 25, 0.5)
 check("5.0: 화면이 꺼지면 버즈와 폰 마이크로 같이 들음", both, words())
@@ -183,6 +205,8 @@ def lit():
     way[0] = "phone"
     t = turn("b1_lit", "answer")
     check("6.0: 버즈가 있어도 화면이 켜져 있으면 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns()])
+    new_way = greeting(t.since)
+    check("7.0: 이어 하는 말을 기다려도 자던 버즈의 '네'가 늦어지지 않음", bool(old_way[0] and new_way[0]) and new_way[0] - old_way[0] < 0.2, [old_way, new_way])
 
 
 @scene
