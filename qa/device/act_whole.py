@@ -125,6 +125,19 @@ def phone_hears_pause():
 
 
 @scene
+def phone_plays_again():
+    def paused():
+        no_music()
+        tune(silent=True)
+        time.sleep(1.5)
+
+    t, since, nth = spoken("w14_play", "play", "play", before=paused)
+    early, drop, sure = (log(kind, t.since) for kind in ("early", "drop", "sure"))
+    check("음악이 멈춰 있을 때 '노래 틀어 줘'는 폰이 바로 한 번만 틂", nth and pressed(since) == ["pressed play"] and playing(since) == "sounding 0" and not t.turns(), [nth, pressed(since), music(since), len(t.turns()), row(t)])
+    check("귀를 기다리지 않고 먼저 보낸 말은 버리고, 서버가 답하지 않게 함", len(early) == len(drop) and not sure and not [n for n in t.after("ready") if n != "working"], [early, drop, sure, t.heard])
+
+
+@scene
 def timer_by_voice():
     no_music()
     t = Chat("w6_timer", deed(timer("w1", 40, "라면"), **TELL))
