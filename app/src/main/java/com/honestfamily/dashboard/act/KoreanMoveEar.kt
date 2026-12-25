@@ -88,6 +88,8 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
             it.setInterOpNumThreads(1)
             it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
             it.addConfigEntry("session.intra_op.allow_spinning", "0")
+            it.setCPUArenaAllocator(false)
+            it.setMemoryPatternOptimization(false)
             Onnx.environment.createSession(model, it)
         }.also { session = it }
     }
