@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -76,6 +77,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private var afterPermission: Wish? = null
     private var trying: String? = null
     private var askedAt = 0L
+    private var toActs = false
     private val changed: () -> Unit = { runOnUiThread { renderState() } }
 
     private val ticker = object : Runnable {
@@ -205,6 +207,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
         trying = null
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         render()
+        showActs()
         loadOrders()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
@@ -241,6 +244,11 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     private fun askedFor(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_BATTERY, false) && !Battery.free(this)) openBattery()
+        toActs = intent.getBooleanExtra(EXTRA_ACTS, false)
+    }
+
+    private fun showActs() {
+        if (toActs) acts.post { acts.requestRectangleOnScreen(Rect(0, 0, acts.width, acts.height)) }
     }
 
     private fun grant(wish: Wish) {
@@ -561,6 +569,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
             else -> ""
         }
         ordersEmpty.visibility = if (ordersEmpty.text.isEmpty()) View.GONE else View.VISIBLE
+        showActs()
+        toActs = false
     }
 
     private fun day(text: String?): String? = try {
@@ -582,6 +592,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_BATTERY = "battery"
+        const val EXTRA_ACTS = "acts"
         private const val BIG_TEXT = 1.5f
         private const val KEY_WISH = "wish"
         private const val KEY_TRYING = "trying"
