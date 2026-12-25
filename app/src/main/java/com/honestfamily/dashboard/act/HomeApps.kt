@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import androidx.core.content.ContextCompat
 
 class HomeApps(private val context: Context) {
@@ -41,11 +42,14 @@ class HomeApps(private val context: Context) {
         shown.orEmpty()
     }
 
-    fun has(app: String): Boolean = all().any { it.first == app } || try {
-        context.packageManager.getApplicationInfo(app, 0).enabled
-    } catch (e: Exception) {
-        false
-    }
+    fun has(app: String): Boolean = all().any { it.first == app } || installed(app)?.enabled == true
 
-    fun label(app: String?): String? = all().firstOrNull { it.first == app }?.second
+    fun label(app: String?): String? =
+        all().firstOrNull { it.first == app }?.second ?: app?.let { installed(it) }?.loadLabel(context.packageManager)?.toString()
+
+    private fun installed(app: String): ApplicationInfo? = try {
+        context.packageManager.getApplicationInfo(app, 0)
+    } catch (e: Exception) {
+        null
+    }
 }

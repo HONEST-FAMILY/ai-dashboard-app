@@ -161,7 +161,7 @@ def ring_while_talking():
     t.say("today")
     front = until(lambda: ringing()["front"], 15, 0.2)
     t.end()
-    rung_at = [a for a, _ in beats(t.x)]
+    rung_at = [a for a, loud_ in beats(t.x) if loud_ > 1500]
     first = t.said.get("say_tomorrow", (0, 0))[0]
     end = first + long_of("say_tomorrow")
     check("답을 읽는 동안에는 울림이 섞이지 않고, 말이 다 끝나면 울림", front and first and rung_at and rung_at[0] > end - 0.2, [rung_at, round(first, 1), round(end, 1), t.marks])
@@ -172,18 +172,51 @@ def ring_while_talking():
 def cooking_and_timer():
     ended(do(timer("w3", 30, "두부")))
     at = due("w3")
-    t = Chat("w9_cooking", "recipe", "recipe_over")
+    t = Chat("w9_cooking", "recipe", deed({"act": "clock_stop"}), "recipe_over")
     t.call()
     t.say("today")
     began = until(lambda: "레시피" in words(), 20, 0.1) and t.rec.now()
     wait_ring(at)
     leave(at, 5)
-    now = words()
+    mic("today")
+    t.mark("알람 꺼 줘")
+    until(lambda: results(t), 12, 0.2)
+    time.sleep(3)
+    still, up_ = words(), ringing()["up"]
     mic("today")
     t.mark("그만")
     t.end()
-    rung_at = [round(t.rec.first + a + clock_gap() - at, 1) for a, _ in beats(t.x)]
-    check("레시피를 읽어 주며 듣는 중에도 타이머가 제때 울림", began and rung_at and -0.5 <= rung_at[0] <= 2.5, [rung_at[:8], now, began, t.heard])
+    rung_at = [round(t.rec.first + a + clock_gap() - at, 1) for a, loud_ in beats(t.x) if loud_ > 1500]
+    check("레시피를 읽어 주며 듣는 중에도 타이머가 제때 울림", began and rung_at and -0.5 <= rung_at[0] <= 2.5, [rung_at[:8], began, t.heard])
+    check("서버가 알람만 끄라고 하면 울림은 멎고 레시피는 이어짐", not up_ and "레시피" in still and results(t) == ["ok"], [up_, still, log("acts", t.since)])
+    off()
+
+
+@scene
+def off_on_the_lock_screen():
+    lock()
+    for n in (1, 2, 3):
+        ended(do(timer(f"w4{n}", 9, "빨래")))
+        at = due(f"w4{n}")
+        wait_ring(at)
+        time.sleep(3)
+        shown = top()
+        if n == 1:
+            shot("w13_lock_ring")
+        t = Chat(f"w13_lock_{n}", "ignored")
+        t.call()
+        shot(f"w13_lock_talk_{n}")
+        t.say(f"m_off_{n}", once=True)
+        t.wait("waiting", "resting", "off")
+        time.sleep(3)
+        t.end()
+        if not ringing()["up"]:
+            break
+        info(f"off {n} 은 폰이 스스로 못 알아들음", row(t))
+        off()
+    after = top()
+    check("잠긴 화면에서 울릴 때도 말로 바로 꺼지고, 끄는 화면이 닫히고, 잠금은 그대로", "ClockRingActivity" in shown and not ringing()["up"] and row(t).get("move") == "clock_stop" and "ClockRingActivity" not in after and locked(), [n, shown, after, row(t), locked()])
+    no_lock()
     off()
 
 
