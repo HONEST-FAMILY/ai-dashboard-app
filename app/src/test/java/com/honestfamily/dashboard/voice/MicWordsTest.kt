@@ -50,6 +50,15 @@ class MicWordsTest {
     }
 
     @Test
+    fun `while a recipe is read the words stay the same`() {
+        val cooking = waiting.copy(cooking = true)
+        val said = listOf(Phase.HEARING, Phase.THINKING, Phase.ANSWERING).map { words(cooking.copy(phase = it, speaking = it == Phase.ANSWERING)) }
+        assertEquals(1, said.distinct().size)
+        assertTrue(said.first().contains("레시피"))
+        assertEquals("켜는 중이에요", words(cooking.copy(phase = Phase.OFF)))
+    }
+
+    @Test
     fun `a microphone without sound is not called listening`() {
         assertEquals("폰 설정에서 마이크가 꺼져 있어 듣지 못해요", words(waiting.copy(silenced = true, blocked = true)))
         assertEquals("마이크에서 소리가 오지 않아 다시 열어 보고 있어요", words(waiting.copy(mute = true)))

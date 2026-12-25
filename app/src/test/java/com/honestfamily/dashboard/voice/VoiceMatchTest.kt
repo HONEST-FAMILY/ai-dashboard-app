@@ -65,6 +65,35 @@ class VoiceMatchTest {
     }
 
     @Test
+    fun `a sentence measured ahead is not measured again`() {
+        owner = voice(1f, 0f)
+        val ahead = match.ahead(Mic.PHONE, said(CLOSE, 2_000))!!
+        assertEquals(0.8f, ahead.own.get()!!.match, 0.0001f)
+        assertTrue(ahead.fits(said(CLOSE, 2_000)))
+        assertTrue(ahead.fits(said(CLOSE, 2_090)))
+        assertFalse(ahead.fits(said(CLOSE, 2_200)))
+        assertFalse(ahead.fits(said(CLOSE, 1_900)))
+        assertEquals(2_000L, match.heard(Mic.PHONE, ahead) { said(CLOSE, 2_090) }!!.get()!!.ms)
+        match.asked(9)
+        assertEquals(1f, match.measure(said(ME, 1_300), Mic.PHONE).own!!, 0.0001f)
+        assertEquals(listOf(CLOSE, ME), meter.measured)
+    }
+
+    @Test
+    fun `measuring ahead leaves nothing behind when the words went on`() {
+        owner = voice(1f, 0f)
+        match.ahead(Mic.PHONE, said(ME, 2_000))!!.own.get()
+        ask(9, said(FRIEND, 1_200))
+        assertEquals(1_200L, match.measure(said(ME, 1_300), Mic.PHONE).askerMs)
+    }
+
+    @Test
+    fun `without a learned voice nothing is measured ahead`() {
+        assertNull(match.ahead(Mic.PHONE, said(ME)))
+        assertEquals(0, loads)
+    }
+
+    @Test
     fun `without a learned voice a sentence is not measured`() {
         assertNull(match.heard(Mic.PHONE) { said(ME) })
         assertEquals(0, loads)

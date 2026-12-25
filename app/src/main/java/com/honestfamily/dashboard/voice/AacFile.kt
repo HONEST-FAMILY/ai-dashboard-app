@@ -6,7 +6,7 @@ import android.media.MediaFormat
 import java.io.File
 import java.io.OutputStream
 
-class AacFile(file: File) {
+class AacFile(file: File, private val made: ((ByteArray) -> Unit)? = null) {
     private val out: OutputStream = file.outputStream().buffered()
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
     private val info = MediaCodec.BufferInfo()
@@ -43,6 +43,8 @@ class AacFile(file: File) {
         }
     }
 
+    fun flush() = drain(false)
+
     fun close() {
         try {
             var index = codec.dequeueInputBuffer(WAIT_US)
@@ -70,13 +72,14 @@ class AacFile(file: File) {
                 continue
             }
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                val bytes = ByteArray(info.size)
+                val head = header(info.size)
+                val bytes = head.copyOf(head.size + info.size)
                 codec.getOutputBuffer(index)?.apply {
                     position(info.offset)
-                    get(bytes)
+                    get(bytes, head.size, info.size)
                 }
-                out.write(header(bytes.size))
                 out.write(bytes)
+                made?.invoke(bytes)
             }
             codec.releaseOutputBuffer(index, false)
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return

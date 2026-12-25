@@ -93,6 +93,8 @@
     <string name="voice_more">덧붙일 말씀은 이어서 하세요.\n“취소해”라고 하면 취소돼요.</string>
     <string name="voice_close">그만두기</string>
     <string name="voice_done">다 했어요</string>
+    <string name="voice_did">네, 했어요</string>
+    <string name="voice_do_later">잠금을 풀면 해 드릴게요</string>
     <string name="voice_ok">확인</string>
     <string name="voice_undo">되돌리기</string>
     <string name="voice_unlock">잠금 풀고 보기</string>

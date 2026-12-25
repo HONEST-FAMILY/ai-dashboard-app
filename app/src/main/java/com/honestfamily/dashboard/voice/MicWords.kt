@@ -3,6 +3,7 @@ package com.honestfamily.dashboard.voice
 object MicWords {
     fun of(state: VoiceState, now: Long): String = when {
         state.phase == Phase.OFF -> "켜는 중이에요"
+        state.cooking -> "레시피를 읽어 드리고 있어요. 부르지 않아도 “다음”, “다시”라고 하시면 돼요"
         state.phase == Phase.HEARING -> "말씀하세요, 듣고 있어요"
         state.phase == Phase.ANSWERING -> "대답하고 있어요"
         state.phase == Phase.THINKING -> "알아보고 있어요"

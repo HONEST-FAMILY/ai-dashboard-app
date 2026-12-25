@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.voice
 
+import com.honestfamily.dashboard.act.Doing
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -95,6 +96,8 @@ data class VoiceTurn(
     val send: List<TurnFile> = emptyList(),
     val look: JSONObject? = null,
     val spoken: String? = null,
+    val voice: Boolean = false,
+    val doing: Doing? = null,
 ) {
     val thinking: Boolean get() = status == "thinking"
 
@@ -125,6 +128,8 @@ data class VoiceTurn(
     val told: String? get() = say?.takeIf { clip == null && kind == "order" }
 
     val voiced: String? get() = spoken ?: say
+
+    val wordless: Boolean get() = clip == null && voiced == null
 
     fun after(order: VoiceOrder): VoiceTurn =
         if (order.id != this.order?.id) {
@@ -182,6 +187,8 @@ data class VoiceTurn(
                 send = json.optJSONArray("send").each { file(it) },
                 look = json.optJSONObject("look"),
                 spoken = json.text("spoken"),
+                voice = json.optBoolean("voice"),
+                doing = Doing.parse(json.optJSONObject("do")),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 
