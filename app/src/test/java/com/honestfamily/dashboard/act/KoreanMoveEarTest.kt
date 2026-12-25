@@ -10,6 +10,7 @@ import java.io.File
 
 class KoreanMoveEarTest {
     private val move = Move("next", listOf("다음 곡"), true, Doing.parse(JSONObject().put("acts", JSONArray("""[{"tries": [{"act": "key", "key": "next"}]}]""")))!!)
+    private val shelf = MoveShelf(File("/dev/null/moves.graph"))
     private val sound = ShortArray(32_000) { ((it * 37) % 2000 - 1000).toShort() }
 
     private fun silent(ear: KoreanMoveEar) {
@@ -21,12 +22,12 @@ class KoreanMoveEarTest {
     }
 
     @Test
-    fun `a missing model means nothing is heard`() = silent(KoreanMoveEar({ throw java.io.IOException(it) }) { null })
+    fun `a missing model means nothing is heard`() = silent(KoreanMoveEar({ throw java.io.IOException(it) }, shelf) { null })
 
     @Test
     fun `a broken model means nothing is heard`() {
-        silent(KoreanMoveEar({ ByteArray(100) }) { "not json" })
-        silent(KoreanMoveEar({ if (it.endsWith(".json")) """{"model": "ear.onnx", "limits": {"sure": {"cost": 9, "share": 1, "gap": 1}, "near": {"cost": 9, "share": 1, "gap": 1}}}""".toByteArray() else ByteArray(100) }) { """{"moves": []}""" })
+        silent(KoreanMoveEar({ ByteArray(100) }, shelf) { "not json" })
+        silent(KoreanMoveEar({ if (it.endsWith(".json")) """{"model": "ear.onnx", "limits": {"sure": {"cost": 9, "share": 1, "gap": 1}, "near": {"cost": 9, "share": 1, "gap": 1}}}""".toByteArray() else ByteArray(100) }, shelf) { """{"moves": []}""" })
     }
 
     @Test

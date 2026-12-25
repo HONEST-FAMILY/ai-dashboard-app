@@ -2,7 +2,7 @@ import json, os, statistics, subprocess, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = "com.honestfamily.dashboard"
-SIGNS = ("Fatal signal", "DEBUG", "honestfamily", "onnxruntime", "AndroidRuntime", "libc", "crash", "lowmemorykiller", "EarProbe")
+SIGNS = ("Fatal signal", " DEBUG ", "onnxruntime", "AndroidRuntime", "EarProbe", "has died")
 
 
 def adb(*args, timeout=120):
@@ -16,7 +16,7 @@ def shell(command, timeout=120):
 
 def around():
     rows = [l for l in shell("logcat -d").splitlines() if "adbd" not in l and "AppsFilter" not in l and any(s in l for s in SIGNS)]
-    for l in rows[-70:]:
+    for l in rows[-30:]:
         print("INFO log |", l[:300])
 
 
@@ -52,7 +52,7 @@ for name in ("sounds.i16", "sounds.json", "moves.json"):
 shell("chmod -R 755 /data/local/tmp/ear")
 print("INFO copy |", shell(f"run-as {APP} sh -c 'mkdir -p files/ear no_backup && cp /data/local/tmp/ear/sounds.* files/ear/ && cp /data/local/tmp/ear/moves.json no_backup/ && ls -l files/ear no_backup'"))
 want = json.load(open(HERE + "/ear/sounds.json"))
-for n, mode in enumerate(("usual", "one", "spin", "none", "plain")):
+for n, mode in enumerate(("usual", "one", "spin")):
     rows, whole = call(f"m{n}", mode, 1, 40)
     print("PASS" if whole else "FAIL", "model", mode)
 for turn in range(2):

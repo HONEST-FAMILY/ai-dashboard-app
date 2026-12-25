@@ -81,14 +81,17 @@ class EarProbe : BroadcastReceiver() {
             val built = took { MoveGraph(all.map { it.words }, book.optJSONObject("rules"), meta.optJSONObject("around")) }
             say(key, "graph $it ms ${built / 1000.0}")
         }
-        val bare = KoreanMoveEar({ name -> app.assets.open("voice/move/$name").use { it.readBytes() } }) { null }
+        val bare = KoreanMoveEar({ name -> app.assets.open("voice/move/$name").use { it.readBytes() } }, MoveShelf(File(app.codeCacheDir, "none"))) { null }
         val model = took { bare.ready() }
         bare.close()
         say(key, "model alone ms ${model / 1000.0}")
         val ear = KoreanMoveEar.of(app)
         val first = took { ear.ready() }
         val again = took { ear.ready() }
-        say(key, "ready first ${first / 1000.0} again ${again / 1000.0}")
+        val fresh = KoreanMoveEar.of(app)
+        val shelf = took { fresh.ready() }
+        fresh.close()
+        say(key, "ready first ${first / 1000.0} again ${again / 1000.0} new ear with the kept graph ${shelf / 1000.0}")
         repeat(rounds) { round ->
             for (i in 0 until index.length()) {
                 val row = index.getJSONObject(i)

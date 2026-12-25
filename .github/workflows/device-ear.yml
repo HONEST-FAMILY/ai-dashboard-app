@@ -28,7 +28,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          gradle :app:testDebugUnitTest --tests '*act*' :app:assembleDebug --console=plain
+          gradle :app:testDebugUnitTest --tests '*act*' :app:assembleDebug -PapiBase=http://127.0.0.1:9/api --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk app.apk
           ls -l app.apk
           unzip -v app.apk | grep -E 'voice/move|libonnx'

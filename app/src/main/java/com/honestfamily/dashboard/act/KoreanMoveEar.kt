@@ -9,10 +9,10 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.FloatBuffer
 
-class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: () -> String?) : MoveEar {
-    private class Known(val text: String?, val lines: Map<String, List<String>>, rules: JSONObject?, around: JSONObject?) {
+class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: MoveShelf, private val book: () -> String?) : MoveEar {
+    private inner class Known(val text: String?, val lines: Map<String, List<String>>, rules: JSONObject?) {
         val ids = lines.keys.toList()
-        val graph = MoveGraph(lines.values.toList(), rules, around)
+        val graph = shelf.graph(lines.values.toList(), rules, around)
 
         fun covers(moves: List<Move>): Boolean = moves.all { lines[it.id] == it.words }
     }
@@ -28,7 +28,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         quietly {
             open()
             val text = book()
-            if (text != null && text != known?.text) known = JSONObject(text).let { Known(text, lines(it.optJSONArray("moves")), it.optJSONObject("rules"), around) }
+            if (text != null && text != known?.text) known = JSONObject(text).let { Known(text, lines(it.optJSONArray("moves")), it.optJSONObject("rules")) }
         }
     }
 
@@ -74,7 +74,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         if (old != null && old.covers(moves)) return old
         val text = book()
         val rules = text?.let { JSONObject(it).optJSONObject("rules") }
-        return Known(text, old?.lines.orEmpty() + moves.associate { it.id to it.words }, rules, around).also { known = it }
+        return Known(text, old?.lines.orEmpty() + moves.associate { it.id to it.words }, rules).also { known = it }
     }
 
     private inline fun <T> quietly(work: () -> T): T? = try {
@@ -87,6 +87,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         private const val FOLDER = "voice/move"
         private const val META = "meta.json"
         private const val BOOK = "moves.json"
+        private const val SHELF = "moves.graph"
         private const val INPUT = "mel"
         private const val THREADS = 2
         private const val LEAD = 4_800
@@ -95,7 +96,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
 
         fun of(context: Context): KoreanMoveEar {
             val app = context.applicationContext
-            return KoreanMoveEar({ name -> app.assets.open("$FOLDER/$name").use { it.readBytes() } }) { book(app) }
+            return KoreanMoveEar({ name -> app.assets.open("$FOLDER/$name").use { it.readBytes() } }, MoveShelf(File(app.codeCacheDir, SHELF))) { book(app) }
         }
 
         private fun book(context: Context): String? {
