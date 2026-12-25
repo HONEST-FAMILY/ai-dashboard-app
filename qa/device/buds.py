@@ -107,7 +107,7 @@ def of_day(ms):
 
 def greeting(since):
     wake = next((r["at"] for r in reversed(rows(since)) if r["event"] == "wake"), None)
-    raw = shell("dumpsys audio | grep -E 'piid:[0-9]+' | grep -E '^ *[0-9]{2}-[0-9]{2} ' | tail -70")
+    raw = shell("dumpsys audio | grep -E 'piid:[0-9]+' | grep -E '^ *[0-9]{2}-[0-9]{2} '")
     seen_at = {}
     for line in raw.split("\n"):
         m = re.search(r"\d\d-\d\d (\d\d):(\d\d):(\d\d)[:.](\d{3}).*?piid:(\d+).*?event:(\w+)", line)
@@ -115,7 +115,7 @@ def greeting(since):
             seen_at.setdefault(m[5], {}).setdefault(m[6], int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000)
     if wake is None:
         return None, raw[-900:]
-    began = [(e["started"] - of_day(wake), e["released"] - of_day(wake)) for e in seen_at.values() if "started" in e and "released" in e]
+    began = [(e["started"] - of_day(wake), e["stopped"] - of_day(wake)) for e in seen_at.values() if "started" in e and "stopped" in e]
     mine = sorted((round(a, 2), round(b, 2)) for a, b in began if -0.2 < a < 1.5 and b - a > 1.2)
     return (min(b for _, b in mine) if mine else None), mine or raw[-900:]
 

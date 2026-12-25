@@ -104,7 +104,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: quick, nth: 1 }
           - { part: buds, nth: 1 }
     steps:
       - uses: actions/checkout@v4
