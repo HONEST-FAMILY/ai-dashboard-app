@@ -26,9 +26,11 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
     @Synchronized
     override fun ready() {
         quietly {
-            open()
+            val cold = session == null
+            val session = open()
             val text = book()
             if (text != null && text != known?.text) known = JSONObject(text).let { Known(text, lines(it.optJSONArray("moves")), it.optJSONObject("rules")) }
+            if (cold) known?.graph?.costs(chances(session, ShortArray(PRACTICE)))
         }
     }
 
@@ -64,7 +66,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
         around = meta.optJSONObject("around")
         it.setIntraOpNumThreads(THREADS)
         it.setInterOpNumThreads(1)
-        it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
         it.addConfigEntry("session.intra_op.allow_spinning", "0")
         Onnx.environment.createSession(read(meta.getString("model")), it)
     }.also { session = it }
@@ -91,6 +93,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
         private const val INPUT = "mel"
         private const val THREADS = 2
         private const val LEAD = 4_800
+        private const val PRACTICE = 8_000
         private const val SHORTEST = 4_000
         private const val LONGEST = 128_000
 

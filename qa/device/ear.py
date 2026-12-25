@@ -20,9 +20,9 @@ def around():
         print("INFO log |", l[:300])
 
 
-def call(key, mode, rounds, wait):
+def call(key, mode, rounds, wait, part=0):
     shell("logcat -c")
-    print("INFO call |", mode, shell(f"am broadcast -f 0x10000000 -n {APP}/.act.EarProbe --es key {key} --es rounds {rounds} --es mode {mode}").replace("\n", " / ")[-120:], flush=True)
+    print("INFO call |", mode, shell(f"am broadcast -f 0x10000000 -n {APP}/.act.EarProbe --es key {key} --es rounds {rounds} --es mode {mode} --es part {part}").replace("\n", " / ")[-120:], flush=True)
     end = time.time() + wait
     while time.time() < end and f"{key} end" not in shell("logcat -d -s EarProbe:I"):
         time.sleep(2)
@@ -52,23 +52,31 @@ for name in ("sounds.i16", "sounds.json", "moves.json"):
 shell("chmod -R 755 /data/local/tmp/ear")
 print("INFO copy |", shell(f"run-as {APP} sh -c 'mkdir -p files/ear no_backup && cp /data/local/tmp/ear/sounds.* files/ear/ && cp /data/local/tmp/ear/moves.json no_backup/ && ls -l files/ear no_backup'"))
 want = json.load(open(HERE + "/ear/sounds.json"))
-for n, mode in enumerate(("usual", "one", "spin")):
-    rows, whole = call(f"m{n}", mode, 1, 40)
-    print("PASS" if whole else "FAIL", "model", mode)
-for turn in range(2):
-    rows, whole = call(f"t{turn}", "ear", 3, 90)
+for turn, name in enumerate(("just installed", "just installed, opened again", "compiled")):
+    rows = []
+    if turn == 2:
+        print("INFO compile |", shell(f"cmd package compile -m speed -f {APP}", timeout=300)[-80:])
+    shell(f"am force-stop {APP}")
+    time.sleep(3)
+    print("INFO =====", name)
+    for part in range(-(-len(want) // 8)):
+        more, whole = call(f"t{turn}p{part}", "ear", 3, 40, part)
+        rows += more
+        if not whole:
+            print("FAIL", name, "part", part)
     for r in range(3):
         one = [x for x in rows if x["round"] == r]
         if not one:
             continue
         ms = sorted(x["us"] / 1000 for x in one)
         same = sum(x["got"] == want[x["i"]]["mac"] for x in one)
-        print(f"INFO round {r} | {len(one)} sounds, ms first {one[0]['us'] / 1000:.1f} middle {statistics.median(ms):.1f} 95% {ms[int(len(ms) * .95)]:.1f} most {ms[-1]:.1f} | same as the Mac {same}")
+        print(f"INFO {name}, round {r} | {len(one)} sounds, ms first {one[0]['us'] / 1000:.1f} middle {statistics.median(ms):.1f} 95% {ms[int(len(ms) * .95)]:.1f} most {ms[-1]:.1f} | same as the Mac {same}")
         if r == 0:
             print("INFO first ten ms |", [round(x["us"] / 1000) for x in one[:10]])
             for x in one:
                 if x["got"] != want[x["i"]]["mac"]:
                     print("INFO differs |", want[x["i"]]["text"], want[x["i"]]["cond"], "phone", x["got"], "mac", want[x["i"]]["mac"])
-    print("PASS" if len(rows) == 3 * len(want) else "FAIL", "turn", turn, len(rows))
-    if turn == 0:
-        print("INFO compile |", shell(f"cmd package compile -m speed -f {APP}", timeout=300)[-80:])
+    print("PASS" if len(rows) == 3 * len(want) else "FAIL", name, len(rows))
+for n, mode in enumerate(("basic", "none", "one")):
+    rows, whole = call(f"m{n}", mode, 1, 40)
+    print("PASS" if whole else "FAIL", "model", mode)

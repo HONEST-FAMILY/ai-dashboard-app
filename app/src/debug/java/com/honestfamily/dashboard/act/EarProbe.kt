@@ -12,6 +12,7 @@ import com.honestfamily.dashboard.voice.Onnx
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -23,11 +24,12 @@ class EarProbe : BroadcastReceiver() {
         val key = intent.getStringExtra("key").orEmpty()
         val rounds = intent.getStringExtra("rounds")?.toInt() ?: 2
         val mode = intent.getStringExtra("mode") ?: "ear"
+        val part = intent.getStringExtra("part")?.toInt() ?: 0
         say(key, "begin")
         val hold = goAsync()
         thread {
             try {
-                if (mode == "ear") listen(app, key, rounds) else model(app, key, mode)
+                if (mode == "ear") listen(app, key, rounds, part) else model(app, key, mode)
             } catch (e: Throwable) {
                 say(key, "error $e")
             }
@@ -45,7 +47,7 @@ class EarProbe : BroadcastReceiver() {
         val options = OrtSession.SessionOptions()
         options.setIntraOpNumThreads(if (mode == "one") 1 else 2)
         options.setInterOpNumThreads(1)
-        options.setOptimizationLevel(if (mode == "none") OrtSession.SessionOptions.OptLevel.NO_OPT else OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        options.setOptimizationLevel(if (mode == "basic") OrtSession.SessionOptions.OptLevel.BASIC_OPT else OrtSession.SessionOptions.OptLevel.NO_OPT)
         if (mode != "spin") options.addConfigEntry("session.intra_op.allow_spinning", "0")
         if (mode == "plain") options.addConfigEntry("session.disable_prepacking", "1")
         say(key, "$mode options")
@@ -63,7 +65,7 @@ class EarProbe : BroadcastReceiver() {
         session.close()
     }
 
-    private fun listen(app: Context, key: String, rounds: Int) {
+    private fun listen(app: Context, key: String, rounds: Int, part: Int) {
         val folder = File(app.filesDir, "ear")
         val book = JSONObject(File(app.noBackupFilesDir, "moves.json").readText())
         val rows = book.getJSONArray("moves")
@@ -73,44 +75,53 @@ class EarProbe : BroadcastReceiver() {
             Move(row.getString("id"), (0 until words.length()).map { words.getString(it) }, row.optBoolean("music"), Doing.parse(JSONObject().put("acts", row.getJSONArray("acts")))!!)
         }
         val index = JSONArray(File(folder, "sounds.json").readText())
-        val bytes = File(folder, "sounds.i16").readBytes()
-        val memory = memory()
-        say(key, "files read, sounds ${index.length()}")
-        val meta = JSONObject(app.assets.open("voice/move/meta.json").bufferedReader().use { it.readText() })
-        repeat(4) {
-            val built = took { MoveGraph(all.map { it.words }, book.optJSONObject("rules"), meta.optJSONObject("around")) }
-            say(key, "graph $it ms ${built / 1000.0}")
+        val begun = memory()
+        if (kept == null) {
+            say(key, "memory before $begun")
+            val shelf = File(app.codeCacheDir, "moves.graph")
+            val had = shelf.exists()
+            val ear = KoreanMoveEar.of(app)
+            val first = took { ear.ready() }
+            say(key, "ready first ${first / 1000.0} graph file there $had, now ${shelf.length()} bytes, again ${took { ear.ready() } / 1000.0}")
+            say(key, "memory ready ${memory()}")
+            kept = ear
         }
-        val bare = KoreanMoveEar({ name -> app.assets.open("voice/move/$name").use { it.readBytes() } }, MoveShelf(File(app.codeCacheDir, "none"))) { null }
-        val model = took { bare.ready() }
-        bare.close()
-        say(key, "model alone ms ${model / 1000.0}")
-        val ear = KoreanMoveEar.of(app)
-        val first = took { ear.ready() }
-        val again = took { ear.ready() }
-        val fresh = KoreanMoveEar.of(app)
-        val shelf = took { fresh.ready() }
-        fresh.close()
-        say(key, "ready first ${first / 1000.0} again ${again / 1000.0} new ear with the kept graph ${shelf / 1000.0}")
-        repeat(rounds) { round ->
-            for (i in 0 until index.length()) {
+        val ear = kept!!
+        RandomAccessFile(File(folder, "sounds.i16"), "r").use { file ->
+            for (i in part * PART until minOf((part + 1) * PART, index.length())) {
                 val row = index.getJSONObject(i)
+                val bytes = ByteArray(row.getInt("n") * 2)
+                file.seek(row.getLong("at") * 2)
+                file.readFully(bytes)
                 val sound = ShortArray(row.getInt("n"))
-                ByteBuffer.wrap(bytes, row.getInt("at") * 2, sound.size * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(sound)
+                ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(sound)
                 val ids = row.getJSONArray("ids").let { list -> (0 until list.length()).map { list.getString(it) } }
                 val moves = ids.map { id -> all.first { it.id == id } }
-                var caught: Caught? = null
-                val us = took { caught = ear.hear(sound, moves) }
-                say(key, JSONObject().put("round", round).put("i", i).put("got", caught?.let { it.move.id + if (it.sure) "" else "?" } ?: "").put("us", us).toString())
+                repeat(rounds) { round ->
+                    var caught: Caught? = null
+                    val us = took { caught = ear.hear(sound, moves) }
+                    say(key, JSONObject().put("round", round).put("i", i).put("got", caught?.let { it.move.id + if (it.sure) "" else "?" } ?: "").put("us", us).toString())
+                }
             }
         }
-        say(key, "memory before ${memory} after ${memory()} kb")
-        val shut = took { ear.close() }
-        val back = took { ear.ready() }
-        say(key, "close ${shut / 1000.0} ready after close ${back / 1000.0} memory ${memory()} kb")
+        say(key, "memory heard ${memory()}")
+        if ((part + 1) * PART >= index.length()) {
+            val shut = took { ear.close() }
+            Runtime.getRuntime().gc()
+            Thread.sleep(1500)
+            say(key, "close ms ${shut / 1000.0} memory closed ${memory()}")
+            say(key, "ready after close ms ${took { ear.ready() } / 1000.0}")
+            val sound = ShortArray(40_000) { ((it * 37) % 2000 - 1000).toShort() }
+            say(key, "first hear after ready ms ${took { ear.hear(sound, all) } / 1000.0}")
+            ear.close()
+            val bare = took { MoveGraph(all.map { it.words }, book.optJSONObject("rules"), JSONObject(app.assets.open("voice/move/meta.json").bufferedReader().use { it.readText() }).optJSONObject("around")) }
+            say(key, "graph built anew ms ${bare / 1000.0}")
+        }
     }
 
-    private fun memory(): Int = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
+    private fun memory(): String = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.let { m ->
+        "total ${m.totalPss / 1024} MB (java ${m.getMemoryStat("summary.java-heap").toInt() / 1024} native ${m.getMemoryStat("summary.native-heap").toInt() / 1024} code ${m.getMemoryStat("summary.code").toInt() / 1024} other ${m.getMemoryStat("summary.private-other").toInt() / 1024})"
+    }
 
     private inline fun took(work: () -> Unit): Long {
         val began = SystemClock.elapsedRealtimeNanos()
@@ -120,5 +131,10 @@ class EarProbe : BroadcastReceiver() {
 
     private fun say(key: String, text: String) {
         Log.i("EarProbe", "$key $text")
+    }
+
+    private companion object {
+        const val PART = 8
+        var kept: KoreanMoveEar? = null
     }
 }
