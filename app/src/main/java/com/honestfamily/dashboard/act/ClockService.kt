@@ -20,6 +20,7 @@ class ClockService : Service() {
     private lateinit var sound: ClockSound
     private var wake: PowerManager.WakeLock? = null
     private var shown = ""
+    private var latest = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -32,6 +33,8 @@ class ClockService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latest = startId
+        running = this
         when (intent?.action) {
             STOP -> Clocks.quiet(this)
             AGAIN -> Clocks.again(this)
@@ -65,8 +68,7 @@ class ClockService : Service() {
             return
         }
         hold()
-        sound.start(rows.none { it.timer })
-        hush()
+        sound.start(rows.none { it.timer }, VoiceCenter.talking)
         handler.postDelayed({ refresh(false) }, maxOf(1_000, rows.minOf { it.at } + Clocks.RING_MS - System.currentTimeMillis()))
     }
 
@@ -76,7 +78,7 @@ class ClockService : Service() {
         running = null
         sound.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(latest)
         ClockRingActivity.close()
     }
 

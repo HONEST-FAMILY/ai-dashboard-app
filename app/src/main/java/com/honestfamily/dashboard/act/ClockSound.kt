@@ -39,14 +39,14 @@ class ClockSound(private val context: Context) {
     private var level = 1f
     private var volume: Int? = null
 
-    fun start(gently: Boolean) {
-        if (going) return
+    fun start(gently: Boolean, hushed: Boolean) {
+        if (going) return hush(hushed)
         going = true
-        quiet = false
+        quiet = hushed
         level = if (gently) SOFT else 1f
         raise()
         audio.requestAudioFocus(focus)
-        play()
+        if (!hushed) play()
         handler.postDelayed(::louder, LOUDER_MS)
     }
 
