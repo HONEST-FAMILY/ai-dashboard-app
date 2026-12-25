@@ -57,6 +57,7 @@ class VoiceNotices(private val context: Context) {
 
     fun listening(state: VoiceState): Notification {
         val words = MicWords.of(state, SystemClock.elapsedRealtime())
+        val lead = if (state.cooking) "그만" to service(VoiceService.ACTION_ENOUGH, 31) else "말하기" to screen(VoiceTalkActivity::class.java, 12)
         return base(LISTENING)
             .setContentTitle("헤이 어니스트")
             .setContentText(words)
@@ -67,7 +68,7 @@ class VoiceNotices(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(screen(VoiceSettingsActivity::class.java, 11))
-            .addAction(0, "말하기", screen(VoiceTalkActivity::class.java, 12))
+            .addAction(0, lead.first, lead.second)
             .addAction(0, "끄기", service(VoiceService.ACTION_OFF, 13))
             .build()
     }

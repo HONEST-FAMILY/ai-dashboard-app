@@ -4,10 +4,23 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class Capture(file: File?, private val detector: SpeechDetector, private val end: SpeechEnd, louder: Float = 1f) {
-    private val aac = file?.let { AacFile(it) }
+class Start(val at: Long, private val tape: Tape, val before: ShortArray = ShortArray(0)) {
+    fun sound(): ShortArray = tape.since(at)
+}
+
+class Capture(
+    file: File?,
+    private val detector: SpeechDetector,
+    private val end: SpeechEnd,
+    louder: Float = 1f,
+    private var start: Start? = null,
+    made: ((ByteArray) -> Unit)? = null,
+    private val frame: ((Float, Double) -> Unit)? = null,
+) {
+    private val aac = file?.let { AacFile(it, made) }
     private val over = CountDownLatch(1)
     private var closed = false
+    private val lead = aac?.let { Lead(start?.before ?: ShortArray(0), it::write) }
 
     val voiced = VoicedSound()
 
@@ -30,6 +43,10 @@ class Capture(file: File?, private val detector: SpeechDetector, private val end
         private set
 
     val spokenMs: Long get() = end.spokenMs
+
+    val quietMs: Long get() = end.quietMs
+
+    val speaking: Boolean get() = end.step == SpeechEnd.Step.SPEAKING || finished
 
     val finished: Boolean get() = end.step == SpeechEnd.Step.DONE
 
@@ -54,9 +71,10 @@ class Capture(file: File?, private val detector: SpeechDetector, private val end
         blocks++
         level = WakeWatcher.loudnessOf(pcm, length)
         loudest = maxOf(loudest, level)
+        val first = start?.sound()?.takeIf { it.isNotEmpty() }
+        start = null
         try {
-            aac?.write(pcm, length)
-            voiced.add(pcm, length, detector) { chance, loud -> end.push(chance, loud) }
+            if (first == null) hear(pcm, length) else hear(first)
         } catch (e: Exception) {
             broken = true
             over.countDown()
@@ -64,6 +82,31 @@ class Capture(file: File?, private val detector: SpeechDetector, private val end
         }
         if (end.step == SpeechEnd.Step.DONE || end.step == SpeechEnd.Step.NOTHING) over.countDown()
     }
+
+    private fun hear(first: ShortArray) {
+        var at = 0
+        while (at < first.size && !finished) {
+            val part = first.copyOfRange(at, minOf(at + PART, first.size))
+            hear(part, part.size)
+            at += part.size
+        }
+    }
+
+    private fun hear(pcm: ShortArray, length: Int) {
+        lead?.put(pcm, length)
+        voiced.add(pcm, length, detector) { chance, loud ->
+            end.push(chance, loud)
+            if (speaking) lead?.open()
+            frame?.invoke(chance, loud)
+        }
+    }
+
+    @Synchronized
+    fun flush() {
+        if (!closed) aac?.flush()
+    }
+
+    fun finish() = over.countDown()
 
     fun await(stopped: () -> Boolean, stuck: () -> Unit) {
         var last = blocks
@@ -94,5 +137,6 @@ class Capture(file: File?, private val detector: SpeechDetector, private val end
     companion object {
         private const val STUCK = 12
         private const val LOST = 50
+        private const val PART = 1_280
     }
 }

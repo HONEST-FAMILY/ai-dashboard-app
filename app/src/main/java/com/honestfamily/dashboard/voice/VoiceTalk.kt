@@ -1,6 +1,15 @@
 package com.honestfamily.dashboard.voice
 
-class Recording(val clientId: String, val spokenMs: Long, val cut: Boolean = false)
+import com.honestfamily.dashboard.act.cooked
+import com.honestfamily.dashboard.act.quietMs
+
+class Recording(
+    val clientId: String,
+    val spokenMs: Long,
+    val cut: Boolean = false,
+    val moved: Boolean = false,
+    val called: Boolean = false,
+)
 
 class Answer(
     val turn: VoiceTurn?,
@@ -16,6 +25,9 @@ interface TalkHost {
     val called: Boolean
     val doubtful: Boolean
     val pressed: Boolean
+    fun now(): Long
+    fun joined(): Boolean
+    fun moved()
     fun listen(how: Listening, waitMs: Long): Recording?
     fun play(clip: String)
     fun vanish()
@@ -24,6 +36,8 @@ interface TalkHost {
     fun push(): VoiceTurn?
     fun show(turn: VoiceTurn)
     fun speak(turn: VoiceTurn): Boolean
+    fun act(turn: VoiceTurn)
+    fun cook(on: Boolean)
     fun start(order: VoiceOrder): VoiceOrder?
     fun tell(order: VoiceOrder)
     fun leave(order: VoiceOrder, cut: Boolean)
@@ -39,6 +53,8 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
     private var order: VoiceOrder? = null
     private var cut = false
     private var sure = true
+    private var cookMs = 0L
+    private var joined = false
 
     var result = "nothing"
         private set
@@ -47,9 +63,14 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
         private set
 
     fun run() {
-        host.play(READY)
+        joined = woken && host.joined()
+        if (!joined) host.play(READY)
         val first = open() ?: return
-        goOn(first)
+        try {
+            goOn(first)
+        } finally {
+            cook(0)
+        }
         close()
     }
 
@@ -61,9 +82,19 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
         var waited = false
         for (time in 0 until MAX_TURNS) {
             if (host.stopped) return null
-            val recording = host.listen(how, waitMs)
+            val follows = joined.also { joined = false }
+            val recording = host.listen(how, if (follows) JOINED_WAIT_MS else waitMs)
+            if (recording == null && follows && !host.stopped) {
+                host.play(READY)
+                continue
+            }
             if (recording == null) {
                 giveUp()
+                return null
+            }
+            if (recording.moved) {
+                result = "move"
+                host.moved()
                 return null
             }
             val answer = host.send(recording)
@@ -83,6 +114,10 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
                 answer.unreadable || (turn?.misheard == true && (turn.say == null || (woken && !waited))) -> {
                     result = "misheard"
                     host.drop(recording)
+                    if (follows && !host.stopped && !host.doubtful) {
+                        host.play(READY)
+                        continue
+                    }
                     if (asked || (woken && (turn != null || host.doubtful))) {
                         giveUp()
                         return null
@@ -128,7 +163,8 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
 
     private fun goOn(first: VoiceTurn) {
         var turn = first
-        for (time in 0 until MAX_TURNS) {
+        var time = 0
+        while (time < MAX_TURNS || cookMs > 0) {
             if (!turn.misheard) {
                 take(turn)
                 host.show(turn)
@@ -136,13 +172,31 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
                 result = "misheard"
             }
             val told = host.speak(turn)
+            act(turn)
             turn = further(turn, told) ?: (if (host.pressed) host.push() else null) ?: return
+            time++
         }
     }
 
+    private fun act(turn: VoiceTurn) {
+        val doing = turn.doing ?: return
+        host.act(turn)
+        if (doing.cooked) cook(0) else doing.quietMs?.let { cook(it) }
+    }
+
+    private fun cook(ms: Long) {
+        if (cookMs != ms) host.cook(ms > 0)
+        cookMs = ms
+    }
+
     private fun further(turn: VoiceTurn, told: Boolean): VoiceTurn? {
-        if (turn.listenMs <= 0 || host.stopped) return null
+        if (host.stopped) return null
         val asked = turn.question?.takeIf { turn.replyTo == CHANGE }
+        val next = if (turn.listenMs <= 0 || (asked == null && cookMs > 0)) null else more(turn, asked, told)
+        return next ?: if (cookMs > 0) stir() else null
+    }
+
+    private fun more(turn: VoiceTurn, asked: VoiceChange?, told: Boolean): VoiceTurn? {
         if (asked != null && !told) return null
         val more = host.listen(if (asked != null) Listening.REPLY else Listening.MORE, turn.listenMs)
         if (more == null) {
@@ -155,6 +209,44 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
             return null
         }
         return next(if (asked != null) host.reply(asked, more) else host.send(more), asked, more)
+    }
+
+    private fun stir(): VoiceTurn? {
+        val until = host.now() + cookMs
+        while (!host.stopped && !host.dropped) {
+            val left = until - host.now()
+            if (left <= 0) return null
+            val more = host.listen(Listening.COOKING, left) ?: return null
+            if (host.called) {
+                host.drop(more)
+                return null
+            }
+            val answer = host.send(more)
+            val turn = answer.turn
+            when {
+                host.dropped -> host.forget(more)
+                host.pressed -> host.drop(more)
+                turn != null || answer.unreadable -> {
+                    host.drop(more)
+                    if (turn?.misheard == false) return turn
+                    if (more.called) host.play(READY)
+                }
+                answer.late -> {
+                    host.play(LOOKING)
+                    host.follow(more)
+                }
+                answer.limit != null -> {
+                    host.drop(more)
+                    host.refuse(answer.limit, false)
+                    return null
+                }
+                else -> {
+                    host.drop(more)
+                    host.play(NOT_SENT)
+                }
+            }
+        }
+        return null
     }
 
     private fun next(answer: Answer, asked: VoiceChange?, more: Recording): VoiceTurn? {
@@ -231,12 +323,14 @@ class VoiceTalk(private val host: TalkHost, private val woken: Boolean = false) 
         const val SAVED = "saved"
         const val SAVED_OFFLINE = "saved_offline"
         const val MORE_FAILED = "more_failed"
+        const val DONE = "done"
         const val CHANGE = "change"
         const val CANCELLED = "cancelled"
         private const val NEED_PROJECT = "need_project"
         private val OPEN = setOf("created", NEED_PROJECT)
         private const val FIRST_WAIT_MS = 8_000L
         private const val CALLED_WAIT_MS = 5_000L
+        private const val JOINED_WAIT_MS = 1_500L
         private const val MAX_TURNS = 12
     }
 }

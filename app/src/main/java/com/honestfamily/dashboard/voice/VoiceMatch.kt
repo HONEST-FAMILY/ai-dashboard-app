@@ -29,11 +29,13 @@ class VoiceMatch(
     private val owner: () -> FloatArray?,
     private val load: () -> VoiceMeter?,
 ) {
-    private class Voice(val ms: Long, val loudness: Double, val print: FloatArray?)
+    internal class Voice(val ms: Long, val loudness: Double, val print: FloatArray?)
 
-    private inner class Piece(val by: Mic, private val sound: () -> VoicedSound) {
-        private var job: Future<Voice>? = null
+    class Measured internal constructor(internal val voice: Future<Voice>, private val ms: Long, val own: Future<OwnVoice?>) {
+        fun fits(sound: VoicedSound): Boolean = sound.ms - ms in 0..SAME_MS
+    }
 
+    private inner class Piece(val by: Mic, private var job: Future<Voice>? = null, private val sound: () -> VoicedSound) {
         fun start(leastMs: Long = LEAST_MS): Future<Voice> = job ?: worker.submit(Callable { measured(sound(), leastMs) }).also { job = it }
     }
 
@@ -44,12 +46,21 @@ class VoiceMatch(
     private var meter: VoiceMeter? = null
 
     @Synchronized
-    fun heard(by: Mic, sound: () -> VoicedSound): Future<OwnVoice?>? {
-        val piece = Piece(by, sound).also { pieces.add(it) }
+    fun ahead(by: Mic, sound: VoicedSound): Measured? {
         val mine = owner() ?: return null
-        val voice = piece.start()
-        return worker.submit(Callable { voice.get().let { said -> alike(said.print, mine)?.let { OwnVoice(it, said.ms, by) } } })
+        val voice = worker.submit(Callable { measured(sound, LEAST_MS) })
+        return Measured(voice, sound.ms, own(voice, mine, by))
     }
+
+    @Synchronized
+    fun heard(by: Mic, before: Measured? = null, sound: () -> VoicedSound): Future<OwnVoice?>? {
+        val piece = Piece(by, before?.voice, sound).also { pieces.add(it) }
+        val mine = owner() ?: return null
+        return before?.own ?: own(piece.start(), mine, by)
+    }
+
+    private fun own(voice: Future<Voice>, mine: FloatArray, by: Mic): Future<OwnVoice?> =
+        worker.submit(Callable { voice.get().let { said -> alike(said.print, mine)?.let { OwnVoice(it, said.ms, by) } } })
 
     @Synchronized
     fun asked(change: Long) {
@@ -128,6 +139,7 @@ class VoiceMatch(
 
     companion object {
         private const val LEAST_MS = 1_000L
+        private const val SAME_MS = 100L
         private val MINE_FROM = listOf(LEAST_MS to 0.67f, 1_500L to 0.69f, 2_500L to 0.70f)
     }
 }

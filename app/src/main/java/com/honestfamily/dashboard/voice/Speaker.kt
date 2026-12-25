@@ -9,6 +9,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Build
 import android.os.SystemClock
@@ -18,6 +19,7 @@ import androidx.core.content.ContextCompat
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 class Speaker(private val context: Context) {
     enum class Heard { ALL, PART, NONE, CUT, LEAKED }
@@ -26,8 +28,12 @@ class Speaker(private val context: Context) {
     private val outlets = Outlets(context)
     private val clips = HashMap<String, Sound?>()
     private val cue: Sound by lazy { Sound.cue(RATE) }
-    private var focus: AudioFocusRequest? = null
-    private var lastPlayedAt = 0L
+    private val lining = Any()
+    private val stamp = AudioTimestamp()
+    @Volatile private var focus: AudioFocusRequest? = null
+    private var line: AudioTrack? = null
+    private var linedAt = 0L
+    @Volatile private var lastPlayedAt = 0L
 
     @Volatile private var stop = false
     @Volatile private var noisy = false
@@ -36,6 +42,9 @@ class Speaker(private val context: Context) {
 
     @Volatile
     var throughEarphoneMic = false
+
+    @Volatile
+    var sounded: ((Long) -> Unit)? = null
 
     val focused: Boolean get() = focus != null
 
@@ -64,8 +73,31 @@ class Speaker(private val context: Context) {
         stop = true
     }
 
+    fun stayAwake() = synchronized(lining) {
+        if (line != null || stop || focus == null || throughEarphoneMic || !wireless()) return@synchronized
+        val faint = ShortArray(RATE / 2) { Random.nextInt(-FAINT, FAINT + 1).toShort() }
+        val track = try {
+            track(RATE, AudioTrack.MODE_STATIC, faint.size * 2)
+        } catch (e: Exception) {
+            return@synchronized
+        }
+        track.write(faint, 0, faint.size)
+        track.setLoopPoints(0, faint.size, -1)
+        track.play()
+        line = track
+        linedAt = SystemClock.elapsedRealtime()
+    }
+
+    fun rest() = synchronized(lining) {
+        val track = line ?: return@synchronized
+        line = null
+        lastPlayedAt = SystemClock.elapsedRealtime()
+        track.release()
+    }
+
     fun close() {
         cut()
+        rest()
         give()
         reader?.shutdown()
         reader = null
@@ -92,13 +124,18 @@ class Speaker(private val context: Context) {
         }
     }
 
-    fun play(name: String): Boolean = clip(name)?.let { play(it) } ?: false
-
-    fun cue() {
-        play(cue)
+    fun wasAwake() {
+        lastPlayedAt = SystemClock.elapsedRealtime()
     }
 
-    fun play(sound: Sound): Boolean {
+    fun play(name: String, hurry: () -> Boolean = { false }, over: () -> Boolean = { false }): Boolean =
+        clip(name)?.let { play(it, over, hurry) } ?: false
+
+    fun cue(hurry: () -> Boolean) {
+        play(cue, hurry = hurry)
+    }
+
+    fun play(sound: Sound, over: () -> Boolean = { false }, hurry: () -> Boolean = { false }): Boolean {
         if (stop || sound.samples.isEmpty()) return false
         val lead = ShortArray((sound.rate * leadMs() / 1000).toInt())
         val total = lead.size + sound.samples.size
@@ -107,10 +144,14 @@ class Speaker(private val context: Context) {
             track.write(lead + sound.samples, 0, total)
             track.play()
             val limit = SystemClock.elapsedRealtime() + total * 1000L / sound.rate + 1_500
+            var told = false
             while (!stop && track.playbackHeadPosition < total && SystemClock.elapsedRealtime() < limit) {
+                if (over()) return false
+                told = told || heard(track, lead.size, sound.rate)
                 SystemClock.sleep(20)
             }
-            if (!stop) SystemClock.sleep(TAIL_MS)
+            val still = SystemClock.elapsedRealtime() + TAIL_MS
+            while (!stop && !hurry() && SystemClock.elapsedRealtime() < still) SystemClock.sleep(10)
             return !stop
         } finally {
             lastPlayedAt = SystemClock.elapsedRealtime()
@@ -137,10 +178,12 @@ class Speaker(private val context: Context) {
             var from = lead
             var count = lead.size
             var fedAt = SystemClock.elapsedRealtime()
+            var told = false
             while (true) {
                 var at = 0
                 while (at < count) {
                     if (stop) return Heard.CUT
+                    told = told || heard(track, lead.size, RATE)
                     if (secret && leaking(track)) return Heard.LEAKED
                     val done = track.write(from, at, count - at, AudioTrack.WRITE_NON_BLOCKING)
                     if (done < 0) return Heard.PART
@@ -162,6 +205,7 @@ class Speaker(private val context: Context) {
             val limit = SystemClock.elapsedRealtime() + BUFFER_MS + 1_500
             while (track.playbackHeadPosition < sent && SystemClock.elapsedRealtime() < limit) {
                 if (stop) return Heard.CUT
+                told = told || heard(track, lead.size, RATE)
                 if (secret && leaking(track)) return Heard.LEAKED
                 SystemClock.sleep(20)
             }
@@ -184,7 +228,10 @@ class Speaker(private val context: Context) {
         var whole = false
         tts.setAudioAttributes(attributes())
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) = Unit
+            override fun onStart(id: String?) {
+                sounded?.invoke(SystemClock.elapsedRealtime())
+            }
+
             override fun onDone(id: String?) {
                 whole = true
                 done.countDown()
@@ -242,10 +289,25 @@ class Speaker(private val context: Context) {
         .setBufferSizeInBytes(bytes)
         .build()
 
+    private fun heard(track: AudioTrack, lead: Int, rate: Int): Boolean {
+        val tell = sounded ?: return true
+        if (track.playbackHeadPosition <= lead) return false
+        val now = SystemClock.elapsedRealtime()
+        val at = if (track.getTimestamp(stamp)) {
+            now - (System.nanoTime() - stamp.nanoTime) / 1_000_000 + (lead - stamp.framePosition) * 1_000 / rate
+        } else {
+            now
+        }
+        tell(if (at in now - NEAR_MS..now + NEAR_MS) at else now)
+        return true
+    }
+
     private fun leadMs(): Long {
         if (throughEarphoneMic) return 120
-        val awake = SystemClock.elapsedRealtime() - lastPlayedAt < STILL_AWAKE_MS
-        return if (awake || !wireless()) 30 else WAKE_EARPHONE_MS
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPlayedAt < STILL_AWAKE_MS || !wireless()) return AWAKE_LEAD_MS
+        val lined = synchronized(lining) { if (line == null) 0 else now - linedAt }
+        return maxOf(AWAKE_LEAD_MS, WAKE_EARPHONE_MS - lined)
     }
 
     private fun wireless(): Boolean = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
@@ -269,6 +331,9 @@ class Speaker(private val context: Context) {
         private const val QUIET = 0.25f
         private const val TAIL_MS = 120L
         private const val WAKE_EARPHONE_MS = 450L
+        private const val AWAKE_LEAD_MS = 30L
+        private const val NEAR_MS = 2_000L
+        private const val FAINT = 2
         private const val SECRET_LEAD_MS = 400L
         private const val STILL_AWAKE_MS = 1_500L
         private const val READ_MAX_MS = 40_000L
