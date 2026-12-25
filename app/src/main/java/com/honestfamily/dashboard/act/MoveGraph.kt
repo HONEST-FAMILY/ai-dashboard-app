@@ -2,9 +2,12 @@ package com.honestfamily.dashboard.act
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.ByteBuffer
 import kotlin.math.max
 
-class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObject?) {
+class MoveGraph private constructor(private val parts: List<IntArray>) {
+    constructor(phrases: List<List<String>>, rules: JSONObject?, around: JSONObject?) : this(drawn(phrases, rules, around))
+
     class Costs(val each: FloatArray, val other: Float, val silence: Float, val steps: Int)
 
     private class Key(val row: IntArray) {
@@ -42,6 +45,7 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
         fun skip(from: Int, to: Int) = free[from].add(to)
 
         fun say(from: Int, word: String, to: Int) {
+            if (word == ANYTHING) return anything(from, to)
             val sounds = known.getOrPut(word) { KoreanSounds.of(word) }
             var at = from
             sounds.forEachIndexed { i, sound ->
@@ -49,6 +53,17 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
                 said[at].add(sound)
                 said[at].add(next)
                 at = next
+            }
+        }
+
+        private fun anything(from: Int, to: Int) {
+            var at = from
+            repeat(LONG) { i ->
+                val next = spot()
+                said[at].add(if (i == 0) FIRST else REST)
+                said[at].add(next)
+                at = next
+                if (i >= SHORT - 1) skip(at, to)
             }
         }
 
@@ -144,110 +159,21 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
         }
     }
 
-    private val label: IntArray
-    private val offset: IntArray
-    private val before: IntArray
-    private val finals: IntArray
-    private val owner: IntArray
-    private val count = phrases.size
+    private val label = parts[0]
+    private val offset = parts[1]
+    private val before = parts[2]
+    private val finals = parts[3]
+    private val owner = parts[4]
+    private val count = parts[5][0]
+    private val toll = parts[5][1] / TENTHS
 
     val size: Int get() = label.size
 
-    init {
-        val draft = Draft(rules, words(around?.optJSONArray("between")))
-        val start = draft.maybe(draft.call(draft.spot()), words(around?.optJSONArray("lead")))
-        val tail = words(around?.optJSONArray("tail"))
-        val ends = HashMap<Int, Int>()
-        fun finish(from: Int, index: Int) {
-            var end = from
-            val out = draft.spot()
-            repeat(TAILS) {
-                draft.skip(end, out)
-                val next = draft.spot()
-                tail.forEach { draft.say(end, it, next) }
-                end = next
-            }
-            draft.skip(end, out)
-            ends[out] = index
-        }
-        phrases.forEachIndexed { index, lines -> finish(draft.phrases(start, lines), index) }
-        around?.optJSONArray("others")?.let { finish(draft.others(start, it), phrases.size) }
-        val reach = Reach(draft)
-        val number = HashMap<Key, Int>()
-        val sets = ArrayList<IntArray>()
-        val arcs = ArrayList<IntArray>()
-        val done = ArrayList<IntArray>()
-        fun state(set: IntArray): Int = number.getOrPut(Key(set)) { sets.add(set); sets.size - 1 }
-        state(reach.of(intArrayOf(0)))
-        var next = 0
-        val split = Array(KoreanSounds.COUNT) { Row() }
-        while (next < sets.size) {
-            val set = sets[next++]
-            split.forEach { it.size = 0 }
-            val won = Row()
-            for (spot in set) {
-                val row = draft.said[spot]
-                for (i in 0 until row.size step 2) split[row.all[i]].add(row.all[i + 1])
-                ends[spot]?.let { won.add(it) }
-            }
-            val out = Row()
-            for (sound in split.indices) {
-                if (split[sound].size == 0) continue
-                out.add(sound)
-                out.add(state(reach.of(split[sound].done())))
-            }
-            arcs.add(out.done())
-            done.add(won.done().also { it.sort() })
-        }
-        val kind = IntArray(sets.size) { -1 }
-        val kinds = HashMap<Key, Int>()
-        val rows = ArrayList<IntArray>()
-        val wins = ArrayList<IntArray>()
-        for (state in upward(arcs)) {
-            val row = arcs[state].copyOf()
-            for (i in 1 until row.size step 2) row[i] = kind[row[i]]
-            kind[state] = kinds.getOrPut(Key(done[state] + intArrayOf(-1) + row)) {
-                rows.add(row)
-                wins.add(done[state])
-                rows.size - 1
-            }
-        }
-        val node = HashMap<Long, Int>()
-        val labels = Row()
-        val into = Array(rows.size) { Row() }
-        val sources = ArrayList<Row>()
-        into[kind[0]].add(-1)
-        for (from in rows.indices) {
-            for (i in rows[from].indices step 2) {
-                val sound = rows[from][i]
-                val to = rows[from][i + 1]
-                val id = node.getOrPut(to.toLong() * KoreanSounds.COUNT + sound) {
-                    labels.add(sound)
-                    sources.add(Row())
-                    into[to].add(labels.size - 1)
-                    labels.size - 1
-                }
-                sources[id].add(from)
-            }
-        }
-        val links = Row()
-        val starts = Row()
-        starts.add(0)
-        for (row in sources) {
-            for (i in 0 until row.size) for (j in 0 until into[row.all[i]].size) links.add(into[row.all[i]].all[j])
-            starts.add(links.size)
-        }
-        val last = Row()
-        val who = Row()
-        for (to in rows.indices) for (win in wins[to]) for (j in 0 until into[to].size) {
-            last.add(into[to].all[j])
-            who.add(win)
-        }
-        label = labels.done()
-        offset = starts.done()
-        before = links.done()
-        finals = last.done()
-        owner = who.done()
+    fun saved(): ByteArray {
+        val out = ByteBuffer.allocate(parts.sumOf { it.size + 1 } * Int.SIZE_BYTES)
+        val ints = out.asIntBuffer()
+        parts.forEach { ints.put(it.size).put(it) }
+        return out.array()
     }
 
     fun costs(chances: FloatArray): Costs {
@@ -256,7 +182,7 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
         var on = FloatArray(size) { NEVER }
         var fresh = FloatArray(size)
         val gap = FloatArray(size) { NEVER }
-        val cost = FloatArray(KoreanSounds.COUNT)
+        val cost = FloatArray(LABELS)
         var silence = 0f
         var quiet = false
         var used = 0
@@ -271,17 +197,24 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
                 quiet = false
             }
             used++
-            for (i in cost.indices) cost[i] = max(chances[row + i] - top, WORST)
+            var any = WORST
+            for (i in 0 until KoreanSounds.COUNT) {
+                cost[i] = max(chances[row + i] - top, WORST)
+                if (i > 0 && cost[i] > any) any = cost[i]
+            }
+            cost[FIRST] = any
+            cost[REST] = any
             for (i in 0 until size) {
                 var best = on[i]
                 val own = label[i]
+                val pay = if (own == FIRST) toll else 0f
                 for (a in offset[i] until offset[i + 1]) {
                     val j = before[a]
                     if (j < 0) {
-                        if (silence > best) best = silence
+                        if (silence - pay > best) best = silence - pay
                     } else {
-                        if (gap[j] > best) best = gap[j]
-                        if (on[j] > best && label[j] != own) best = on[j]
+                        if (gap[j] - pay > best) best = gap[j] - pay
+                        if (on[j] - pay > best && (label[j] != own || own >= FIRST)) best = on[j] - pay
                     }
                 }
                 fresh[i] = best + cost[own]
@@ -321,31 +254,6 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
         }
     }
 
-    private fun upward(arcs: List<IntArray>): IntArray {
-        val out = Row()
-        val seen = BooleanArray(arcs.size)
-        val stack = Row()
-        val at = IntArray(arcs.size)
-        stack.add(0)
-        seen[0] = true
-        while (stack.size > 0) {
-            val state = stack.all[stack.size - 1]
-            val row = arcs[state]
-            if (at[state] < row.size) {
-                val next = row[at[state] + 1]
-                at[state] += 2
-                if (!seen[next]) {
-                    seen[next] = true
-                    stack.add(next)
-                }
-            } else {
-                out.add(state)
-                stack.size--
-            }
-        }
-        return out.done()
-    }
-
     companion object {
         private const val NEVER = -1e9f
         private const val WORST = -6f
@@ -353,8 +261,140 @@ class MoveGraph(phrases: List<List<String>>, rules: JSONObject?, around: JSONObj
         private const val ASK = "줘"
         private const val RIEUL = 8
         private const val TAILS = 2
+        private const val PARTS = 6
+        private const val ANYTHING = "*"
+        private const val SHORT = 3
+        private const val LONG = 8
+        private const val FIRST = KoreanSounds.COUNT
+        private const val REST = FIRST + 1
+        private const val LABELS = REST + 1
+        private const val TOLL = 12.0
+        private const val TENTHS = 10f
         private val CALL = listOf("헤이", "어니스트")
         private val ENDINGS = listOf("으로", "로", "을", "를", "이", "가", "은", "는", "요")
+
+        fun of(saved: ByteArray): MoveGraph {
+            val ints = ByteBuffer.wrap(saved).asIntBuffer()
+            return MoveGraph(List(PARTS) { IntArray(ints.get()).also { ints.get(it) } })
+        }
+
+        private fun drawn(phrases: List<List<String>>, rules: JSONObject?, around: JSONObject?): List<IntArray> {
+            val draft = Draft(rules, words(around?.optJSONArray("between")))
+            val start = draft.maybe(draft.call(draft.spot()), words(around?.optJSONArray("lead")))
+            val tail = words(around?.optJSONArray("tail"))
+            val ends = HashMap<Int, Int>()
+            fun finish(from: Int, index: Int) {
+                var end = from
+                val out = draft.spot()
+                repeat(TAILS) {
+                    draft.skip(end, out)
+                    val next = draft.spot()
+                    tail.forEach { draft.say(end, it, next) }
+                    end = next
+                }
+                draft.skip(end, out)
+                ends[out] = index
+            }
+            phrases.forEachIndexed { index, lines -> finish(draft.phrases(start, lines), index) }
+            around?.optJSONArray("others")?.let { finish(draft.others(start, it), phrases.size) }
+            val reach = Reach(draft)
+            val number = HashMap<Key, Int>()
+            val sets = ArrayList<IntArray>()
+            val arcs = ArrayList<IntArray>()
+            val done = ArrayList<IntArray>()
+            fun state(set: IntArray): Int = number.getOrPut(Key(set)) { sets.add(set); sets.size - 1 }
+            state(reach.of(intArrayOf(0)))
+            var next = 0
+            val split = Array(LABELS) { Row() }
+            while (next < sets.size) {
+                val set = sets[next++]
+                split.forEach { it.size = 0 }
+                val won = Row()
+                for (spot in set) {
+                    val row = draft.said[spot]
+                    for (i in 0 until row.size step 2) split[row.all[i]].add(row.all[i + 1])
+                    ends[spot]?.let { won.add(it) }
+                }
+                val out = Row()
+                for (sound in split.indices) {
+                    if (split[sound].size == 0) continue
+                    out.add(sound)
+                    out.add(state(reach.of(split[sound].done())))
+                }
+                arcs.add(out.done())
+                done.add(won.done().also { it.sort() })
+            }
+            val kind = IntArray(sets.size) { -1 }
+            val kinds = HashMap<Key, Int>()
+            val rows = ArrayList<IntArray>()
+            val wins = ArrayList<IntArray>()
+            for (state in upward(arcs)) {
+                val row = arcs[state].copyOf()
+                for (i in 1 until row.size step 2) row[i] = kind[row[i]]
+                kind[state] = kinds.getOrPut(Key(done[state] + intArrayOf(-1) + row)) {
+                    rows.add(row)
+                    wins.add(done[state])
+                    rows.size - 1
+                }
+            }
+            val node = HashMap<Long, Int>()
+            val labels = Row()
+            val into = Array(rows.size) { Row() }
+            val sources = ArrayList<Row>()
+            into[kind[0]].add(-1)
+            for (from in rows.indices) {
+                for (i in rows[from].indices step 2) {
+                    val sound = rows[from][i]
+                    val to = rows[from][i + 1]
+                    val id = node.getOrPut(to.toLong() * LABELS + sound) {
+                        labels.add(sound)
+                        sources.add(Row())
+                        into[to].add(labels.size - 1)
+                        labels.size - 1
+                    }
+                    sources[id].add(from)
+                }
+            }
+            val links = Row()
+            val starts = Row()
+            starts.add(0)
+            for (row in sources) {
+                for (i in 0 until row.size) for (j in 0 until into[row.all[i]].size) links.add(into[row.all[i]].all[j])
+                starts.add(links.size)
+            }
+            val last = Row()
+            val who = Row()
+            for (to in rows.indices) for (win in wins[to]) for (j in 0 until into[to].size) {
+                last.add(into[to].all[j])
+                who.add(win)
+            }
+            return listOf(labels.done(), starts.done(), links.done(), last.done(), who.done(), intArrayOf(phrases.size, ((around?.optDouble("toll", TOLL) ?: TOLL) * TENTHS).toInt()))
+        }
+
+        private fun upward(arcs: List<IntArray>): IntArray {
+            val out = Row()
+            val seen = BooleanArray(arcs.size)
+            val stack = Row()
+            val at = IntArray(arcs.size)
+            stack.add(0)
+            seen[0] = true
+            while (stack.size > 0) {
+                val state = stack.all[stack.size - 1]
+                val row = arcs[state]
+                if (at[state] < row.size) {
+                    val next = row[at[state] + 1]
+                    at[state] += 2
+                    if (!seen[next]) {
+                        seen[next] = true
+                        stack.add(next)
+                    }
+                } else {
+                    out.add(state)
+                    stack.size--
+                }
+            }
+            return out.done()
+        }
 
         private fun words(row: JSONArray?, empty: Boolean = false): List<String> =
             (0 until (row?.length() ?: 0)).map { row!!.optString(it) }.filter { empty || it.isNotEmpty() }

@@ -5,7 +5,7 @@ on:
     branches: ['ci/act7-2919']
 
 concurrency:
-  group: act-${{ github.ref }}
+  group: act-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -59,20 +59,21 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          gradle :app:testDebugUnitTest --console=plain
+          gradle :app:testDebugUnitTest :wear:testDebugUnitTest --console=plain
       - name: 결과
         if: always()
         run: |
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          t = bad = 0
-          for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
-              root = ET.parse(f).getroot()
-              t += int(root.get('tests')); bad += int(root.get('failures')) + int(root.get('errors'))
-              for case in root.iter('testcase'):
-                  for one in case.findall('failure') + case.findall('error'):
-                      print('FAIL', case.get('classname'), case.get('name'), '|', one.get('message', '')[:300])
-          print(('PASS' if t and not bad else 'FAIL'), f'단위 시험 {t}개 가운데 실패 {bad}개')
+          for part in ('app', 'wear'):
+              t = bad = 0
+              for f in glob.glob(part + '/build/test-results/testDebugUnitTest/*.xml'):
+                  root = ET.parse(f).getroot()
+                  t += int(root.get('tests')); bad += int(root.get('failures')) + int(root.get('errors'))
+                  for case in root.iter('testcase'):
+                      for one in case.findall('failure') + case.findall('error'):
+                          print('FAIL', case.get('classname'), case.get('name'), '|', one.get('message', '')[:300])
+              print(('PASS' if t and not bad else 'FAIL'), part, f'단위 시험 {t}개 가운데 실패 {bad}개')
           PY
 
   phone:
@@ -84,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [act_whole, act_open]
+        part: [act_whole, act_keys, act_titles, act_open, act_clock, act_boot, act_limit, act_screen]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.act
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -79,6 +80,23 @@ class MoveGraphTest {
             assertTrue(it, costs.each.max() <= -6f)
         }
         assertTrue(graph.costs(chances("멈춰 줘")).other <= -6f)
+    }
+
+    @Test
+    fun `an unknown word in the place of a known one belongs to the others`() {
+        val wide = JSONObject(around.toString()).put("others", JSONArray("""[[["*"], ["", "노래"], ["틀어", "꺼"]], [["다음", "이전"], ["*"]]]"""))
+        val graph = MoveGraph(lines + listOf(listOf("노래 틀어 줘")), rules, wide)
+        listOf("아이유 노래 틀어 줘", "클래식 틀어 줘", "헤이 어니스트 이문세 노래 틀어 줘", "다음 정류장", "비 오는 날 듣는 노래 틀어 줘").forEach {
+            val costs = graph.costs(chances(it))
+            assertTrue("$it ${costs.other} ${costs.each.max()}", costs.other - costs.each.max() > -5f)
+        }
+        listOf("노래 틀어 줘", "헤이 어니스트 노래 틀어 줘", "야 음악 틀어 줘", "다음 곡", "이전 노래", "트 다음 곡").forEach {
+            val costs = graph.costs(chances(it))
+            assertEquals(it, 0f, costs.each.max())
+            assertTrue("$it ${costs.other}", costs.other <= -12f)
+        }
+        val cheap = MoveGraph(lines, rules, JSONObject(wide.toString()).put("toll", 3))
+        assertEquals(-3f, cheap.costs(chances("다음 곡")).other)
     }
 
     @Test

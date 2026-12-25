@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.R
 import com.honestfamily.dashboard.ReminderScheduler
 import com.honestfamily.dashboard.ReminderWorker
+import com.honestfamily.dashboard.act.ActAccess
 import com.honestfamily.dashboard.act.Caught
 import com.honestfamily.dashboard.act.Did
 import com.honestfamily.dashboard.act.Doing
@@ -275,7 +276,7 @@ class VoiceService : Service(), TalkHost {
         }
         notices.clearOff()
         if (!again && VoicePrefs.on(this)) {
-            ListenLog.add(this, "start", "by" to by(intent), "free" to Battery.free(this), "assistant" to Assistant.chosen(this))
+            ListenLog.add(this, "start", "by" to by(intent), "free" to Battery.free(this), "assistant" to Assistant.chosen(this), *ActAccess.notes(this))
             VoiceWatch.keep(this)
         }
         when (intent?.action) {
@@ -1166,6 +1167,7 @@ class VoiceService : Service(), TalkHost {
         val end = call.endAt ?: return false
         val at = if (by == call.by) end else tape.placeAt(tape(call.by).timeOf(end))
         if (tape.end - at > JOIN_LATE_MS * Tape.PER_MS) return false
+        speaker.stayAwake()
         val loudness = call.loudness(by)
         val follow = Follow(loudness * FOLLOWS)
         val taking = Capture(

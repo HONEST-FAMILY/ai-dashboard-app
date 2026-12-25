@@ -8,43 +8,60 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.FloatBuffer
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
-class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: () -> String?) : MoveEar {
-    private class Known(val text: String?, val lines: Map<String, List<String>>, rules: JSONObject?, around: JSONObject?) {
+class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: GraphShelf, private val book: () -> String?) : MoveEar {
+    private inner class Known(val text: String?, val lines: Map<String, List<String>>, rules: JSONObject?) {
         val ids = lines.keys.toList()
-        val graph = MoveGraph(lines.values.toList(), rules, around)
+        val graph = shelf.graph(lines.values.toList(), rules, around)
 
         fun covers(moves: List<Move>): Boolean = moves.all { lines[it.id] == it.words }
     }
 
+    private val lock = ReentrantLock()
     private val mel = SpeechMel()
     private var session: OrtSession? = null
     private var limits: MoveLimits? = null
     private var around: JSONObject? = null
     private var known: Known? = null
 
-    @Synchronized
-    override fun ready() {
+    override fun ready() = lock.withLock {
         quietly {
-            open()
+            val cold = session == null
+            val session = open()
             val text = book()
-            if (text != null && text != known?.text) known = JSONObject(text).let { Known(text, lines(it.optJSONArray("moves")), it.optJSONObject("rules"), around) }
+            if (text != null && text != known?.text) known = JSONObject(text).let { Known(text, lines(it.optJSONArray("moves")), it.optJSONObject("rules")) }
+            if (cold) known?.graph?.costs(chances(session, ShortArray(PRACTICE)))
+        }
+        Unit
+    }
+
+    override fun hear(sound: ShortArray, moves: List<Move>): Caught? {
+        if (moves.isEmpty() || sound.size < SHORTEST || sound.size > LONGEST || !free()) return null
+        try {
+            return quietly {
+                val session = open()
+                val known = knowing(moves)
+                val costs = known.graph.costs(chances(session, sound))
+                limits!!.choose(moves.map { costs.each[known.ids.indexOf(it.id)] }, costs.other, costs.silence)?.let { Caught(moves[it.index], it.sure) }
+            }
+        } finally {
+            lock.unlock()
         }
     }
 
-    @Synchronized
-    override fun hear(sound: ShortArray, moves: List<Move>): Caught? = quietly {
-        if (moves.isEmpty() || sound.size < SHORTEST || sound.size > LONGEST) return@quietly null
-        val session = open()
-        val known = knowing(moves)
-        val costs = known.graph.costs(chances(session, sound))
-        limits!!.choose(moves.map { costs.each[known.ids.indexOf(it.id)] }, costs.other, costs.silence)?.let { Caught(moves[it.index], it.sure) }
-    }
-
-    @Synchronized
-    override fun close() {
+    override fun close() = lock.withLock {
         quietly { session?.close() }
         session = null
+    }
+
+    private fun free(): Boolean = try {
+        lock.tryLock(PATIENCE, TimeUnit.MILLISECONDS)
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
     }
 
     private fun chances(session: OrtSession, sound: ShortArray): FloatArray {
@@ -64,7 +81,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         around = meta.optJSONObject("around")
         it.setIntraOpNumThreads(THREADS)
         it.setInterOpNumThreads(1)
-        it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
         it.addConfigEntry("session.intra_op.allow_spinning", "0")
         Onnx.environment.createSession(read(meta.getString("model")), it)
     }.also { session = it }
@@ -74,7 +91,7 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         if (old != null && old.covers(moves)) return old
         val text = book()
         val rules = text?.let { JSONObject(it).optJSONObject("rules") }
-        return Known(text, old?.lines.orEmpty() + moves.associate { it.id to it.words }, rules, around).also { known = it }
+        return Known(text, old?.lines.orEmpty() + moves.associate { it.id to it.words }, rules).also { known = it }
     }
 
     private inline fun <T> quietly(work: () -> T): T? = try {
@@ -87,15 +104,18 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val book: (
         private const val FOLDER = "voice/move"
         private const val META = "meta.json"
         private const val BOOK = "moves.json"
+        private const val SHELF = "moves.graph"
         private const val INPUT = "mel"
         private const val THREADS = 2
         private const val LEAD = 4_800
+        private const val PRACTICE = 8_000
+        private const val PATIENCE = 100L
         private const val SHORTEST = 4_000
         private const val LONGEST = 128_000
 
         fun of(context: Context): KoreanMoveEar {
             val app = context.applicationContext
-            return KoreanMoveEar({ name -> app.assets.open("$FOLDER/$name").use { it.readBytes() } }) { book(app) }
+            return KoreanMoveEar({ name -> app.assets.open("$FOLDER/$name").use { it.readBytes() } }, GraphShelf(File(app.codeCacheDir, SHELF))) { book(app) }
         }
 
         private fun book(context: Context): String? {
