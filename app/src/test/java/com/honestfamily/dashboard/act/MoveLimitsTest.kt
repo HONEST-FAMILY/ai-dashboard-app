@@ -6,9 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MoveLimitsTest {
-    private val limits = MoveLimits(JSONObject("""{"least": 8, "sure": {"cost": 10, "share": 0.2, "gap": 3}, "near": {"cost": 15, "share": 0.3, "gap": 2}}"""))
+    private val limits = MoveLimits(JSONObject("""{"least": 8, "sure": {"cost": 10, "share": 0.2, "gap": 3, "beside": -1}, "near": {"cost": 15, "share": 0.3, "gap": 2, "beside": 2}}"""))
 
-    private fun chosen(silence: Float, vararg costs: Float, other: Float = -1e9f) = limits.choose(costs.toList(), other, silence)?.let { it.index to it.sure }
+    private fun chosen(silence: Float, vararg costs: Float, other: Float = -1e9f, beside: List<Float> = costs.map { -9f }) = limits.choose(costs.toList(), beside, other, silence)?.let { it.index to it.sure }
 
     @Test
     fun `the clear best is sure`() {
@@ -27,6 +27,13 @@ class MoveLimitsTest {
         assertNull(chosen(-60f, -2f, -30f, other = -1f))
         assertNull(chosen(-60f, -2f, -30f, other = -3f))
         assertEquals(0 to true, chosen(-60f, -2f, -30f, other = -8f))
+    }
+
+    @Test
+    fun `other words around the line make it less sure`() {
+        assertEquals(1 to true, chosen(-60f, -30f, -2f, beside = listOf(9f, -2f)))
+        assertEquals(1 to false, chosen(-60f, -30f, -2f, beside = listOf(-9f, 0f)))
+        assertNull(chosen(-60f, -30f, -2f, beside = listOf(-9f, 3f)))
     }
 
     @Test

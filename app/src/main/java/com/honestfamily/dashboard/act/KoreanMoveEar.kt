@@ -11,6 +11,7 @@ import java.nio.FloatBuffer
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.max
 
 class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: GraphShelf, private val book: () -> String?) : MoveEar {
     private inner class Known(val text: String?, val lines: Map<String, List<String>>, rules: JSONObject?) {
@@ -45,7 +46,8 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
                 val session = open()
                 val known = knowing(moves)
                 val costs = known.graph.costs(chances(session, sound))
-                limits!!.choose(moves.map { costs.each[known.ids.indexOf(it.id)] }, costs.other, costs.silence)?.let { Caught(moves[it.index], it.sure) }
+                val at = moves.map { known.ids.indexOf(it.id) }
+                limits!!.choose(at.map { costs.each[it] }, at.map { max(costs.before[it], costs.after[it]) }, costs.other, costs.silence)?.let { Caught(moves[it.index], it.sure) }
             }
         } finally {
             lock.unlock()
@@ -75,16 +77,20 @@ class KoreanMoveEar(private val read: (String) -> ByteArray, private val shelf: 
         }
     }
 
-    private fun open(): OrtSession = session ?: OrtSession.SessionOptions().use {
+    private fun open(): OrtSession {
+        session?.let { return it }
         val meta = JSONObject(String(read(META), Charsets.UTF_8))
         limits = MoveLimits(meta.getJSONObject("limits"))
         around = meta.optJSONObject("around")
-        it.setIntraOpNumThreads(THREADS)
-        it.setInterOpNumThreads(1)
-        it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
-        it.addConfigEntry("session.intra_op.allow_spinning", "0")
-        Onnx.environment.createSession(read(meta.getString("model")), it)
-    }.also { session = it }
+        val model = read(meta.getString("model"))
+        return OrtSession.SessionOptions().use {
+            it.setIntraOpNumThreads(THREADS)
+            it.setInterOpNumThreads(1)
+            it.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+            it.addConfigEntry("session.intra_op.allow_spinning", "0")
+            Onnx.environment.createSession(model, it)
+        }.also { session = it }
+    }
 
     private fun knowing(moves: List<Move>): Known {
         val old = known
