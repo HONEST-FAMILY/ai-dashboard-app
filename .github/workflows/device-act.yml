@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [act_whole, act_keys, act_titles, act_open, act_clock, act_boot, act_limit, act_screen]
+        part: [quick, deeds, alarm, speed-quiet, speed-wind, speed-road, speed-loop, speed-song, wrong-quiet, wrong-still, wrong-wind, wrong-road, wrong-song]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -117,11 +117,15 @@ jobs:
       - name: 시험
         env:
           OUT: ${{ github.workspace }}/out/
-        run: timeout -s INT -k 120 33m python3 qa/device/${{ matrix.part }}.py
+        run: |
+          P='${{ matrix.part }}'
+          timeout -s INT -k 120 33m python3 qa/device/${P%%-*}.py ${P#*-}
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
         with:
           name: phone-${{ matrix.part }}
-          path: out
+          path: |
+            out
+            !out/n_*.wav
           retention-days: 3
