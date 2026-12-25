@@ -52,6 +52,7 @@ class Acts(context: Context) : Doer {
     fun close() {
         VoiceCenter.unlisten(called)
         newest.incrementAndGet()
+        opener.stir()
         line.shutdown()
         care.shutdown()
     }
@@ -61,6 +62,7 @@ class Acts(context: Context) : Doer {
     override fun run(turnId: Long?, doing: Doing, say: (String) -> Unit, done: (List<Did>) -> Unit) {
         val turn = newest.incrementAndGet()
         val before = musicOn
+        opener.stir()
         if (!line.tell { done(steps(doing, turn, before, say)) }) done(doing.steps.map { Did(0, Results.FAILED, 0) })
     }
 
@@ -72,7 +74,7 @@ class Acts(context: Context) : Doer {
         if (musicOn) able["music_on"] = "1"
         val clocks = Clocks.all(context)
         if (clocks.isNotEmpty()) able["clocks"] = clocks(clocks)
-        if (home.stale) line.tell { home.read() }
+        if (home.stale) care.tell { home.read() }
         return able
     }
 

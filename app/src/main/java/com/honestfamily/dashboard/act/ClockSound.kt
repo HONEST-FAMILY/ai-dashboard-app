@@ -68,14 +68,18 @@ class ClockSound(private val context: Context) {
 
     private fun louder() {
         level = minOf(1f, level + SOFT)
-        tracks.forEach { it.setVolume(level) }
-        if (level < 1f) handler.postDelayed(::louder, LOUDER_MS)
+        tracks.forEach { it.setVolume(loudness()) }
+        handler.postDelayed(::louder, LOUDER_MS)
     }
+
+    private fun loudness(): Float = if (onCall()) IN_CALL else level
+
+    private fun onCall(): Boolean = audio.mode in CALLS
 
     private fun play() {
         val present = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
         val used = Outlets(context).of(attributes).map { it.type }.toSet()
-        val more = Loud.unheard(used, present.map { it.type }.toSet())
+        val more = if (onCall()) emptySet() else Loud.unheard(used, present.map { it.type }.toSet())
         tracks = (listOf(null) + present.filter { it.type in more }.distinctBy { it.type }).mapNotNull { track(it) }
         tracks.forEach { it.play() }
         vibrate()
@@ -111,7 +115,7 @@ class ClockSound(private val context: Context) {
             .apply {
                 write(samples, 0, samples.size)
                 setLoopPoints(0, samples.size, -1)
-                setVolume(level)
+                setVolume(loudness())
                 device?.let { preferredDevice = it }
             }
     } catch (e: Exception) {
@@ -148,6 +152,8 @@ class ClockSound(private val context: Context) {
         private const val SOFT = 0.25f
         private const val LOUDER_MS = 4_000L
         private const val LEAST = 45
+        private const val IN_CALL = 0.12f
+        private val CALLS = setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)
         private val BUZZ = longArrayOf(0, 350, 150, 350, 150, 350, 1_350)
     }
 }
