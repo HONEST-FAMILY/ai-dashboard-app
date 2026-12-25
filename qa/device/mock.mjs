@@ -9,7 +9,7 @@ const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, signedOut = false, late = "2919", busyCancel = false, begun = false, ago = 0;
 let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
-const FLOW = { moves: 200, early: "ok", sure: 200, pieces: "ok", stream: true, say: 200, did: null };
+const FLOW = { moves: 200, early: "ok", sure: 200, pieces: "ok", stream: true, say: 200, did: null, needs: [] };
 let flow = { ...FLOW };
 const ahead = new Map(), pieces = new Map();
 let turnNo = 0, changeNo = 0, keyNo = 0, foundDown = 0, foundGone = false, files = [], notices = null;
@@ -82,7 +82,8 @@ const kinds = {
   order_ask: (c) => { const o = makeOrder(c.talk, "created", c.client); return { kind: "change", heard: "홈페이지 문의하기 버튼 고치라고 해", say: `이슈로 등록했어요. ${ASK}`, wav: "say_order_ask", order: o, ...waits(c), listen_ms: 8000 }; },
   cancel_two: () => ({ kind: "cancelled", heard: "그건 하지 마", say: "이슈 두 개를 취소했어요.", wav: "say_cancel_two", change: did("cancel", "이슈 두 개를 취소했어요."), listen_ms: 5000 }),
   begun: () => ({ kind: "ignored", heard: "어 그 뭐더라", listen_ms: 8000 }),
-  next_song: () => ({ kind: "act", heard: "다음 곡", do: { key: `act-${++keyNo}-${late}`, when: "now", for_s: 120, sound: "done", acts: [{ tries: [{ act: "key", key: "next" }] }] } }),
+  open_quiet: () => ({ kind: "answer", heard: "유튜브 켜 줘", note: "유튜브 여는 중", do: { key: `act-${++keyNo}-${late}`, when: "now", for_s: 120, sound: "done", acts: [{ tries: [{ act: "launch", app: "com.example.tube" }] }] } }),
+  next_song: () => ({ kind: "answer", heard: "다음 곡", note: "다음 곡", do: { key: `act-${++keyNo}-${late}`, when: "now", for_s: 120, sound: "done", acts: [{ tries: [{ act: "key", key: "next" }] }] } }),
   open_app: () => ({ kind: "act", heard: "지도 켜 줘", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", do: { key: `act-${++keyNo}-${late}`, when: "unlocked", for_s: 60, sound: null, acts: [{ tries: [{ act: "launch", app: "com.example.map" }] }] } }),
   recipe: () => ({ kind: "answer", heard: "된장찌개 어떻게 끓여?", say: "이번 주에 남은 일은 스무 개예요. 화면에 적어 뒀어요.", wav: "say_list", do: { key: `act-${++keyNo}-${late}`, when: "now", for_s: 120, sound: null, acts: [{ tries: [{ act: "recipe", key: "r1", quiet_s: 25 }] }] } }),
   recipe_step: () => ({ kind: "answer", heard: "다음", say: "내일은 도서관에 책을 돌려주는 일 하나예요.", wav: "say_tomorrow", do: { key: `act-${++keyNo}-${late}`, when: "now", for_s: 120, sound: null, acts: [{ tries: [{ act: "recipe", key: "r1", quiet_s: 25 }] }] } }),
@@ -180,7 +181,7 @@ post({kind:"page",had,path:location.pathname+location.search,bridge:typeof windo
 (async function pull(){for(;;){try{const r=await fetch("http://localhost:18939/pull");const c=await r.json();if(c.id){let v;try{v=await eval(c.js)}catch(e){v="error "+e}post({kind:"did",id:c.id,value:v===undefined?null:v})}}catch(e){await new Promise(r=>setTimeout(r,500))}}})();
 </script>`;
 const shown = (turn) => {
-  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, got, ...rest } = turn;
+  const { wav, aloudWav, ready, looks, look, lookAt, plan, sent, got, did, ...rest } = turn;
   if (look) return { ...rest, status: "look", kind: null, heard: "어제 은행에서 온 문자 뭐야?", clip: null, say: null, items: [], change: null, order: null, do: null, listen_ms: 0, look };
   if (ready > Date.now()) return { ...rest, status: "thinking", kind: null, clip: null, say: null, items: [], change: null, order: null, do: null, listen_ms: 0 };
   return { ...rest, order: rest.order ? orders.get(rest.order.id) : null, change: rest.change ? changes.get(rest.change.id) : null };
@@ -281,7 +282,7 @@ async function voice(req, res, p, part) {
     one.sure = texts(b); one.tell("sure"); return send(res, 200, { data: { kept: true } });
   }
   if (p === "/api/voice/turns/drop") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "drop", client: b.client_id, there: ahead.has(b.client_id) }); ahead.get(b.client_id)?.tell("drop"); return send(res, 200, { data: { kept: false } }); }
-  if (/^\/api\/voice\/turns\/\d+\/did$/.test(p)) { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "acts", id, key: b.key, right: b.key === turns.get(id)?.do?.key, acts: b.acts }); return send(res, 200, { data: { say: flow.did } }); }
+  if (/^\/api\/voice\/turns\/\d+\/did$/.test(p)) { const b = JSON.parse(raw.toString() || "{}"); const t = turns.get(id); const right = !!t?.do && b.key === t.do.key; note({ kind: "acts", id, key: b.key, right, acts: b.acts }); if (!right) return t?.did ? send(res, 200, { data: { say: null, needs: [] } }) : send(res, 409, { message: "그 일은 벌써 끝났어요.", status_code: 409 }); Object.assign(t, { do: null, did: true }); return send(res, 200, { data: { say: flow.did, needs: flow.needs } }); }
   if (p === "/api/voice/say") { const b = JSON.parse(raw.toString() || "{}"); note({ kind: "say", text: b.text }); if (flow.say !== 200) return send(res, flow.say, { message: "no" }); await wait(300); res.writeHead(200, { "Content-Type": "audio/l16; rate=24000; channels=1" }); return pour(res, pcm("say_unknown")); }
   if (/^\/api\/voice\/turns\/\d+\/found$/.test(p)) {
     const f = parts(raw, req.headers["content-type"] || ""); const data = JSON.parse(f.data || "{}"); const t = turns.get(id);

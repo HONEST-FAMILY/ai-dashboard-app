@@ -34,8 +34,24 @@ def music(on):
         time.sleep(1)
 
 
+def chime(x):
+    tone, w, n = level(x, 1567), int(RATE * 0.03), int(RATE * 0.01)
+    whole = np.array([np.sqrt(np.mean(x[i * n:i * n + w] ** 2)) for i in range(len(tone))])
+    pure = (tone > 60) & (tone > 0.78 * np.maximum(whole, 1))
+    at = [i for i in range(len(pure) - 5) if pure[i:i + 5].all() and not pure[i - 1]]
+    return [round(i * 0.01 - 0.08, 2) for i in at]
+
+
 def short_only(t):
-    return "done" in t.said and not [n for n in t.after("ready") if n not in ("done", "working")]
+    return len(chime(t.x)) == 1 and not [n for n in t.after("ready") if n != "working"]
+
+
+def front():
+    return shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -3")
+
+
+def left_with(part):
+    return [r for r in notices() if r["channel"] == "voice_result" and part in r["title"] + r["text"]]
 
 
 helper()
@@ -53,17 +69,18 @@ def phone_does_it():
     open_card()
     shown = card()
     shot("d1_next")
+    back()
     time.sleep(3)
     t.end()
     lines, r = did(), row(t)
     check("폰이 알아들은 음악 말은 서버로 보내지 않고 바로 함", not t.turns() and any("run turn=null" in one and "[key]" in one for one in lines), [t.turns(), lines])
-    check("말 대신 짧은 소리 하나만 냄", short_only(t), t.heard)
+    check("말 대신 짧은 소리 하나만 냄", short_only(t), [t.heard, chime(t.x)])
     check("미리 보낸 것이 있으면 버림", len(log("early", t.since)) == len(log("drop", t.since)) and not log("sure", t.since), [log("early", t.since), log("drop", t.since)])
     check("기록에 무엇을 언제 했는지 남음", r.get("result") == "move" and r.get("move") == "next" and 0 < (r.get("move_ms") or 0) < 1500 and r.get("song_ms") is not None, r)
     check("화면에 했다고 한 줄 보임", shown.get("title") == "네, 했어요", shown)
-    tone, back_at = level(t.x, 300), None
-    if "done" in t.said:
-        end = t.said["done"][0] + long_of_clip("done")
+    tone, back_at, rang = level(t.x, 300), None, chime(t.x)
+    if rang:
+        end = rang[0] + long_of_clip("done")
         back_at = next((round(i * 0.01 - end, 2) for i in range(int(end * 100), len(tone)) if tone[i] > 1500), None)
     check("소리가 끝나면 음악이 바로 이어짐", back_at is not None and back_at < 1.2, back_at)
     info("영상 앱이 받은 신호", shell("logcat -d -v epoch -s QaPlayer | tail -6"))
@@ -79,7 +96,7 @@ def server_when_not_music():
     t.say("qa_today")
     t.end()
     sent = t.turns()
-    check("음악이 나오고 있지 않았으면 서버로 보냄", len(sent) == 1 and "say_answer" in t.said and "done" not in t.said, [sent, t.said])
+    check("음악이 나오고 있지 않았으면 서버로 보냄", len(sent) == 1 and "say_answer" in t.said and not chime(t.x), [sent, t.said])
     check("할 수 있는 것을 서버에 알림", sent and sent[0].get("acts") == "1" and sent[0].get("can") == "overlay,titles" and not sent[0].get("music_on"), sent)
     act(move="key", catch=True, sure=False)
     music(True)
@@ -108,8 +125,9 @@ def server_asks():
     t.end()
     acts = log("acts", t.since)
     check("서버가 시킨 일을 하고 결과를 알림", len(acts) == 1 and acts[0]["right"] and [a["result"] for a in acts[0]["acts"]] == ["ok"], [acts, did()])
-    check("할 말이 없으면 짧은 소리만 냄", short_only(t), t.heard)
-    check("화면이 비지 않고 했다고 보임", shown.get("title") == "네, 했어요", shown)
+    check("할 말이 없으면 짧은 소리만 냄", short_only(t), [t.heard, chime(t.x)])
+    check("무엇을 했는지 화면에 짧은 글로 보임", shown.get("title") == "다음 곡", shown)
+    check("그 글은 알림으로 안 남고 소리로도 안 읽음", not left_with("다음 곡") and not log("say", t.since) and not log("speech", t.since), [left_with("다음 곡"), log("speech", t.since)])
     t = Chat("d5_open", "open_app")
     t.call()
     t.say("qa_today")
@@ -127,13 +145,57 @@ def server_asks_and_it_fails():
     t.call()
     t.say("qa_today")
     t.end()
-    check("못 했으면 했다는 소리를 내지 않고 까닭을 읽어 줌", "done" not in t.said and "say_unknown" in t.said and log("say", t.since), [t.said, log("say", t.since)])
+    open_card(max(c["id"] for c in log("acts", t.since)))
+    shown = card()
+    back()
+    check("못 했으면 했다는 소리를 내지 않고 까닭을 읽어 줌", not chime(t.x) and "say_unknown" in t.said and log("say", t.since), [t.said, log("say", t.since)])
+    check("화면에도 까닭이 보이고 알림은 안 남김", shown.get("title") == "그 앱이 폰에 없어요." and not shown.get("need_first") and not left_with("폰에 없어요"), [shown, left_with("폰에 없어요")])
     t = Chat("d7_failed_quiet", "next_song", flow={"did": "그 앱이 폰에 없어요.", "say": 503})
     t.call()
     t.say("qa_today")
     t.end()
     heard_for = loud(t.x, t.at("qa_today") + 2.5, len(t.x) / RATE)
-    check("서버 목소리가 안 오면 폰 목소리로 읽어 줌", "done" not in t.said and heard_for > 0.8, [t.said, heard_for])
+    check("서버 목소리가 안 오면 폰 목소리로 읽어 줌", not chime(t.x) and heard_for > 0.8, [t.said, heard_for])
+    no_act()
+
+
+@scene
+def switch_is_off():
+    act(result="blocked", can="titles", ms=600)
+    why, turn_on = "다른 화면을 띄울 수 없어서 못 열었어요.", "다른 앱 위에 표시 켜기"
+    t = Chat("d11_switch", "open_quiet", flow={"did": why, "needs": ["overlay"]})
+    t.call()
+    t.say("qa_today")
+    until(lambda: log("acts", t.since), 12, 0.1)
+    time.sleep(0.4)
+    open_card()
+    shown = card()
+    shot("d11_switch")
+    left, buttons = left_with(why), actions("2935")
+    check("스위치가 꺼져 못 했으면 화면에 까닭과 켜는 단추가 보임", shown.get("title") == why and shown.get("need_first") == turn_on, shown)
+    press("need_first", True)
+    time.sleep(1.5)
+    where = front()
+    back()
+    t.end()
+    check("단추를 누르면 설정 화면이 열림", "VoiceSettingsActivity" in where, where)
+    check("알림에도 같은 단추가 있음", len(left) == 1 and turn_on in buttons, [left, buttons])
+    act(result="blocked", can="overlay,titles")
+    open_card(max(c["id"] for c in log("acts", t.since)))
+    again = card()
+    back()
+    check("켜고 나면 단추가 사라짐", again.get("title") == why and not again.get("need_first"), again)
+    act(result="not_allowed", can="overlay,titles")
+    t = Chat("d12_call", "open_quiet", flow={"did": "전화 걸기를 허락해 주셔야 걸 수 있어요.", "needs": ["calls"]})
+    t.call()
+    t.say("qa_today")
+    until(lambda: log("acts", t.since), 12, 0.1)
+    time.sleep(0.4)
+    open_card()
+    shown = card()
+    back()
+    t.end()
+    check("전화 걸기가 꺼졌을 때 통화 기록이 아니라 전화 걸기 단추가 보임", shown.get("need_first") == "전화 걸기 허용하기", shown)
     no_act()
 
 

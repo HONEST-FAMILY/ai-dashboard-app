@@ -1,7 +1,9 @@
 package com.honestfamily.dashboard.act
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
+import com.honestfamily.dashboard.voice.VoiceSettingsActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -39,8 +41,12 @@ object Seats {
         }
 
         override fun able(): Map<String, String> =
-            if (qa.read() == null) emptyMap() else mapOf("acts" to "1", "can" to "overlay,titles", "music_on" to "1", "music_app" to "com.example.music")
+            if (qa.read() == null) emptyMap() else mapOf("acts" to "1", "can" to can(context), "music_on" to "1", "music_app" to "com.example.music")
     }
+
+    fun can(context: Context): String = Qa(context).read()?.optString("can", "overlay,titles").orEmpty()
+
+    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra("acts", true)
 
     fun ear(context: Context): MoveEar = object : MoveEar {
         private val qa = Qa(context)

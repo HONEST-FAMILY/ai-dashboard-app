@@ -193,6 +193,15 @@ def dark_phone_only():
     way[0] = "phone"
     t = turn("b2_phone", "answer")
     check("6.0: 목소리가 폰에만 닿아도 한 번에 대답함", t.woke and len(t.turns()) == 1, [t.marks, t.turns(), told(since)])
+    time.sleep(3)
+    weak = [d for e, d in told(since) if e == "mic_fail" and d.get("why") == "weak_sound"]
+    info("버즈로 안 들린 부름 뒤에 폰 마이크로 돌아감", [bool(weak), words()])
+    if weak:
+        check("버즈 마이크가 못 들었으면 까닭을 말함", "버즈 마이크에 소리가 거의 안 들어와서 폰 마이크로" in words(), words())
+        plug(False)
+        time.sleep(5)
+        plug(True)
+        time.sleep(3)
 
 
 @scene

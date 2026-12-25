@@ -68,7 +68,9 @@ def by_itself(name, where, dark_phone=False):
     check(f"{where} 텔레비전이 계속 떠들어도 곧 끝남", came and took < 20, f"켜지고 {took}초 만에 끝남, 들은 시간 {first and first[0].get('heard_s')}초")
     check(f"{where} 바로 다시 켜지지 않음", len(woke) == 1, woke)
     check(f"{where} 걸러 낸 부름이 까닭과 점수로 기록됨", [s for s in passed if s["why"] == "calm_down" and max(s["score"], s["check"] or 0) >= 36], passed)
-    check(f"{where} 그 사이에도 진짜로 부르면 답함", "say_answer" in t.said and len(t.times("ready")) == 2, t.heard)
+    real = t.at("진짜로 부르기 시작")
+    check(f"{where} 그 사이에도 진짜로 부르면 답함", "say_answer" in t.said and len([at for at in t.times("ready") if at > real]) == 1, t.heard)
+    info(f"{where} 텔레비전 소리에 켜졌을 때 낸 소리", [one for one in t.heard if one[0] < real])
     if dark_phone:
         check(f"{where} 저 혼자 켜졌을 때 화면이 안 켜짐", lights and not any(lights), lights)
     else:

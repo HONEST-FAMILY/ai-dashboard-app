@@ -25,7 +25,7 @@ def words():
 
 def phase():
     now = words()
-    for key, name in (("말씀하세요", "hearing"), ("알아보고", "thinking"), ("대답하고", "answering"), ("듣고 있어요", "waiting"), ("다시 열어", "waiting"), ("쉬", "resting")):
+    for key, name in (("레시피", "cooking"), ("말씀하세요", "hearing"), ("알아보고", "thinking"), ("대답하고", "answering"), ("듣고 있어요", "waiting"), ("다시 열어", "waiting"), ("쉬", "resting")):
         if key in now:
             return name
     return "off"

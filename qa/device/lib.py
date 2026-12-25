@@ -252,7 +252,8 @@ class Recorder:
         self.call.cancel()
         self.t.join(2)
         if name:
-            w = wave.open(OUT + name + ".wav", "wb")
+            kept = next(one for one in (name, *(f"{name}_{n}" for n in range(2, 99))) if not os.path.exists(OUT + one + ".wav"))
+            w = wave.open(OUT + kept + ".wav", "wb")
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
             w.writeframes(x.tobytes()); w.close()
         return x.astype(np.float32)
