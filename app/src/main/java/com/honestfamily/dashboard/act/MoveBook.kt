@@ -71,22 +71,24 @@ class MoveBook(private val file: File, private val first: () -> String) {
 
     private fun read(json: JSONObject): Page? = try {
         val spare = lazy { JSONObject(first()) }
+        val limits = lazy { spare.value.getJSONArray("moves").objects().associate { it.text("id") to it.text("only") } }
         val rules = MoveRules(json.optJSONObject("rules") ?: spare.value.getJSONObject("rules"))
         val apps = json.optJSONObject("apps") ?: spare.value.getJSONObject("apps")
-        val rows = json.optJSONArray("moves").objects().mapNotNull { row(it, rules) }
+        val rows = json.optJSONArray("moves").objects().mapNotNull { row(it, rules) { id -> limits.value[id].orEmpty() } }
         if (rows.isEmpty()) null else Page(json.optString("version"), rules, rows, apps.keys().asSequence().associateWith { apps.optString(it) })
     } catch (e: Exception) {
         null
     }
 
-    private fun row(json: JSONObject, rules: MoveRules): Row? {
-        val id = json.optString("id").ifEmpty { return null }
+    private fun row(json: JSONObject, rules: MoveRules, limit: (String) -> String): Row? {
+        val id = json.text("id").ifEmpty { return null }
         val list = json.optJSONArray("words") ?: return null
         val words = (0 until list.length()).map { list.optString(it) }
         val doing = Doing.parse(JSONObject().put("key", id).put("sound", DONE).put("acts", json.optJSONArray("acts"))) ?: return null
         val lines = words.mapNotNull { rules.line(it) }
         if (lines.isEmpty()) return null
-        return Row(Move(id, words, json.optBoolean("music"), doing), json.optString("only").ifEmpty { null }, lines)
+        val only = if (json.has("only")) json.text("only") else limit(id)
+        return Row(Move(id, words, json.optBoolean("music"), doing), only.ifEmpty { null }, lines)
     }
 
     companion object {

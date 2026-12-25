@@ -55,9 +55,9 @@ data class Clock(val id: String, val timer: Boolean, val label: String, val at: 
 
         fun write(clocks: List<Clock>): String = JSONArray(clocks.map { it.json() }).toString()
 
-        private fun id(json: JSONObject): String? = json.optString("id").ifEmpty { null }
+        private fun id(json: JSONObject): String? = json.text("id").ifEmpty { null }
 
-        private fun label(json: JSONObject): String = if (json.isNull("label")) "" else json.optString("label").trim().take(LABEL)
+        private fun label(json: JSONObject): String = json.text("label").take(LABEL)
 
         private fun days(json: JSONObject): Set<Int> {
             val rows = json.optJSONArray("days") ?: return emptySet()

@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.act
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -66,5 +67,14 @@ class ActRulesTest {
         assertTrue(NoticeUse.mayRead(collecting = true, titlesOnly = true))
         assertTrue(NoticeUse.mayRead(collecting = false, titlesOnly = false))
         assertTrue(NoticeUse.mayRead(collecting = true, titlesOnly = false))
+    }
+
+    @Test
+    fun `an empty place in an order is not read as a word`() {
+        val row = JSONObject("""{"app":null,"key":" next ","by":10}""")
+        assertEquals("", row.text("app"))
+        assertEquals("", row.text("gone"))
+        assertEquals("next", row.text("key"))
+        assertEquals("10", row.text("by"))
     }
 }
