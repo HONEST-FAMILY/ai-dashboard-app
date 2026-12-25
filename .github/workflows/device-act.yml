@@ -49,7 +49,6 @@ jobs:
           ls -l *.apk
 
   unit:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -66,7 +65,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          gradle :app:testDebugUnitTest :wear:testDebugUnitTest --console=plain
+          gradle :app:testDebugUnitTest :wear:testDebugUnitTest --no-daemon --stacktrace --console=plain
       - name: 결과
         if: always()
         run: |
@@ -92,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [update]
+        part: [wrong-quiet_more, wrong-road_more]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

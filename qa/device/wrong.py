@@ -1,6 +1,6 @@
 from street import *
 
-KIND = sys.argv[1]
+KIND, _, MORE = sys.argv[1].partition("_")
 ON = KIND != "still"
 NAME = {"still": "음악 없이 조용할 때", "quiet": "음악이 나오고 조용할 때", "wind": "음악이 나오고 바람 불 때", "road": "음악이 나오고 찻길일 때", "song": "음악이 나오고 밖에서 노래가 계속 날 때"}[KIND]
 BOOK = json.load(open(SOUNDS + "v/book.json"))
@@ -10,6 +10,8 @@ overlay(True)
 
 
 def plan():
+    if MORE:
+        return sorted((one for one in BOOK if one.startswith("m")), key=lambda one: (one[-1], int(one[1:].split("_")[0])))
     asked = [f"o{k}_{i}" for k in range(7) for i in range(4)]
     return asked + sorted((one for one in BOOK if one.startswith("h")), key=lambda one: int(one[1:])) if KIND in ("quiet", "still") else asked
 
@@ -29,13 +31,13 @@ def ready():
 
 def once(name, nth):
     ready()
-    text, joined = BOOK[name], name.startswith("o") and int(name[-1]) >= 2
+    text, joined = BOOK[name], int(name[-1]) >= 2 if name[0] in "om" else False
     before, since = loudness(), up()
     t = Chat(f"n_{KIND}_{name}", "ignored")
     with Street("quiet" if KIND == "still" else KIND, nth, t.rec) as street:
         if joined:
             for k in range(1, 5):
-                street.say(clip(f"v{6 + int(name[-1])}_wake"), (120, 260)[nth % 2], clip(name))
+                street.say(clip(("v6_wake", "v9_wake")[nth % 2]), (120, 260)[nth % 2], clip(name))
                 if until(lambda: awake_now() or pressed(since), 1.8, 0.05):
                     break
             else:
@@ -70,7 +72,7 @@ met = [one for one in rows if one["부른 횟수"]]
 check(f"{NAME}: 다른 말에 폰이 잘못 누른 것이 없음({len(rows)}번 가운데 {len(wrong)}번)", len(rows) == len(plan()) and not wrong, wrong)
 check(f"{NAME}: 부름을 들은 말은 서버로 넘어감", met and sum(1 for one in met if one["서버로"]) >= len(met) * 0.9, [len(met), sum(1 for one in met if one["서버로"]), [one for one in met if not one["서버로"]]])
 info(f"{NAME}: 말한 것, 부름을 들은 것", [len(rows), len(met)])
-with open(OUT + f"wrong_{KIND}.json", "w") as f:
+with open(OUT + f"wrong_{sys.argv[1]}.json", "w") as f:
     json.dump(rows, f, ensure_ascii=False, indent=0)
 problems()
 errors()

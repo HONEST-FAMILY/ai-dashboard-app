@@ -3,6 +3,7 @@ from street import *
 KIND = sys.argv[1]
 NAME = {"quiet": "조용할 때", "wind": "바람 소리", "road": "찻길 소리", "song": "밖에서 계속 나오는 노래", "loop": "폰이 틀던 노래"}[KIND]
 GAPS = (60, 120, 180, 240, 300, 380)
+WAKE = {8: 6}
 start()
 access(True)
 overlay(True)
@@ -24,7 +25,7 @@ def once(way, n):
     seen = {"way": way, "voice": n, "tries": 0}
     with Street(KIND, n + (20 if way == "joined" else 0), t.rec) as street:
         if way == "called":
-            seen["tries"] = called(street, f"v{n}_wake")
+            seen["tries"] = called(street, f"v{WAKE.get(n, n)}_wake")
             t.mark("불렀음")
             t.wait("hearing", seconds=8)
             time.sleep(0.35)
