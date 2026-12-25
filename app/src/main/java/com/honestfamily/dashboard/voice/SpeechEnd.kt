@@ -12,10 +12,13 @@ enum class Listening(
     FIRST(0.5f, 0.35f, 10, 6, 180_000, 30_000, listOf(1_200L to 1_900L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
     CALLED(0.5f, 0.35f, 10, 6, 180_000, 8_000, listOf(1_200L to 1_900L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
     MORE(0.5f, 0.35f, 8, 4, 60_000, 15_000, listOf(1_200L to 1_300L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
+    COOKING(0.6f, 0.4f, 10, 6, 20_000, 8_000, listOf(1_200L to 1_300L, 4_000L to 1_500L, Long.MAX_VALUE to 2_300L)),
     REPLY(0.4f, 0.3f, 8, 3, 10_000, 0, listOf(1_200L to 800L, Long.MAX_VALUE to 1_100L)),
     READ(0.5f, 0.35f, 10, 6, 20_000, 20_000, listOf(2_500L to 2_200L, Long.MAX_VALUE to 1_400L));
 
     val opening: Boolean get() = this == FIRST || this == CALLED
+
+    val asking: Boolean get() = this != REPLY && this != READ
 
     fun pauseMs(spokenMs: Long): Long = pauses.first { spokenMs < it.first }.second
 }
@@ -36,12 +39,16 @@ class SpeechEnd(
     var spokenMs = 0L
         private set
 
+    var quietMs = 0L
+        private set
+
     var capped = false
         private set
 
+    val lengthMs: Long get() = if (step == Step.WAITING) 0 else passedMs - startedMs + how.count * frameMs
+
     private var passedMs = 0L
     private var startedMs = 0L
-    private var quietMs = 0L
     private val recent = BooleanArray(how.window)
     private var next = 0
     private val least = call * call * REACH

@@ -26,6 +26,7 @@ object Hush {
         state.phase == Phase.ANSWERING -> LONGEST_MS
         state.phase !in LISTENING -> 0
         state.speaking -> LONGEST_MS
+        state.cooking -> 0
         else -> maxOf(0, LONGEST_MS - passedMs)
     }
 

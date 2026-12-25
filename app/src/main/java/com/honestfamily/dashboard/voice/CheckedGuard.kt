@@ -45,7 +45,7 @@ class CheckedGuard(
             looks.clear()
             nearAt = null
             earlierAt = null
-            return WakeVerdict(null, like, rule.chance(weight), trusted || rule.sure(weight))
+            return WakeVerdict(null, like, rule.chance(weight), trusted || rule.sure(weight), reading.to)
         }
         if (rule.nearly(weight, limit)) nearAt = now
         return WakeVerdict(if (call.calm) SkipWhy.CALM_DOWN else SkipWhy.STRICT, like, rule.chance(weight), false)

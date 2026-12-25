@@ -1,5 +1,8 @@
 package com.honestfamily.dashboard.voice
 
+import com.honestfamily.dashboard.act.Act
+import com.honestfamily.dashboard.act.Doing
+import com.honestfamily.dashboard.act.Step
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,12 +19,18 @@ class VoiceTalkTest {
         private val cut: Boolean = false,
         private val tells: Boolean = true,
         private val presses: Map<String, VoiceTurn?> = emptyMap(),
+        private val joins: Boolean = false,
+        private val moveAt: Int = 0,
+        private val callsAt: Set<Int> = emptySet(),
+        private val stopAt: Int = 0,
+        private val passes: Long = 1_000,
     ) : TalkHost {
         val log = mutableListOf<String>()
         private val heard = heard.toMutableList()
         private val answers = answers.toMutableList()
         private var count = 0
         private var listened = 0
+        private var clock = 0L
         private var pressing: String? = null
         private val left = presses.keys.toMutableList()
         override var stopped = false
@@ -42,18 +51,39 @@ class VoiceTalkTest {
             return presses[pressing].also { pressing = null }
         }
 
+        override fun now(): Long = clock
+
+        override fun joined(): Boolean {
+            log.add(if (joins) "joined" else return false)
+            return true
+        }
+
+        override fun moved() {
+            log.add("moved")
+        }
+
+        override fun act(turn: VoiceTurn) {
+            log.add("act " + turn.doing!!.steps.joinToString(" ") { it.tries.first().name })
+        }
+
+        override fun cook(on: Boolean) {
+            log.add(if (on) "cook" else "cook over")
+        }
+
         override fun listen(how: Listening, waitMs: Long): Recording? {
+            clock += passes
             log.add("listen ${how.name.lowercase()} $waitMs")
             if (during("listen ${how.name.lowercase()}")) return null
             if (++listened == callAt) {
                 called = true
                 stopped = true
             }
-            if (listened == againAt) {
+            if (listened == againAt || listened == stopAt) {
                 stopped = true
                 return null
             }
-            return if (heard.removeFirst()) Recording("c${++count}", 2_000, cut) else null
+            if (!heard.removeFirst()) return null
+            return Recording("c${++count}", 2_000, cut, moved = listened == moveAt, called = listened in callsAt)
         }
 
         override fun play(clip: String) {
@@ -136,15 +166,18 @@ class VoiceTalkTest {
         change: String? = null,
         order: VoiceOrder? = null,
         status: String = "done",
+        doing: Doing? = null,
     ): Answer = Answer(
         VoiceTurn(
             id = 1, clientId = "c", status = status, kind = kind, heard = "말", clip = clip, say = say, private = false,
             items = emptyList(), more = 0,
             change = change?.let { VoiceChange(9, it, "move", "옮길까요?", "옮기기", "그대로 두기", "f3", emptyList(), false) },
             order = order, listenMs = listen, replyTo = if (listen == 0L) null else if (change == "asked") "change" else "turn",
-            createdAt = null,
+            createdAt = null, doing = doing,
         )
     )
+
+    private fun doing(vararg names: String): Doing = Doing("k", false, 120_000, null, names.map { Step(listOf(Act(it, JSONObject()))) })
 
     private val answer = turn("answer", "2개예요.", listen = 6_000)
     private val question = turn("change", "옮길까요?", listen = 8_000, change = "asked")
@@ -763,5 +796,171 @@ class VoiceTalkTest {
     fun `called again after an order, the order starts as usual`() {
         val log = run(FakeHost(listOf(true, true), listOf(made), againAt = 2))
         assertEquals(listOf("listen more 5000", "start 3"), log.takeLast(2))
+    }
+
+    @Test
+    fun `words said in one breath with the call are taken without asking for them`() {
+        val host = FakeHost(listOf(true, false), listOf(answer), joins = true)
+        assertEquals(
+            listOf("joined", "listen called 1500", "send c1", "drop c1", "show answer", "speak 2개예요.", "listen more 6000"),
+            run(host, true)
+        )
+        assertEquals("ready", run(FakeHost(listOf(true, false), listOf(answer), joins = true)).first())
+    }
+
+    @Test
+    fun `when it was only noise that followed the call it asks for the words after all`() {
+        listOf(turn("empty"), turn("ignored", "네, 기다릴게요."), Answer(null, unreadable = true)).forEach {
+            assertEquals(
+                listOf("joined", "listen called 1500", "send c1", "drop c1", "ready", "listen called 5000", "send c2", "drop c2", "show answer"),
+                run(FakeHost(listOf(true, true, false), listOf(it, answer), joins = true), true).take(9)
+            )
+            assertEquals(
+                listOf("ready", "listen called 5000", "vanish"),
+                run(FakeHost(listOf(true, false), listOf(it), joins = true), true).takeLast(3)
+            )
+        }
+        val silent = FakeHost(listOf(false, false), emptyList(), joins = true)
+        assertEquals(listOf("joined", "listen called 1500", "ready", "listen called 5000", "vanish"), run(silent, true))
+        val doubtful = FakeHost(listOf(true), listOf(turn("empty")), joins = true).apply { doubtful = true }
+        assertEquals(listOf("joined", "listen called 1500", "send c1", "drop c1", "vanish"), run(doubtful, true))
+    }
+
+    @Test
+    fun `stopped while the joined words are recorded it says nothing more`() {
+        assertEquals(listOf("joined", "listen called 1500"), run(FakeHost(listOf(true), emptyList(), joins = true, stopAt = 1), true))
+    }
+
+    @Test
+    fun `a beginning in one breath with the call is waited on as always`() {
+        val host = FakeHost(listOf(true, true, false), listOf(begun, answer), joins = true)
+        assertEquals(listOf("joined", "listen called 1500", "send c1", "drop c1", "listen called 8000", "send c2"), run(host, true).take(6))
+    }
+
+    @Test
+    fun `what the phone did by itself is not sent and ends the talk`() {
+        val host = FakeHost(listOf(true), emptyList(), joins = true, moveAt = 1)
+        val talk = VoiceTalk(host, true)
+        talk.run()
+        assertEquals(listOf("joined", "listen called 1500", "moved"), host.log)
+        assertEquals("move", talk.result)
+        assertFalse(talk.quiet)
+    }
+
+    @Test
+    fun `what the server asked for is done after the words and before listening on`() {
+        val next = turn("act", "틀게요.", listen = 5_000, doing = doing("open"))
+        assertEquals(
+            listOf("show act", "speak 틀게요.", "act open", "listen more 5000"),
+            run(FakeHost(listOf(true, false), listOf(next))).takeLast(4)
+        )
+        assertEquals(listOf("show act", "act key"), run(FakeHost(listOf(true), listOf(turn("act", doing = doing("key"))))).takeLast(2))
+        val both = turn("order", clip = "created", order = order("created"), doing = doing("timer"))
+        assertEquals(listOf("speak created", "act timer", "start 3"), run(FakeHost(listOf(true), listOf(both))).takeLast(3))
+    }
+
+    private val recipe = turn("answer", "양파를 써세요.", doing = doing("recipe"))
+    private val step = turn("answer", "물을 부으세요.", doing = doing("recipe"))
+    private val cooked = turn("answer", "맛있게 드세요.", doing = doing("recipe_end"))
+
+    @Test
+    fun `while a recipe is read it listens without the call word`() {
+        assertEquals(
+            listOf(
+                "speak 양파를 써세요.", "act recipe", "cook", "listen cooking 180000", "send c2", "drop c2",
+                "show answer", "speak 물을 부으세요.", "act recipe", "listen cooking 180000", "cook over",
+            ),
+            run(FakeHost(listOf(true, true, false), listOf(recipe, step))).takeLast(11)
+        )
+    }
+
+    @Test
+    fun `a recipe may be longer than a usual talk`() {
+        val host = FakeHost(List(40) { true } + false, List(40) { step })
+        val log = run(host)
+        assertEquals(40, log.count { it.startsWith("send") })
+        assertEquals(1, log.count { it == "cook" })
+        assertEquals("cook over", log.last())
+    }
+
+    @Test
+    fun `the last step ends the listening`() {
+        assertEquals(
+            listOf("listen cooking 180000", "send c2", "drop c2", "show answer", "speak 맛있게 드세요.", "act recipe_end", "cook over"),
+            run(FakeHost(listOf(true, true), listOf(recipe, cooked))).takeLast(7)
+        )
+        val more = turn("answer", "맛있게 드세요.", listen = 6_000, doing = doing("recipe_end"))
+        assertEquals(listOf("cook over", "listen more 6000"), run(FakeHost(listOf(true, true, false), listOf(recipe, more))).takeLast(2))
+    }
+
+    @Test
+    fun `kitchen noise is passed over without a word and does not make it listen longer`() {
+        val noise = listOf(turn("empty"), turn("ignored", "네, 기다릴게요."), Answer(null, unreadable = true))
+        val log = run(FakeHost(List(4) { true } + false, listOf(recipe) + noise))
+        assertEquals(
+            listOf(
+                "listen cooking 180000", "send c2", "drop c2", "listen cooking 179000", "send c3", "drop c3",
+                "listen cooking 178000", "send c4", "drop c4", "listen cooking 177000", "cook over",
+            ),
+            log.takeLast(11)
+        )
+        val long = run(FakeHost(List(40) { true }, listOf(recipe) + List(39) { turn("empty") }, passes = 60_000))
+        assertEquals(listOf("listen cooking 180000", "listen cooking 120000", "listen cooking 60000"), long.filter { it.startsWith("listen cooking") })
+        assertEquals("cook over", long.last())
+    }
+
+    @Test
+    fun `only the call word while cooking is answered with ready`() {
+        val log = run(FakeHost(listOf(true, true, false), listOf(recipe, turn("empty")), callsAt = setOf(2)))
+        assertEquals(listOf("send c2", "drop c2", "ready", "listen cooking 179000", "cook over"), log.takeLast(5))
+    }
+
+    @Test
+    fun `an answer to another question goes on with the recipe`() {
+        val log = run(FakeHost(listOf(true, true, false), listOf(recipe, answer)))
+        assertEquals(listOf("show answer", "speak 2개예요.", "listen cooking 180000", "cook over"), log.takeLast(4))
+    }
+
+    @Test
+    fun `a question in the middle of a recipe is asked as always`() {
+        val log = run(FakeHost(listOf(true, true, true, false), listOf(recipe, question, turn("changed", "옮겼어요.", listen = 5_000, change = "done"))))
+        assertEquals(
+            listOf("speak 옮길까요?", "listen reply 8000", "reply 9 c3", "drop c3", "show changed", "speak 옮겼어요.", "listen cooking 180000", "cook over"),
+            log.takeLast(8)
+        )
+        val silent = run(FakeHost(listOf(true, true, false, false), listOf(recipe, question)))
+        assertEquals(listOf("listen reply 8000", "kept", "listen cooking 180000", "cook over"), silent.takeLast(4))
+    }
+
+    @Test
+    fun `without internet a recipe says so and keeps nothing for later`() {
+        val log = run(FakeHost(listOf(true, true, true, false), listOf(recipe, Answer(null, offline = true), step)))
+        assertEquals(listOf("send c2", "drop c2", "not_sent", "listen cooking 179000", "send c3", "drop c3", "show answer"), log.subList(9, 16))
+        assertTrue(log.none { it.startsWith("keep") })
+    }
+
+    @Test
+    fun `a slow answer while cooking comes later and the listening goes on`() {
+        val log = run(FakeHost(listOf(true, true, false), listOf(recipe, Answer(null, late = true))))
+        assertEquals(listOf("send c2", "looking", "follow c2", "listen cooking 179000", "cook over"), log.takeLast(5))
+    }
+
+    @Test
+    fun `the limit while cooking ends it`() {
+        val log = run(FakeHost(listOf(true, true), listOf(recipe, Answer(null, limit = Limit("한도")))))
+        assertEquals(listOf("send c2", "drop c2", "refuse 한도", "cook over"), log.takeLast(4))
+    }
+
+    @Test
+    fun `stopped while cooking it is over at once`() {
+        assertEquals(listOf("listen cooking 180000", "cook over"), run(FakeHost(listOf(true, true), listOf(recipe), stopAt = 2)).takeLast(2))
+        val phoned = run(FakeHost(listOf(true, true), listOf(recipe), callAt = 2))
+        assertEquals(listOf("listen cooking 180000", "drop c2", "cook over"), phoned.takeLast(3))
+    }
+
+    @Test
+    fun `a button pressed while cooking is taken and the recipe goes on`() {
+        val log = run(FakeHost(listOf(true, false), listOf(recipe), presses = mapOf("listen cooking" to changed)))
+        assertEquals(listOf("listen cooking 180000", "push", "show changed", "speak 옮겼어요.", "listen cooking 180000", "cook over"), log.takeLast(6))
     }
 }

@@ -12,6 +12,10 @@ class SpeechFeed(private val rate: Int = 24_000) {
     var whole = false
         private set
 
+    @Volatile
+    var left = false
+        private set
+
     val ended: Boolean get() = synchronized(lock) { over }
 
     val total: Int get() = synchronized(lock) { size }
@@ -37,6 +41,10 @@ class SpeechFeed(private val rate: Int = 24_000) {
         over = true
         whole = all && size > 0
         lock.notifyAll()
+    }
+
+    fun leave() {
+        left = true
     }
 
     fun ready(ms: Long): Boolean = synchronized(lock) { over || size - at >= ms * rate / 1_000 }

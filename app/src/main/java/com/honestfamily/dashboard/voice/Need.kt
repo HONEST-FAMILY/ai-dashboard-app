@@ -3,7 +3,9 @@ package com.honestfamily.dashboard.voice
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import com.honestfamily.dashboard.R
+import com.honestfamily.dashboard.act.Seats
 import com.honestfamily.dashboard.look.LookPermissions
 import com.honestfamily.dashboard.look.PhoneLook
 
@@ -21,20 +23,34 @@ data class Need(val key: String, val kinds: List<String> = emptyList()) {
             VOICE -> R.string.voice_learn_title
             Limit.CREDIT -> R.string.voice_need_credit
             Limit.CAP -> R.string.voice_need_cap
+            OVERLAY -> R.string.voice_need_overlay
+            TITLES -> R.string.voice_need_titles
+            DIAL -> R.string.voice_need_dial
+            ALARMS -> R.string.voice_need_alarms
             else -> R.string.voice_need_phone
         }
 
     fun screen(context: Context, url: String? = null): Intent = when {
         outside -> Intent(Intent.ACTION_VIEW, Uri.parse(Limit.url(key, url)))
         key == VOICE -> Intent(context, VoiceLearnActivity::class.java)
+        key == ALARMS -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null))
+        key in ACTS -> Seats.switches(context)
         else -> LookPermissions.screen(context, kinds)
     }
 
     companion object {
         const val VOICE = "voice"
         const val PHONE = "phone"
+        const val OVERLAY = "overlay"
+        const val TITLES = "titles"
+        const val DIAL = "dial"
+        const val ALARMS = "alarms"
+        private const val CALLS = "calls"
         private const val MOST = 3
-        private val OTHERS = listOf(VOICE, Limit.CREDIT, Limit.CAP)
+        private val ACTS = listOf(OVERLAY, TITLES, DIAL, ALARMS)
+        private val OTHERS = listOf(VOICE, Limit.CREDIT, Limit.CAP) + ACTS
+
+        fun act(name: String): String = if (name == CALLS) DIAL else name
 
         fun of(names: List<String>, done: (String) -> Boolean): List<Need> {
             val left = names.distinct().filter { (it in LookPermissions.ALL || it in OTHERS) && !done(it) }
@@ -56,7 +72,14 @@ data class Need(val key: String, val kinds: List<String> = emptyList()) {
             } catch (e: Exception) {
                 emptyList()
             }
-            return of(names) { if (it == VOICE) VoiceProfile.learned(context) else it in seen }
+            val can = if (names.any { it in ACTS }) Seats.can(context).split(",").map(::act) else emptyList()
+            return of(names) {
+                when (it) {
+                    VOICE -> VoiceProfile.learned(context)
+                    in ACTS -> it in can
+                    else -> it in seen
+                }
+            }
         }
     }
 }

@@ -28,6 +28,8 @@ class VoicedSound(private val most: Int = MOST) {
         }
     }
 
+    fun copy(): VoicedSound = VoicedSound(most).also { it.keep(samples, size) }
+
     fun join(other: VoicedSound) = keep(other.samples, other.size)
 
     fun loudness(): Double {

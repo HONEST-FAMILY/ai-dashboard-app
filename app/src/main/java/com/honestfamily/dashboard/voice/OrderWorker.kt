@@ -26,7 +26,7 @@ class OrderWorker(context: Context, params: WorkerParameters) : Worker(context, 
         for (stored in OrderStore.waiting(app)) {
             if (!OrderStore.begin(stored.clientId)) continue
             val began = SystemClock.elapsedRealtime()
-            val reply = VoiceApi.settled(app, VoiceApi.send(app, stored, null), WAIT_MS, { isStopped })
+            val reply = VoiceApi.settled(app, VoiceApi.send(app, stored, null), WAIT_MS, stopped = { isStopped })
             val turn = reply.turn
             ListenLog.late(app, "stored", reply, SystemClock.elapsedRealtime() - began)
             when {

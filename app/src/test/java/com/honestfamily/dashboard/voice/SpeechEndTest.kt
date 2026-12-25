@@ -87,6 +87,42 @@ class SpeechEndTest {
     }
 
     @Test
+    fun `it tells how long the quiet and the whole speech have been`() {
+        val end = SpeechEnd(Listening.CALLED, 8_000)
+        end.feed(2_000, 0.03f)
+        assertEquals(0L, end.lengthMs)
+        end.feed(1_600, 0.95f)
+        assertEquals(0L, end.quietMs)
+        assertEquals(1_600L, end.lengthMs)
+        end.feed(480, 0.03f)
+        assertEquals(480L, end.quietMs)
+        assertEquals(2_080L, end.lengthMs)
+        assertEquals(1_600L, end.spokenMs)
+        end.feed(64, 0.95f)
+        assertEquals(0L, end.quietMs)
+    }
+
+    @Test
+    fun `kitchen noise is not taken for words`() {
+        val end = SpeechEnd(Listening.COOKING, 180_000)
+        repeat(60) {
+            end.feed(1_000, 0.2f)
+            end.feed(128, 0.7f)
+            end.feed(500, 0.45f)
+        }
+        assertEquals(SpeechEnd.Step.WAITING, end.step)
+        end.feed(480, 0.9f)
+        assertEquals(SpeechEnd.Step.SPEAKING, end.step)
+        assertEquals(SpeechEnd.Step.DONE, end.feed(1_400, 0.2f))
+    }
+
+    @Test
+    fun `only what the server answers at once goes ahead`() {
+        assertEquals(listOf(Listening.FIRST, Listening.CALLED, Listening.MORE, Listening.COOKING), Listening.entries.filter { it.asking })
+        assertEquals(listOf(Listening.FIRST, Listening.CALLED), Listening.entries.filter { it.opening })
+    }
+
+    @Test
     fun `it stops at the longest length`() {
         listOf(
             Listening.REPLY to 10_000L,
@@ -94,6 +130,7 @@ class SpeechEndTest {
             Listening.FIRST to 180_000L,
             Listening.CALLED to 180_000L,
             Listening.READ to 20_000L,
+            Listening.COOKING to 20_000L,
         ).forEach { (how, most) ->
             val end = SpeechEnd(how, 8_000)
             end.feed(5_000, 0.02f)

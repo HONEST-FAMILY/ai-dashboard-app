@@ -164,8 +164,13 @@ def on_a_call():
     at = due("call")
     adb("emu", "gsm", "call", number)
     until(lambda: "mCallState=1" in shell("dumpsys telephony.registry | grep mCallState"), 10, 0.4)
-    shell("input keyevent 5")
-    on = until(lambda: "mCallState=2" in shell("dumpsys telephony.registry | grep mCallState"), 10, 0.4)
+
+    def answered():
+        shell("input keyevent 5")
+        time.sleep(1)
+        return "mCallState=2" in shell("dumpsys telephony.registry | grep mCallState")
+
+    on = until(answered, 14, 0.6)
     rec = Recorder()
     wait_ring(at)
     leave(at, 6)
