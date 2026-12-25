@@ -36,6 +36,10 @@ class ActProbe : BroadcastReceiver() {
                 val able = acts.able()
                 say(key, JSONObject(able).put("took_us", (SystemClock.elapsedRealtimeNanos() - began) / 1000).toString())
             }
+            "sizes" -> later {
+                val clocks = acts.able()["clocks"].orEmpty()
+                say(key, "${Clocks.all(app).size} ${clocks.length} ${org.json.JSONArray(clocks.ifEmpty { "[]" }).length()}")
+            }
             "moves" -> later { say(key, "${acts.moves().map { it.id }} music ${acts.musicOn}") }
             "talk" -> talk(app, key, intent.getStringExtra("on") == "yes")
             "phase" -> later {

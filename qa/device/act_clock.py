@@ -98,9 +98,9 @@ def by_word():
     four = do({"act": "clock_stop"})
     check("아무것도 없으면 no_session", ended(four) == ["no_session"], did(four))
     ended(do(*[timer(f"many{n}-3b7d-4bad-9bdd-2b0d7b3dcb6d", 3600 + n, "가나다라마바사아자차카타파하" * 5) for n in range(30)]))
-    many = able().get("clocks", "")
-    check("서른 개를 맞춰도 보내는 값은 4000자를 안 넘음", len(clocks()[0]) == 30 and 0 < len(many) < 4000 and len(json.loads(many)) == 16, [len(clocks()[0]), len(many)])
+    sizes = [int(one) for one in ask("sizes").split()]
     off()
+    check("서른 개를 맞춰도 보내는 값은 4000자를 안 넘음", len(sizes) == 3 and sizes[0] == 30 and 0 < sizes[1] < 4000 and sizes[2] == 16, sizes)
     no_music()
 
 

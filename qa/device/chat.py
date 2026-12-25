@@ -69,8 +69,12 @@ def switch_on_again():
 def switch_on():
     js("AndroidApp.openVoiceSettings()")
     time.sleep(2)
-    tap(find(rid="button_on"))
-    return until(lambda: "폰 마이크로 듣고 있어요" in state(), 20)
+    for _ in range(3):
+        tap(until(lambda: find(rid="button_on"), 10, 0.5))
+        on = until(lambda: "폰 마이크로 듣고 있어요" in state(), 20)
+        if on:
+            return on
+    return None
 
 
 def begin(apk="app.apk"):

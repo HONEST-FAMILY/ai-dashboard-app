@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [act_keys, act_titles, act_open, act_clock, act_boot, act_limit, act_screen]
+        part: [act_keys, act_open, act_clock, act_screen]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

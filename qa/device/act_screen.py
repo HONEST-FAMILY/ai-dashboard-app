@@ -119,13 +119,16 @@ def shut():
     shot("s5_app_info")
     info("막힌 줄을 눌러 보기 전 앱 정보", ["점 셋 있음" if more else "점 셋 없음", guarded(), top()])
     ours()
-    row = overlay_screen()
-    tap(row)
+    tap(overlay_screen())
+    switch = until(lambda: find("Allow display over other apps"), 6, 0.5)
+    shot("s6_blocked")
+    before = guarded()
+    tap(switch)
     time.sleep(2)
     said = texts()
-    shot("s6_blocked")
-    info("막힌 줄을 누르면", [said, guarded(), top()])
-    tap(find("Close") or find("OK") or find("Got it"))
+    shot("s6b_blocked_said")
+    info("막힌 스위치를 누르면", [said, before, guarded(), top()])
+    tap(find("OK") or find("Close") or find("Got it"))
     time.sleep(1)
     check("돌아오면 푸는 차례가 그대로 있음", ours() and reach("제한된 설정 허용", part=True), top())
     tap(reach("앱 정보 열기"))
@@ -238,6 +241,20 @@ def list_of_clocks():
     tap(buttons[-1] if buttons else None)
     time.sleep(1)
     check("지우면 사라짐", [row["id"] for row in clocks()[0]] == ["s2"] and not find("라면 타이머"), clocks())
+
+
+@part
+def straight_there():
+    seen = []
+    for name, width, height, density, night, font in (VIEWS[0], VIEWS[1], VIEWS[4]):
+        dress(width, height, density, night, font)
+        shell(f"am start --activity-clear-task -n {SCREEN} --ez acts true")
+        until(lambda: "VoiceSettings" in top(), 8, 0.3)
+        time.sleep(3.5)
+        shot(f"s16_straight_{name}")
+        seen.append([text for text in ("음악, 앱 열기, 전화", "다른 앱 위에 표시", "전화 걸기", "노래 제목 읽기") if find(text)])
+    plain()
+    check("답 화면의 단추로 들어오면 새 구역이 바로 보임", all(len(row) >= 3 for row in seen[:2]) and len(seen[2]) >= 1, seen)
 
 
 @part
