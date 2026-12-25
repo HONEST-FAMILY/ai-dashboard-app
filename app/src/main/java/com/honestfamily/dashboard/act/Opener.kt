@@ -1,0 +1,129 @@
+package com.honestfamily.dashboard.act
+
+import android.app.ActivityManager
+import android.app.KeyguardManager
+import android.app.SearchManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class Opener(private val context: Context, private val home: HomeApps) {
+    class Door(val intent: Intent?, val name: String?, val refused: String? = null)
+
+    private val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+
+    val locked: Boolean get() = keyguard.isKeyguardLocked
+
+    fun free(): Boolean = ActAccess.overlay(context) || inFront()
+
+    fun door(act: Act): Door = when (act.name) {
+        OPEN -> address(act.json)
+        LAUNCH -> app(act.json)
+        else -> search(act.json)
+    }
+
+    fun go(door: Door): String = try {
+        context.startActivity(door.intent!!)
+        Results.OK
+    } catch (e: Exception) {
+        Results.FAILED
+    }
+
+    fun awaitUnlock(untilMs: Long, dropped: () -> Boolean): Boolean {
+        val opened = CountDownLatch(1)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = opened.countDown()
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            while (locked && !dropped() && SystemClock.elapsedRealtime() < untilMs) {
+                if (opened.await(LOOK_MS, TimeUnit.MILLISECONDS)) break
+            }
+            return !dropped() && SystemClock.elapsedRealtime() < untilMs
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    private fun address(json: JSONObject): Door {
+        val address = Uri.parse(json.optString("url"))
+        if (address.scheme.isNullOrEmpty() || address.scheme?.lowercase() in CLOSED) return none(Results.FAILED)
+        val action = json.optString("action").ifEmpty { Intent.ACTION_VIEW }
+        if (action !in ACTIONS) return none(Results.FAILED)
+        val extras = json.optJSONObject("extras")
+        val intent = Intent(action, address)
+        extras?.keys()?.forEach { name ->
+            when (val value = extras.opt(name)) {
+                is Boolean -> intent.putExtra(name, value)
+                is Int -> intent.putExtra(name, value)
+                is Long -> intent.putExtra(name, value)
+                is String -> intent.putExtra(name, value)
+            }
+        }
+        return ready(intent, name(json, "app"))
+    }
+
+    private fun app(json: JSONObject): Door {
+        val names = json.optJSONArray("names")
+        val wanted = (0 until (names?.length() ?: 0)).map { names!!.optString(it) }
+        val app = name(json, "app")?.takeIf { home.has(it) } ?: AppNames.pick(wanted, home.all()) ?: AppNames.pick(wanted, home.read())
+        val intent = app?.let { context.packageManager.getLaunchIntentForPackage(it) } ?: return none(Results.NO_APP)
+        return Door(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), home.label(app))
+    }
+
+    private fun search(json: JSONObject): Door {
+        val query = name(json, "query") ?: return none(Results.FAILED)
+        val title = name(json, "title")
+        val artist = name(json, "artist")
+        val focus = when {
+            title != null -> "vnd.android.cursor.item/audio"
+            artist != null -> "vnd.android.cursor.item/artist"
+            else -> "vnd.android.cursor.item/*"
+        }
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(SearchManager.QUERY, query)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, focus)
+        title?.let { intent.putExtra(MediaStore.EXTRA_MEDIA_TITLE, it) }
+        artist?.let { intent.putExtra(MediaStore.EXTRA_MEDIA_ARTIST, it) }
+        return ready(intent, name(json, "app"))
+    }
+
+    private fun ready(intent: Intent, app: String?): Door {
+        if (app != null && !home.has(app)) return none(Results.NO_APP)
+        intent.setPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (intent.resolveActivity(context.packageManager) == null) return none(if (app == null) Results.NO_APP else Results.FAILED)
+        return Door(intent, home.label(app))
+    }
+
+    private fun none(why: String) = Door(null, null, why)
+
+    private fun name(json: JSONObject, key: String): String? = if (json.isNull(key)) null else json.optString(key).trim().ifEmpty { null }
+
+    private fun inFront(): Boolean {
+        val me = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(me)
+        return me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    companion object {
+        const val OPEN = "open"
+        const val LAUNCH = "launch"
+        const val SEARCH = "play_search"
+        private const val LOOK_MS = 500L
+        private val CLOSED = setOf("intent", "android-app", "file", "content", "javascript", "data", "tel", "sms", "smsto", "mms", "mmsto", "mailto", "package")
+        private val ACTIONS = setOf(
+            Intent.ACTION_VIEW,
+            Intent.ACTION_SEARCH,
+            Intent.ACTION_WEB_SEARCH,
+            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH,
+        )
+    }
+}

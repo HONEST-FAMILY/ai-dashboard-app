@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +28,11 @@ import com.honestfamily.dashboard.AppConfig
 import com.honestfamily.dashboard.MainActivity
 import com.honestfamily.dashboard.R
 import com.honestfamily.dashboard.ReminderScheduler
+import com.honestfamily.dashboard.act.ActAccess
+import com.honestfamily.dashboard.act.Clock
+import com.honestfamily.dashboard.act.ClockWords
+import com.honestfamily.dashboard.act.Clocks
+import com.honestfamily.dashboard.act.NoticeUse
 import com.honestfamily.dashboard.look.LookNotes
 import com.honestfamily.dashboard.look.LookPermissions
 import java.text.SimpleDateFormat
@@ -49,6 +55,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private lateinit var moreIcon: View
     private lateinit var moreBox: View
     private lateinit var extra: ViewGroup
+    private lateinit var acts: ViewGroup
+    private lateinit var clocksTitle: View
+    private lateinit var clocks: ViewGroup
     private lateinit var know: View
     private lateinit var earphoneSwitch: SwitchCompat
     private lateinit var earphoneText: TextView
@@ -65,6 +74,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
     private var practised = false
     private var opened = false
     private var afterPermission: Wish? = null
+    private var trying: String? = null
+    private var askedAt = 0L
     private val changed: () -> Unit = { runOnUiThread { renderState() } }
 
     private val ticker = object : Runnable {
@@ -91,10 +102,20 @@ class VoiceSettingsActivity : AppCompatActivity() {
         render()
     }
 
+    private val calling = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val shut = !allowed && !shouldShowRequestPermissionRationale(Manifest.permission.CALL_PHONE)
+        if (shut && SystemClock.elapsedRealtime() - askedAt < AT_ONCE_MS && tryStart(LookPermissions.appInfo(this))) {
+            Toast.makeText(this, "‘권한’ → ‘전화’에서 허용해 주세요", Toast.LENGTH_LONG).show()
+        }
+        LookNotes.check(this)
+        render()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_voice_settings)
         afterPermission = savedInstanceState?.getString(KEY_WISH)?.let { Wish.valueOf(it) }
+        trying = savedInstanceState?.getString(KEY_TRYING)
         onSwitch = findViewById(R.id.switch_voice)
         stateText = findViewById(R.id.text_voice_state)
         practiceBox = findViewById(R.id.box_practice)
@@ -111,6 +132,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
         moreIcon = findViewById(R.id.icon_more)
         moreBox = findViewById(R.id.box_more)
         extra = findViewById(R.id.list_extra)
+        acts = findViewById(R.id.list_acts)
+        clocksTitle = findViewById(R.id.text_clocks)
+        clocks = findViewById(R.id.list_clocks)
         know = findViewById(R.id.box_know)
         earphoneSwitch = findViewById(R.id.switch_earphone)
         earphoneText = findViewById(R.id.text_earphone)
@@ -177,6 +201,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
         super.onResume()
         ReminderScheduler.sync(this)
         LookNotes.check(this)
+        ActAccess.tried(this, trying)
+        trying = null
         if (VoicePrefs.on(this) && VoiceService.running == null) VoiceService.wakeUp(this)
         render()
         loadOrders()
@@ -198,6 +224,7 @@ class VoiceSettingsActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_WISH, afterPermission?.name)
+        outState.putString(KEY_TRYING, trying)
     }
 
     private fun toggle(on: Boolean) {
@@ -374,7 +401,9 @@ class VoiceSettingsActivity : AppCompatActivity() {
         }
         if (!notices) row(checks, "알림 켜기", "듣기가 꺼지거나 늦게 찾은 답이 있으면 알려 드려요", "켜기") { openNoticeSettings() }
         if (!mayLightUp()) row(checks, "꺼진 화면에 대답 띄우기", "화면이 꺼져 있을 때 불러도 화면에 보여 드려요", "켜기") { openLightUp() }
-        mustTitle.setText(if (free && learned && looks > 0 && notices && mayLightUp()) R.string.voice_checks_done else R.string.voice_checks_title)
+        val above = ActAccess.overlay(this)
+        if (!above) overlayRow(checks)
+        mustTitle.setText(if (free && learned && looks > 0 && notices && mayLightUp() && above) R.string.voice_checks_done else R.string.voice_checks_title)
         must.visibility = if (on) View.VISIBLE else View.GONE
         val chosen = Assistant.chosen(this)
         row(
@@ -383,6 +412,73 @@ class VoiceSettingsActivity : AppCompatActivity() {
             "· 폰이 듣기를 꺼도 스스로 다시 켜져요\n· 옆 버튼을 길게 누르면 빅스비·제미나이 대신 이\u00A0앱이 나와요\n· 안 정해도 부르면 대답해요",
             if (chosen) null else "바꾸기"
         ) { Assistant.choose(this) }
+        renderActs()
+    }
+
+    private fun renderActs() {
+        acts.removeAllViews()
+        overlayRow(acts)
+        val calls = ActAccess.calls(this)
+        row(acts, getString(R.string.act_calls), "“엄마한테 전화해 줘”라고 하면 걸어 드려요", if (calls) null else "허용") {
+            if (calls) tryStart(LookPermissions.appInfo(this)) else askCalls()
+        }
+        val titles = ActAccess.titles(this)
+        row(
+            acts,
+            getString(R.string.act_titles),
+            "켜면 “이 노래 뭐야”에 대답하고, 다음 곡으로 넘어갔는지도 확인해요. 알림 내용은 읽지 않아요. 안 켜도 돼요",
+            if (titles) null else "켜기",
+        ) {
+            if (!titles) NoticeUse.forTitles(this)
+            tryOpen(ActAccess.TITLES, ActAccess.titlesScreens(this))
+        }
+        if (ActAccess.stuck(this, ActAccess.TITLES)) guide(acts)
+        renderClocks()
+    }
+
+    private fun overlayRow(into: ViewGroup) {
+        val on = ActAccess.overlay(this)
+        val detail = if (on) "“넷플릭스 열어 줘”라고 하면 바로 열어요" else "켜면 “넷플릭스 열어 줘”라고 할 때 바로 열어요. 다음 화면에서 ‘${getString(R.string.app_name)}’를 켜 주세요"
+        row(into, getString(R.string.act_overlay), detail, if (on) null else "켜기") { tryOpen(ActAccess.OVERLAY, ActAccess.overlayScreens(this)) }
+        if (ActAccess.stuck(this, ActAccess.OVERLAY)) guide(into)
+    }
+
+    private fun guide(into: ViewGroup) {
+        val view = LayoutInflater.from(this).inflate(R.layout.item_look_guide, into, false)
+        view.findViewById<TextView>(R.id.text_guide).setText(R.string.act_guide)
+        view.findViewById<Button>(R.id.button_app_info).setOnClickListener { tryStart(LookPermissions.appInfo(this)) }
+        into.addView(view)
+    }
+
+    private fun tryOpen(kind: String, screens: List<Intent>) {
+        trying = kind
+        screens.firstOrNull { tryStart(it) }
+    }
+
+    private fun askCalls() {
+        askedAt = SystemClock.elapsedRealtime()
+        calling.launch(Manifest.permission.CALL_PHONE)
+    }
+
+    private fun renderClocks() {
+        clocks.removeAllViews()
+        val set = Clocks.all(this).sortedBy { it.at }
+        clocksTitle.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
+        set.forEach { clock ->
+            val time = listOf(ClockWords.time(clock.at), ClockWords.days(clock.days)).filter { it.isNotEmpty() }.joinToString(" · ")
+            row(clocks, time, ClockWords.name(clock), "지우기") { askRemove(clock, time) }
+        }
+    }
+
+    private fun askRemove(clock: Clock, time: String) {
+        AlertDialog.Builder(this)
+            .setMessage("$time ${ClockWords.name(clock)}${if (clock.timer) "를" else "을"} 지울까요?")
+            .setPositiveButton("지우기") { _, _ ->
+                Clocks.stop(this, clock.id, false)
+                renderClocks()
+            }
+            .setNegativeButton("그대로 두기", null)
+            .show()
     }
 
     private fun row(into: ViewGroup, title: String, detail: String, action: String?, open: () -> Unit) {
@@ -490,6 +586,8 @@ class VoiceSettingsActivity : AppCompatActivity() {
         const val EXTRA_BATTERY = "battery"
         private const val BIG_TEXT = 1.5f
         private const val KEY_WISH = "wish"
+        private const val KEY_TRYING = "trying"
+        private const val AT_ONCE_MS = 700L
         private const val PRACTICE_TIMES = 3
         private val NOTES = listOf(
             R.string.voice_know_change,
