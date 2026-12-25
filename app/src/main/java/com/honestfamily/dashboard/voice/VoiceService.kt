@@ -1366,22 +1366,25 @@ class VoiceService : Service(), TalkHost {
         }
 
         private fun look(mine: Int, worth: Boolean, said: VoicedSound, sound: ShortArray?, quietAt: Long) {
+            val heard = sound?.let { hear(mine, it, quietAt) }
             val voice = match.ahead(by, said)
             measured = voice
-            if (sound != null) {
-                val done = CountDownLatch(1)
-                hearer.execute {
-                    try {
-                        ear.hear(sound, moves)?.takeIf { it.sure }?.let { move(mine, it, quietAt) }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "voice move", e)
-                    } finally {
-                        done.countDown()
-                    }
-                }
-                done.await(MOVE_MS, TimeUnit.MILLISECONDS)
-            }
+            if (music) heard?.await(MOVE_MS, TimeUnit.MILLISECONDS)
             if (worth && VoiceApi.quick) send(mine, voice)
+        }
+
+        private fun hear(mine: Int, sound: ShortArray, quietAt: Long): CountDownLatch {
+            val done = CountDownLatch(1)
+            hearer.execute {
+                try {
+                    ear.hear(sound, moves)?.takeIf { it.sure }?.let { move(mine, it, quietAt) }
+                } catch (e: Exception) {
+                    Log.w(TAG, "voice move", e)
+                } finally {
+                    done.countDown()
+                }
+            }
+            return done
         }
 
         private fun send(mine: Int, voice: VoiceMatch.Measured?) {
