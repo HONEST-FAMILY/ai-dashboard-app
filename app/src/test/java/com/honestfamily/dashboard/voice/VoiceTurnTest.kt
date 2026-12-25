@@ -52,6 +52,35 @@ class VoiceTurnTest {
     }
 
     @Test
+    fun `a short label stands on the card only when nothing is said`() {
+        val turn = turn(
+            """{"id":43,"status":"done","kind":"answer","say":null,"clip":null,"note":"유튜브 여는 중","items":[],"voice":false,
+            "do":{"key":"k","when":"now","sound":"done","acts":[{"tries":[{"act":"launch","app":"b"}]}]}}"""
+        )!!
+        assertEquals("유튜브 여는 중", turn.note)
+        assertNull(turn.words)
+        assertNull(turn.voiced)
+        assertTrue(turn.wordless)
+        assertEquals("네, 걸게요.", turn("""{"id":44,"status":"done","kind":"answer","say":"네, 걸게요.","note":"엄마 전화"}""")!!.words)
+        assertNull(turn("""{"id":45,"status":"done","kind":"answer","say":"네","note":null}""")!!.note)
+    }
+
+    @Test
+    fun `why the phone could not do it`() {
+        val turn = turn("""{"id":46,"status":"done","kind":"answer","say":"네, 걸게요.","spoken":"네, 걸게요","note":"엄마 전화","needs":["contacts"]}""")!!
+        val told = Told.parse(JSONObject("""{"say":"앱 설정에서 전화 걸기를 허락해 주세요.","needs":["calls","overlay"]}"""))
+        val done = turn.done(told)
+        assertEquals("앱 설정에서 전화 걸기를 허락해 주세요.", done.words)
+        assertEquals("앱 설정에서 전화 걸기를 허락해 주세요.", done.voiced)
+        assertEquals(listOf("contacts", Need.DIAL, "overlay"), done.needs)
+        assertEquals("네, 걸게요.", turn.done(Told(null, listOf("titles"))).words)
+        for (nothing in listOf(null, JSONObject(), JSONObject("""{"say":null,"needs":[]}"""), JSONObject("""{"say":" ","needs":null}"""))) {
+            assertNull(Told.parse(nothing).say)
+            assertEquals(emptyList<String>(), Told.parse(nothing).needs)
+        }
+    }
+
+    @Test
     fun `a question before a change`() {
         val turn = turn(
             """{"id":32,"client_id":"c","status":"done","kind":"change","say":"옮길까요?","listen_ms":8000,"reply_to":"change",

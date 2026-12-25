@@ -72,6 +72,12 @@ data class VoiceChange(
 
 data class TurnFile(val ref: String, val key: String, val to: String, val what: String)
 
+class Told(val say: String?, val needs: List<String>) {
+    companion object {
+        fun parse(json: JSONObject?): Told = Told(json?.text("say"), json?.optJSONArray("needs").texts().map(Need::act))
+    }
+}
+
 data class VoiceTurn(
     val id: Long,
     val clientId: String,
@@ -98,6 +104,7 @@ data class VoiceTurn(
     val spoken: String? = null,
     val voice: Boolean = false,
     val doing: Doing? = null,
+    val note: String? = null,
 ) {
     val thinking: Boolean get() = status == "thinking"
 
@@ -144,6 +151,8 @@ data class VoiceTurn(
         after(order).copy(kind = if (order.cancelled) "cancelled" else "order", listenMs = listenMs, replyTo = "turn")
     }
 
+    fun done(told: Told): VoiceTurn = copy(say = told.say ?: say, spoken = null, needs = needs + told.needs)
+
     val words: String?
         get() = opening ?: change?.told ?: when {
             kind == "declined" || kind == "unsure" -> "그대로 뒀어요"
@@ -181,14 +190,13 @@ data class VoiceTurn(
                 aloud = json.text("aloud"),
                 draft = json.text("draft"),
                 personal = json.optBoolean("personal"),
-                needs = json.optJSONArray("needs").let { needs ->
-                    (0 until (needs?.length() ?: 0)).map { needs!!.optString(it) }.filter { it.isNotEmpty() }
-                },
+                needs = json.optJSONArray("needs").texts(),
                 send = json.optJSONArray("send").each { file(it) },
                 look = json.optJSONObject("look"),
                 spoken = json.text("spoken"),
                 voice = json.optBoolean("voice"),
                 doing = Doing.parse(json.optJSONObject("do")),
+                note = json.text("note"),
             ).takeIf { it.id > 0 && it.status.isNotEmpty() }
         }
 
@@ -230,6 +238,9 @@ data class VoiceTurn(
 
 internal fun <T> JSONArray?.each(make: (JSONObject) -> T?): List<T> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { at -> optJSONObject(at)?.let(make) }
+
+internal fun JSONArray?.texts(): List<String> =
+    if (this == null) emptyList() else (0 until length()).map { optString(it) }.filter { it.isNotEmpty() }
 
 internal fun JSONObject.text(name: String): String? =
     if (isNull(name)) null else optString(name).trim().ifEmpty { null }

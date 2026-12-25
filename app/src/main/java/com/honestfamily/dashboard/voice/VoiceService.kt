@@ -246,6 +246,7 @@ class VoiceService : Service(), TalkHost {
         ReminderWorker.keep(this)
         sendStored()
         countSounds()
+        network.execute { able() }
         route.post { prepare() }
         route.postDelayed(aliveNow, ALIVE_MS)
         running = this
@@ -1308,9 +1309,7 @@ class VoiceService : Service(), TalkHost {
         private val steps = Ahead(doubtful)
         private val moves = if (how.opening) shelf.now(music) else emptyList()
         private val soundId = UUID.randomUUID().toString()
-        private var live: Early? = null
-        private var round = 0
-        private var over = false
+        private val lane = Lane<Early>()
         private var asked = false
         lateinit var taking: Capture
 
@@ -1337,18 +1336,16 @@ class VoiceService : Service(), TalkHost {
             }
         }
 
-        @Synchronized
         fun finish(keep: Boolean): Early? {
-            over = true
-            val early = live ?: return null
-            live = null
-            if (keep && !early.broken) return early
+            lane.end()
+            val early = lane.take() ?: return null
+            if (keep && !moved && !early.broken) return early
             VoiceApi.drop(app, early)
             return null
         }
 
         private fun rest(worth: Boolean) {
-            val mine = synchronized(this) { round }
+            val mine = lane.round
             val quietAt = SystemClock.elapsedRealtime() - end.quietMs
             val said = taking.voiced.copy()
             val sound = if (asked || moves.isEmpty() || end.lengthMs > MOVE_MOST_MS) {
@@ -1391,10 +1388,7 @@ class VoiceService : Service(), TalkHost {
             if (order.locked == true) order.voice = ready(voice?.own, LOCKED_MS)
             val more = extras(joined)
             taking.flush()
-            synchronized(this) {
-                if (over || round != mine) return
-                live = early
-            }
+            if (!lane.put(mine, early)) return
             trace.early++
             VoiceApi.early(app, order, VoiceApi.Attention(watching, speaker.onlyMine()), more, pieces.parts(), early)
             still = around.sounding()
@@ -1402,10 +1396,7 @@ class VoiceService : Service(), TalkHost {
         }
 
         private fun wentOn() {
-            val early = synchronized(this) {
-                round++
-                live.also { live = null }
-            }
+            val early = lane.next()
             asked = false
             if (early == null) return
             trace.dropped++
@@ -1415,11 +1406,7 @@ class VoiceService : Service(), TalkHost {
         }
 
         private fun move(mine: Int, caught: Caught, quietAt: Long) {
-            val early = synchronized(this) {
-                if (over || moved || round != mine) return
-                moved = true
-                live.also { live = null }
-            }
+            if (!lane.end(mine) { moved = true }) return
             val moving = Moving(caught.move, quietAt)
             trace.move = moving
             trace.quietAt = quietAt
@@ -1429,7 +1416,7 @@ class VoiceService : Service(), TalkHost {
                 if (sure) moving.songMs = SystemClock.elapsedRealtime() - quietAt
                 moving.done.countDown()
             }
-            early?.let { VoiceApi.drop(app, it) }
+            lane.take()?.let { VoiceApi.drop(app, it) }
             taking.finish()
         }
     }
@@ -1729,7 +1716,7 @@ class VoiceService : Service(), TalkHost {
         val waits = !stopped && !(rest.unlocked && locked())
         val done = CountDownLatch(1)
         if (waits) mouth.here(true)
-        carry(turn.id, doing, rest, done)
+        carry(turn, doing, rest, done)
         if (!waits) return
         try {
             if (doing.sound == VoiceTalk.DONE && turn.wordless && !rest.speaks) {
@@ -1743,18 +1730,26 @@ class VoiceService : Service(), TalkHost {
         }
     }
 
-    private fun carry(turn: Long, doing: Doing, rest: Doing, done: CountDownLatch) {
+    private fun carry(turn: VoiceTurn, doing: Doing, rest: Doing, done: CountDownLatch) {
         val app = applicationContext
-        doer.run(turn, rest, mouth::say) { did ->
+        doer.run(turn.id, rest, mouth::say) { did ->
             if (did.all { it.result == OK }) done.countDown() else mouth.failed()
             network.execute {
                 try {
-                    VoiceApi.did(app, turn, doing.key, doing.whole(did))?.let { mouth.say(it) }
+                    val told = VoiceApi.did(app, turn.id, doing.key, doing.whole(did))
+                    if (told.say != null || told.needs.isNotEmpty()) ended(turn.done(told), told.needs.isNotEmpty())
+                    told.say?.let { mouth.say(it) }
                 } finally {
                     done.countDown()
                 }
             }
         }
+    }
+
+    private fun ended(turn: VoiceTurn, needs: Boolean) {
+        VoiceCenter.remember(turn)
+        VoiceCenter.change { if (it.turn?.id == turn.id) it.copy(turn = turn) else it }
+        if (needs) VoiceNotices(applicationContext).turn(turn, true)
     }
 
     private val mouth = Mouth()
@@ -1928,7 +1923,7 @@ class VoiceService : Service(), TalkHost {
         val rest = doing.rest() ?: return
         if (!fresh(doing.key)) return
         try {
-            carry(turn.id, doing, rest, CountDownLatch(1))
+            carry(turn, doing, rest, CountDownLatch(1))
         } catch (e: Exception) {
             Log.w(TAG, "voice act", e)
         }

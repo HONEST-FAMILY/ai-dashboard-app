@@ -301,10 +301,10 @@ object VoiceApi {
         return code in 200..299 || code == UNREADABLE
     }
 
-    fun did(context: Context, turn: Long, key: String, did: List<Did>): String? {
+    fun did(context: Context, turn: Long, key: String, did: List<Did>): Told {
         val acts = JSONArray()
         did.forEach { acts.put(JSONObject().put("try", it.tried).put("result", it.result).put("ms", it.ms)) }
-        return post(context, "$TURNS/$turn/did", JSONObject().put("key", key).put("acts", acts), BUTTON_READ_MS).data?.text("say")
+        return Told.parse(post(context, "$TURNS/$turn/did", JSONObject().put("key", key).put("acts", acts), BUTTON_READ_MS).data)
     }
 
     fun spoken(context: Context, order: Long): ByteArray? {

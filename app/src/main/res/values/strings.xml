@@ -123,6 +123,10 @@
     <string name="voice_need_phone">폰에서 찾게 허용하기</string>
     <string name="voice_need_credit">충전하러 가기</string>
     <string name="voice_need_cap">한도 올리러 가기</string>
+    <string name="voice_need_overlay">다른 앱 위에 표시 켜기</string>
+    <string name="voice_need_titles">노래 제목 읽기 켜기</string>
+    <string name="voice_need_dial">전화 걸기 허용하기</string>
+    <string name="voice_need_alarms">알람 허용하기</string>
     <string name="voice_credit">AI 잔액이 떨어졌어요</string>
     <string name="voice_cap">AI 사용 한도가 찼어요</string>
     <string name="voice_no_app">열 수 있는 앱이 없어요</string>

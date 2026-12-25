@@ -370,7 +370,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             turn.failed -> "지금은 못 했어요"
             turn.kind == "change" && turn.question?.ask != null -> listOfNotNull(turn.lead, turn.question?.ask).joinToString(" ")
             body != null -> turn.head.orEmpty()
-            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask ?: done(turn)
+            else -> turn.words ?: turn.note ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask ?: done(turn)
         }
         val under = when {
             body != null -> body
