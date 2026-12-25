@@ -50,6 +50,15 @@ class SoundTest {
     }
 
     @Test
+    fun `the sound for done is two short tones`() {
+        val folder = listOf("src/main/assets/voice/replies", "app/src/main/assets/voice/replies").map { File(it) }.first { it.isDirectory }
+        val sound = Sound.wav(File(folder, "${VoiceTalk.DONE}.wav").readBytes())!!
+        assertEquals(24_000, sound.rate)
+        assertEquals(true, sound.ms in 150..260)
+        assertEquals(true, sound.samples.maxOf { it.toInt() } in 4_000..14_000)
+    }
+
+    @Test
     fun `the thinking sound is short and soft`() {
         val cue = Sound.cue(24_000)
         assertEquals(140L, cue.ms)

@@ -283,6 +283,7 @@ class VoiceTalkActivity : AppCompatActivity() {
                 state.note != null -> say(state.note, if (state.clip == VoiceTalk.SAVED) "하신 말씀은 저장해 뒀어요. 다시 되면 알림으로 알려 드릴게요" else "")
                 thinking -> say("알아보고 있어요", "")
                 listening -> say("듣고 있어요", "물어보거나 시켜 주세요")
+                state.clip == VoiceTalk.DONE -> say(getString(R.string.voice_did), state.did.orEmpty())
                 state.clip == VoiceTalk.AGAIN -> say("잘 못 들었어요", "다시 말씀해 주세요")
                 state.clip == VoiceTalk.LOOKING -> say("찾아보고 알려 드릴게요", "다 되면 알림으로 보여 드려요")
                 state.clip == VoiceTalk.SAVED_OFFLINE -> say("인터넷이 안 돼서 저장해 뒀어요", "연결되면 바로 할게요")
@@ -369,7 +370,7 @@ class VoiceTalkActivity : AppCompatActivity() {
             turn.failed -> "지금은 못 했어요"
             turn.kind == "change" && turn.question?.ask != null -> listOfNotNull(turn.lead, turn.question?.ask).joinToString(" ")
             body != null -> turn.head.orEmpty()
-            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask.orEmpty()
+            else -> turn.words ?: SHORT[turn.kind] ?: SHORT_CLIPS[turn.clip] ?: turn.question?.ask ?: done(turn)
         }
         val under = when {
             body != null -> body
@@ -400,6 +401,11 @@ class VoiceTalkActivity : AppCompatActivity() {
         act(turn, hidden)
         need(needs)
         if (fresh) scroll.scrollTo(0, 0)
+    }
+
+    private fun done(turn: VoiceTurn): String {
+        val doing = turn.doing ?: return ""
+        return getString(if (doing.unlocked && locked()) R.string.voice_do_later else R.string.voice_did)
     }
 
     private fun draw(turn: VoiceTurn?) {

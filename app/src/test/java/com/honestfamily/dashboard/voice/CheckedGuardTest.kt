@@ -64,6 +64,7 @@ class CheckedGuardTest {
         val verdict = guard(Reader(0f, 5.5f)).hear(call(score = 0.02f))
         assertTrue(verdict.pass)
         assertEquals(true, verdict.sure)
+        assertEquals(2.7f, verdict.to!!, 0.001f)
         assertTrue(verdict.check!! > 0.95f)
     }
 
@@ -72,6 +73,7 @@ class CheckedGuardTest {
         val verdict = guard(Reader(-12f, -1f)).hear(call(score = 0.8f))
         assertEquals(SkipWhy.STRICT, verdict.why)
         assertEquals(false, verdict.sure)
+        assertNull(verdict.to)
         assertTrue(verdict.check!! < 0.01f)
     }
 

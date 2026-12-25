@@ -18,7 +18,13 @@ class WakeCall(
     val print: (ShortArray) -> FloatArray?,
 )
 
-class WakeVerdict(val why: SkipWhy? = null, val voice: Float? = null, val check: Float? = null, val sure: Boolean? = null) {
+class WakeVerdict(
+    val why: SkipWhy? = null,
+    val voice: Float? = null,
+    val check: Float? = null,
+    val sure: Boolean? = null,
+    val to: Float? = null,
+) {
     val pass: Boolean get() = why == null
 }
 

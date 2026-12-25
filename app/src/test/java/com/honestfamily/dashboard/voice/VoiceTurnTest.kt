@@ -31,6 +31,27 @@ class VoiceTurnTest {
     }
 
     @Test
+    fun `what the phone has to do is inside`() {
+        val turn = turn(
+            """{"id":40,"status":"done","kind":"act","say":null,"clip":null,"voice":false,"listen_ms":0,
+            "do":{"key":"k9","when":"unlocked","for_s":60,"sound":"done","acts":[{"tries":[{"act":"open","url":"https://a"},{"act":"launch","app":"b"}]},{"tries":[]}]}}"""
+        )!!
+        val doing = turn.doing!!
+        assertEquals("k9", doing.key)
+        assertTrue(doing.unlocked)
+        assertEquals(60_000L, doing.forMs)
+        assertEquals("done", doing.sound)
+        assertEquals(listOf("open", "launch"), doing.steps.single().tries.map { it.name })
+        assertTrue(turn.wordless)
+        assertFalse(turn.voice)
+        val plain = turn("""{"id":41,"status":"done","kind":"answer","say":"네","voice":true,"do":null}""")!!
+        assertNull(plain.doing)
+        assertFalse(plain.wordless)
+        assertTrue(plain.voice)
+        assertFalse(turn("""{"id":42,"status":"done","kind":"order","clip":"created"}""")!!.wordless)
+    }
+
+    @Test
     fun `a question before a change`() {
         val turn = turn(
             """{"id":32,"client_id":"c","status":"done","kind":"change","say":"옮길까요?","listen_ms":8000,"reply_to":"change",
