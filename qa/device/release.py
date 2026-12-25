@@ -50,7 +50,7 @@ free()
 if not check("인터넷을 끊음", internet(False), shell("dumpsys connectivity | grep 'Active default network'")):
     finish()
 said = adb("install", "-r", "-g", "released.apk", timeout=240)
-if not check("지금 배포된 5.0이 깔림", version() == "5.0", [said, version()]):
+if not check("지금 배포된 6.0이 깔림", version() == "6.0", [said, version()]):
     finish()
 free()
 korean()
@@ -68,7 +68,7 @@ shot("z0_old_settings")
 tap(find(rid="button_on"))
 on = until(lambda: 'name="on" value="true"' in kept("voice_orders"), 20, 1)
 ready = until(lambda: "폰 마이크로 듣고 있어요" in state(), 40, 1)
-check("5.0에서 듣기를 켬", on and ready, [state(), kept("voice_orders")])
+check("6.0에서 듣기를 켬", on and ready, [state(), kept("voice_orders")])
 shot("z1_old_on")
 home()
 info("한가해질 때까지", calm(60))
@@ -80,11 +80,11 @@ for again in range(3):
     if waiting_words():
         break
 left = waiting_words()
-check("인터넷이 끊긴 채 시킨 일을 5.0이 맡아 둠", "saved_offline" in t.said and len(left) == 2 and not log("voice"), [t.said, left])
+check("인터넷이 끊긴 채 시킨 일을 6.0이 맡아 둠", "saved_offline" in t.said and len(left) == 2 and not log("voice"), [t.said, left])
 time.sleep(2)
 
 info("7.0으로 업데이트", adb("install", "-r", "release.apk", timeout=240))
-check("배포된 5.0 위에 7.0이 그대로 깔림", version() == "7.0", version())
+check("배포된 6.0 위에 7.0이 그대로 깔림", version() == "7.0", version())
 check("로그인이 그대로 있음", kept("hf_dashboard").count(TOKEN) == 2, kept("hf_dashboard"))
 settings = kept("voice_orders")
 check("듣기 스위치와 설정이 그대로 있음", 'name="on" value="true"' in settings and ">high<" in settings and 'name="earphone" value="false"' in settings, settings)
@@ -115,7 +115,7 @@ def answers():
     t.say("today")
     t.end()
     check("배포용으로 만든 7.0이 부르면 답함", "say_answer" in t.said, t.said)
-    check("5.0에서 로그인한 사람으로 보냄", t.turns() and all(c["who"] in same_person() for c in t.turns()), [t.turns(), log("renew")])
+    check("6.0에서 로그인한 사람으로 보냄", t.turns() and all(c["who"] in same_person() for c in t.turns()), [t.turns(), log("renew")])
 
 
 @scene
@@ -133,7 +133,7 @@ since = int(time.time() * 1000)
 shell(f"am start -n {APP}/.MainActivity")
 page = until(lambda: log("page", since), 60)
 check("앱을 열면 7.0 화면이 뜨고 로그인이 이어짐", page and '"code":26' in page[-1]["info"] and any(one in page[-1]["had"] for one in same_person()), [page, log("renew")])
-check("로그인을 5.0의 것으로 새로 받아 둠", RENEWED in same_person() and until(lambda: RENEWED in kept("hf_dashboard"), 10), [log("renew"), kept("hf_dashboard")])
+check("로그인을 6.0의 것으로 새로 받아 둠", RENEWED in same_person() and until(lambda: RENEWED in kept("hf_dashboard"), 10), [log("renew"), kept("hf_dashboard")])
 time.sleep(2)
 shot("z4_new")
 errors()
