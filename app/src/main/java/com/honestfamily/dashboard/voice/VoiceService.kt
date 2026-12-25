@@ -1166,6 +1166,7 @@ class VoiceService : Service(), TalkHost {
         val end = call.endAt ?: return false
         val at = if (by == call.by) end else tape.placeAt(tape(call.by).timeOf(end))
         if (tape.end - at > JOIN_LATE_MS * Tape.PER_MS) return false
+        speaker.stayAwake()
         val loudness = call.loudness(by)
         val follow = Follow(loudness * FOLLOWS)
         val taking = Capture(
