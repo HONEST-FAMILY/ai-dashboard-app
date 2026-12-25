@@ -22,7 +22,7 @@ class MoveGraphTest {
     )
     private val graph = MoveGraph(lines, rules, around)
 
-    private fun chances(text: String, wrong: Int = 0): FloatArray {
+    private fun chances(text: String, wrong: Int = 0, faint: IntRange = IntRange.EMPTY): FloatArray {
         val sounds = text.split(' ').flatMap { KoreanSounds.of(it).asList() }
         val steps = 40 + sounds.size * 3
         val out = FloatArray(steps * KoreanSounds.COUNT) { -8f }
@@ -31,6 +31,10 @@ class MoveGraphTest {
             val row = (20 + i * 3) * KoreanSounds.COUNT
             out[row] = -8f
             out[row + if (i < wrong) 1 + sound % (KoreanSounds.COUNT - 1) else sound] = -0.01f
+            if (i in faint) {
+                out[row] = -0.6f
+                out[row + sound] = -0.8f
+            }
         }
         return out
     }
@@ -54,7 +58,7 @@ class MoveGraphTest {
 
     @Test
     fun `the call in front costs nothing whole or cut`() {
-        listOf("헤이 어니스트 다음 곡", "어니스트 다음 곡", "니스트 다음 곡", "트 다음 곡").forEach { assertEquals(it, 0 to 0f, best(it)) }
+        listOf("헤이 어니스트 다음 곡", "어니스트 다음 곡", "니스트 다음 곡", "스트 다음 곡").forEach { assertEquals(it, 0 to 0f, best(it)) }
     }
 
     @Test
@@ -90,13 +94,39 @@ class MoveGraphTest {
             val costs = graph.costs(chances(it))
             assertTrue("$it ${costs.other} ${costs.each.max()}", costs.other - costs.each.max() > -5f)
         }
-        listOf("노래 틀어 줘", "헤이 어니스트 노래 틀어 줘", "야 음악 틀어 줘", "다음 곡", "이전 노래", "트 다음 곡").forEach {
+        listOf("노래 틀어 줘", "헤이 어니스트 노래 틀어 줘", "야 음악 틀어 줘", "다음 곡", "이전 노래", "스트 다음 곡").forEach {
             val costs = graph.costs(chances(it))
             assertEquals(it, 0f, costs.each.max())
             assertTrue("$it ${costs.other}", costs.other <= -12f)
         }
         val cheap = MoveGraph(lines, rules, JSONObject(wide.toString()).put("toll", 3))
         assertEquals(-3f, cheap.costs(chances("다음 곡")).other)
+    }
+
+    @Test
+    fun `a known beginning with unknown sounds behind it belongs to the others`() {
+        listOf("소리 이슈", "소리 녹음", "멈춰 있던 이슈", "이전 일정", "다음 곡 제목", "그만 됐어").forEach {
+            val costs = graph.costs(chances(it))
+            assertTrue("$it ${costs.other} ${costs.each.max()}", costs.other - costs.each.max() > -5f)
+        }
+        listOf("소리 키워 줘", "멈춰 줘", "이전 노래", "그만").forEach {
+            val costs = graph.costs(chances(it))
+            assertEquals(it, 0f, costs.each.max())
+            assertTrue("$it ${costs.other}", costs.other <= -6f)
+        }
+    }
+
+    @Test
+    fun `faint sounds in front of a line or behind it are noticed`() {
+        fun beside(text: String, faint: IntRange): Pair<Float, Float> {
+            val costs = graph.costs(chances(text, faint = faint))
+            assertEquals(text, 0f, costs.each[0])
+            return costs.before[0] to costs.after[0]
+        }
+        listOf("다음 곡", "헤이 어니스트 다음 곡", "다음 노래 틀어 줘").forEach { assertTrue(it, beside(it, IntRange.EMPTY).toList().max() < -5f) }
+        fun sounds(text: String) = text.split(' ').sumOf { KoreanSounds.of(it).size }
+        beside("김광석 다음 곡", 0 until sounds("김광석")).let { (before, after) -> assertTrue("$before $after", before > -1f && after < -5f) }
+        beside("다음 곡 제목", sounds("다음 곡") until sounds("다음 곡 제목")).let { (before, after) -> assertTrue("$before $after", before < -5f && after > -1f) }
     }
 
     @Test
