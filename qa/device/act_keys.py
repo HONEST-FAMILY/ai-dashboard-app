@@ -18,6 +18,8 @@ def next_song():
 def will_not_resume():
     a = flow("이어 틀지 않는 앱에서 다음 곡", key("next"), style="stay", wait=7)
     check("돌려받아도 이어 틀지 않는 앱이면 폰이 재생을 한 번 눌러 줌", a["last"] == "sounding 1" and a["pressed"] == ["pressed next", "pressed play"], [a["pressed"], a["sounds"]])
+    b = flow("말이 길어질 때 이어 틀지 않는 앱에서 다음 곡", key("next"), style="stay", linger=5, wait=5)
+    check("말이 끝나기 전에는 재생을 누르지 않음", b["last"] == "sounding 1" and b["pressed"] == ["pressed next", "pressed play"] and b["sounds"] and min(at for _, at in b["sounds"]) > 0, [b["pressed"], b["sounds"], b["given"]])
 
 
 @part
@@ -80,7 +82,7 @@ def volume_heard():
     time.sleep(2)
     x = rec.stop("volume_heard")
     lines = level(x, 300, 0.05, 0.05)
-    first, last = float(np.median(lines[10:30])), float(np.median(lines[-20:-4]))
+    first, last = float(np.median(lines[10:30])), float(np.median(lines[-44:-26]))
     check("소리 크기를 올리면 들리는 소리도 커짐", last > first * 1.3, [round(first), round(last)])
 
 
@@ -107,10 +109,15 @@ def without_service():
     check("듣기를 끔", switch_off())
     time.sleep(3)
     press("듣기 꺼짐, 화면 켜짐", hold="yes")
-    volume("듣기 꺼짐, 화면 켜짐", hold="yes")
+    shell("cmd audio set-volume 3 6")
+    shut = do({"act": "volume", "by": 20}, hold="yes")
+    check("듣기 꺼짐: 소리 크기는 폰이 막아 failed 로 답함(바꾼 척하지 않음)", ended(shut) == ["failed"] and loudness() == 6, [did(shut), loudness()])
+    access(True)
+    volume("듣기 꺼짐, 알림 접근 켜짐(그 앱에 직접)", hold="yes")
     lock()
     press("듣기 꺼짐, 화면 꺼지고 잠김", hold="yes")
-    volume("듣기 꺼짐, 화면 꺼지고 잠김", hold="yes")
+    volume("듣기 꺼짐, 화면 꺼지고 잠김, 알림 접근 켜짐", hold="yes")
+    access(False)
     no_lock()
     switch_on_again()
 

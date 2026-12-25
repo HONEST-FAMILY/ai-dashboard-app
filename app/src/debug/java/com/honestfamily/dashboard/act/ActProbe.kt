@@ -17,7 +17,10 @@ import com.honestfamily.dashboard.look.Reader
 import com.honestfamily.dashboard.voice.Phase
 import com.honestfamily.dashboard.voice.Speaker
 import com.honestfamily.dashboard.voice.VoiceCenter
+import com.honestfamily.dashboard.voice.VoiceService
+import com.honestfamily.dashboard.voice.VoiceTalk
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ActProbe : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -69,13 +72,22 @@ class ActProbe : BroadcastReceiver() {
     private fun talk(app: Context, key: String, on: Boolean) = later {
         val speaker = speaker ?: Speaker(app).also { speaker = it }
         if (on) {
+            busy(true)
             VoiceCenter.change { it.copy(phase = Phase.ANSWERING) }
             speaker.take()
+            speaker.play(VoiceTalk.READY)
         } else {
             speaker.give()
             VoiceCenter.change { it.copy(phase = Phase.WAITING) }
+            busy(false)
         }
         say(key, "talk $on focus ${speaker.focused} @${SystemClock.elapsedRealtime()}")
+    }
+
+    private fun busy(on: Boolean) {
+        val service = VoiceService.running ?: return
+        val field = VoiceService::class.java.getDeclaredField("busy").apply { isAccessible = true }
+        (field.get(service) as AtomicBoolean).set(on)
     }
 
     private fun later(task: () -> Unit) {

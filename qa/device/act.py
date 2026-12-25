@@ -122,7 +122,7 @@ def access(on):
 
 
 def overlay(on):
-    shell(f"appops set {APP} SYSTEM_ALERT_WINDOW {'allow' if on else 'default'}")
+    shell(f"appops set {APP} SYSTEM_ALERT_WINDOW {'allow' if on else 'deny'}")
     time.sleep(0.5)
 
 
@@ -174,7 +174,8 @@ def start():
     time.sleep(2)
 
 
-def flow(name, act, first="press", wait=5.5, **player):
+def flow(name, act, first="press", wait=5.5, linger=0.5, **player):
+    shell("cmd audio set-volume 3 15")
     check(f"{name}: 재생기가 준비됨", tune(**player))
     time.sleep(1.2)
     rec = Recorder()
@@ -187,7 +188,7 @@ def flow(name, act, first="press", wait=5.5, **player):
     if first == "press":
         one = do(act)
         got = did(one)
-        time.sleep(0.5)
+        time.sleep(linger)
         given = talk(False)
     else:
         given = talk(False)

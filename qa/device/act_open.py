@@ -44,6 +44,11 @@ def not_allowed_yet():
     other_app()
     two = do({"act": "launch", "names": ["그런앱", "시험뮤직"]})
     check("앱 열기도 허락이 없으면 blocked", ended(two) == ["blocked"], did(two))
+    shell(f"am start -n {APP}/.MainActivity")
+    until(lambda: APP in top(), 8, 0.3)
+    since = up()
+    three = do(LINK)
+    check("우리 화면이 앞에 있으면 허락이 없어도 열림", ended(three) == ["ok"] and until(lambda: opened(since), 6, 0.3) and MUSIC in top(), [did(three), top()])
 
 
 @part
@@ -131,7 +136,13 @@ def youtube():
     info("유튜브", [have, shell("dumpsys package com.google.android.youtube | grep -m1 versionName")])
     if "youtube" not in have:
         return
-    info("네트워크", shell("ping -c 1 -W 3 www.youtube.com | tail -2"))
+    shell("pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS")
+    home()
+    three = do({"act": "open", "url": None, "app": "com.google.android.youtube", "action": "android.intent.action.SEARCH", "extras": {"query": "아이유"}})
+    got = ended(three)
+    time.sleep(12)
+    shot("youtube_search")
+    check("주소 없이 찾기 요청으로도 유튜브가 열림", got == ["ok"] and "youtube" in top(), [did(three), top(), texts()[:8]])
     for name, url in (("찾은 화면", "https://www.youtube.com/results?search_query=%EC%95%84%EC%9D%B4%EC%9C%A0"), ("영상", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")):
         home()
         one = do({"act": "open", "url": url, "app": "com.google.android.youtube"})
@@ -148,32 +159,44 @@ def youtube():
     back()
 
 
+def in_call():
+    return "mCallState=2" in shell("dumpsys telephony.registry | grep mCallState")
+
+
+def hang_up():
+    shell("input keyevent 6")
+    until(lambda: not in_call(), 8, 0.5)
+    time.sleep(1.5)
+
+
 @part
 def calling():
     number = "01055550123"
     one = do({"act": "call", "number": "010-5555-0123", "name": "김대표"})
     got = ended(one)
-    on = until(lambda: number in adb("emu", "gsm", "list"), 12, 0.5)
-    check("전화가 걸림", got == ["ok"] and on, [did(one), adb("emu", "gsm", "list"), top()])
+    on = until(in_call, 12, 0.5)
+    time.sleep(1.5)
+    check("전화가 걸림", got == ["ok"] and on and number in "".join(texts()).replace("-", "").replace(" ", ""), [did(one), top(), texts()[:6]])
     shot("call")
-    adb("emu", "gsm", "cancel", number)
-    until(lambda: number not in adb("emu", "gsm", "list"), 8, 0.5)
-    time.sleep(2)
+    hang_up()
+    check("끊음", not in_call())
     lock()
-    two = do({"act": "call", "number": number, "name": ""})
+    two = do({"act": "call", "number": number, "name": None})
     got = ended(two)
-    on = until(lambda: number in adb("emu", "gsm", "list"), 12, 0.5)
-    check("잠긴 채로도 전화가 걸림", got == ["ok"] and on, [did(two), adb("emu", "gsm", "list")])
-    adb("emu", "gsm", "cancel", number)
-    time.sleep(2)
+    on = until(in_call, 12, 0.5)
+    time.sleep(1.5)
+    shot("call_locked")
+    check("잠긴 채로도 전화가 걸림", got == ["ok"] and on, [did(two), top(), locked()])
+    hang_up()
     no_lock()
-    shut = [ended(do({"act": "call", "number": n, "name": ""})) for n in ("119", "112", "02-119", "911", "")]
-    check("긴급 번호는 걸지 않음", shut == [["not_allowed"]] * 4 + [["failed"]] and "to" not in adb("emu", "gsm", "list").lower().replace("ok", ""), [shut, adb("emu", "gsm", "list")])
+    shut = [ended(do({"act": "call", "number": n, "name": ""})) for n in ("119", "112", "02-119", "911", "", None)]
+    time.sleep(2)
+    check("긴급 번호는 걸지 않음", shut == [["not_allowed"]] * 4 + [["failed"]] * 2 and not in_call(), [shut, in_call()])
     shell(f"pm revoke {APP} android.permission.CALL_PHONE")
     time.sleep(2)
     wake_app()
     three = do({"act": "call", "number": number, "name": ""})
-    check("전화 허락이 없으면 not_allowed", ended(three) == ["not_allowed"] and "calls" not in able().get("can", ""), did(three))
+    check("전화 허락이 없으면 not_allowed", ended(three) == ["not_allowed"] and "calls" not in able().get("can", "") and not in_call(), did(three))
     said = shell(f"logcat -d --pid=$(pidof {APP}) | grep -c 5555")
     check("전화번호가 앱 기록에 남지 않음", said.strip() in ("", "0"), said)
     shell(f"pm grant {APP} android.permission.CALL_PHONE")

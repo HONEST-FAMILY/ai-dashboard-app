@@ -47,8 +47,8 @@ def in_use():
     wait_ring(at)
     leave(at, 2)
     shot("ring_heads_up")
-    shown = texts()
-    check("폰을 쓰는 중에는 위에 알림으로 뜸", "계란 타이머가 끝났어요" in shown and "ClockRing" not in top(), [top(), shown[:8]])
+    title = next((r["title"] for r in notices() if r["id"] == "2961"), "")
+    check("폰을 쓰는 중에는 화면을 덮지 않고 알림으로 뜸", title == "계란 타이머가 끝났어요" and "ClockRing" not in top(), [top(), title])
     labels = actions(2961)
     check("알림에 끄기와 5분 뒤 다시", labels == ["끄기", "5분 뒤 다시"], labels)
     node = reveal("끄기", "계란 타이머가 끝났어요")
@@ -99,7 +99,17 @@ def by_word():
 
 @part
 def killed():
-    one = do(timer("t6", 14, "약"))
+    one = do(timer("t7", 25, "새 판"))
+    ended(one)
+    at = due("t7")
+    info("앱을 다시 깖", adb("install", "-r", "-g", "app.apk", timeout=180))
+    wait_ring(at)
+    leave(at, 1)
+    check("앱을 새로 깔아도 맞춰 둔 것이 울림", ringing()["front"] and clocks()[1] == ["t7"], [ringing(), clocks(), round(clock() - at, 1)])
+    off()
+    wake_app()
+    check("듣기를 끔", switch_off())
+    one = do(timer("t6", 16, "약"))
     ended(one)
     at = due("t6")
     said = kill_app()
@@ -114,7 +124,7 @@ def killed():
     shell("input keyevent 224")
     time.sleep(1)
     off()
-    check("다시 듣기", wake_app())
+    switch_on_again()
 
 
 @part
@@ -189,6 +199,17 @@ def weekly():
     info("다음 알람(폰이 아는 것)", shell("dumpsys alarm | grep -i -A3 'next alarm clock' | head -6"))
     ended(do({"act": "clock_stop", "id": "w1"}))
     check("이름으로 지움", [row["id"] for row in clocks()[0]] == ["w2"], clocks())
+    at = int(clock() + 8)
+    ended(do({**every, "at": at * 1000}))
+    wait_ring(at)
+    leave(at, 1)
+    reveal("5분 뒤 다시", "출근 알람")
+    tap(find("5분 뒤 다시"))
+    time.sleep(1.5)
+    rows = {row["id"]: row["at"] / 1000 for row in clocks()[0]}
+    check("요일 알람을 5분 뒤 다시로 미뤄도 다음 주 것이 남음", set(rows) == {"w1", "w1~", "w2"} and 285 <= rows["w1~"] - clock() <= 301 and rows["w1"] - clock() > 6 * 86400, [rows, ringing()])
+    ended(do({"act": "clock_stop", "id": "w1"}))
+    check("지우면 미뤄 둔 것까지 함께 지워짐", [row["id"] for row in clocks()[0]] == ["w2"], clocks())
     ended(do({"act": "alarm", "id": "w2", "at": (at + 7200) * 1000, "label": "회의"}))
     check("같은 것을 다시 맞추면 바뀜", [(row["id"], row["at"]) for row in clocks()[0]] == [("w2", (at + 7200) * 1000)], clocks())
     off()

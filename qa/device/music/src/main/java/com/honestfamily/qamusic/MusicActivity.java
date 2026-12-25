@@ -28,6 +28,6 @@ public class MusicActivity extends Activity {
     private void open(Intent intent) {
         Log.i("QaMusic", "opened " + intent.getAction() + " data=" + intent.getDataString() + " query=" + intent.getStringExtra(SearchManager.QUERY)
                 + " focus=" + intent.getStringExtra("android.intent.extra.focus") + " artist=" + intent.getStringExtra("android.intent.extra.artist")
-                + " at " + SystemClock.elapsedRealtime());
+                + " @" + SystemClock.elapsedRealtime());
     }
 }
