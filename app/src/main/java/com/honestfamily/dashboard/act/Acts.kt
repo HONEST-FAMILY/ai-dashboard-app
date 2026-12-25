@@ -15,13 +15,11 @@ import android.view.KeyEvent
 import com.honestfamily.dashboard.voice.VoiceCenter
 import org.json.JSONArray
 import java.time.ZoneId
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
-class Acts(context: Context) : Doer {
+class Acts private constructor(context: Context) : Doer {
     private val context = context.applicationContext
     private val audio = this.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val home = HomeApps(this.context)
@@ -33,28 +31,20 @@ class Acts(context: Context) : Doer {
     private val newest = AtomicInteger()
     private var talking = VoiceCenter.talking
     private var endedAt = 0L
-    private val called: () -> Unit = { called() }
 
     val book: MoveBook = MoveBook.of(this.context)
 
     @Volatile
-    var musicOn = false
+    var musicOn = talking
         private set
 
     init {
-        VoiceCenter.listen(called)
-        line.tell {
+        Hush.watch()
+        VoiceCenter.listen(::called)
+        line.execute {
             book.version
             home.read()
         }
-    }
-
-    fun close() {
-        VoiceCenter.unlisten(called)
-        newest.incrementAndGet()
-        opener.stir()
-        line.shutdown()
-        care.shutdown()
     }
 
     fun moves(): List<Move> = book.now(musicOn, Clocks.ringing(context).isNotEmpty(), ActAccess.titles(context))
@@ -63,7 +53,14 @@ class Acts(context: Context) : Doer {
         val turn = newest.incrementAndGet()
         val before = musicOn
         opener.stir()
-        if (!line.tell { done(steps(doing, turn, before, say)) }) done(doing.steps.map { Did(0, Results.FAILED, 0) })
+        line.execute {
+            val did = try {
+                steps(doing, turn, before, say)
+            } catch (e: Exception) {
+                doing.steps.map { Did(0, Results.FAILED, 0) }
+            }
+            done(did)
+        }
     }
 
     override fun able(): Map<String, String> {
@@ -74,7 +71,7 @@ class Acts(context: Context) : Doer {
         if (musicOn) able["music_on"] = "1"
         val clocks = Clocks.all(context)
         if (clocks.isNotEmpty()) able["clocks"] = clocks(clocks)
-        if (home.stale) care.tell { home.read() }
+        if (home.stale) care.execute { home.read() }
         return able
     }
 
@@ -118,7 +115,7 @@ class Acts(context: Context) : Doer {
         }
         pressed?.let { key ->
             if (key in STOPS) musicOn = false
-            care.tell { mend(key, before, turn) }
+            care.execute { mend(key, before, turn) }
         }
         return did
     }
@@ -325,13 +322,6 @@ class Acts(context: Context) : Doer {
         }
     }
 
-    private fun ExecutorService.tell(task: () -> Unit): Boolean = try {
-        execute(task)
-        true
-    } catch (e: RejectedExecutionException) {
-        false
-    }
-
     private fun until(ms: Long, met: () -> Boolean): Boolean {
         val end = SystemClock.elapsedRealtime() + ms
         while (!met()) {
@@ -342,6 +332,10 @@ class Acts(context: Context) : Doer {
     }
 
     companion object {
+        @Volatile private var only: Acts? = null
+
+        fun of(context: Context): Acts = only ?: synchronized(this) { only ?: Acts(context).also { only = it } }
+
         private const val LOOK_MS = 40L
         private const val VOLUME_MS = 250L
         private const val REACT_MS = 1_500L

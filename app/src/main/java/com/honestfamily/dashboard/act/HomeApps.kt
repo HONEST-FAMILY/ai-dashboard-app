@@ -12,14 +12,16 @@ class HomeApps(private val context: Context) {
 
     fun all(): List<Pair<String, String>> = shown ?: read()
 
-    fun read(): List<Pair<String, String>> {
+    fun read(): List<Pair<String, String>> = try {
         val packages = context.packageManager
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val rows = packages.queryIntentActivities(home, 0).filter { it.activityInfo.packageName != context.packageName }
-        return rows.map { it.activityInfo.packageName to it.loadLabel(packages).toString() }.also {
+        rows.map { it.activityInfo.packageName to it.loadLabel(packages).toString() }.also {
             shown = it
             readAt = SystemClock.elapsedRealtime()
         }
+    } catch (e: Exception) {
+        shown.orEmpty()
     }
 
     fun has(app: String): Boolean = all().any { it.first == app } || try {

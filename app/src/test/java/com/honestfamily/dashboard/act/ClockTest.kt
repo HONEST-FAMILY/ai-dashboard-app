@@ -1,5 +1,7 @@
 package com.honestfamily.dashboard.act
 
+import com.honestfamily.dashboard.voice.Phase
+import com.honestfamily.dashboard.voice.VoiceState
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -111,5 +113,16 @@ class ClockTest {
         val quiet = samples.indexOfLast { it > 300 || it < -300 }
         assertTrue(samples.size - quiet > ClockTone.RATE * 5 / 4)
         assertTrue(samples.maxOf { it.toInt() } > 28_000)
+    }
+
+    @Test
+    fun `a ring waits while we talk but not while the phone only listens for long`() {
+        listOf(Phase.OFF, Phase.WAITING, Phase.RESTING).forEach { assertEquals(0L, Hush.left(VoiceState(phase = it), 0)) }
+        assertTrue(Hush.left(VoiceState(phase = Phase.ANSWERING), 60_000) > 0)
+        assertTrue(Hush.left(VoiceState(phase = Phase.THINKING, speaking = true), 60_000) > 0)
+        assertEquals(Hush.LONGEST_MS - 4_000, Hush.left(VoiceState(phase = Phase.HEARING), 4_000))
+        assertEquals(0L, Hush.left(VoiceState(phase = Phase.HEARING), Hush.LONGEST_MS))
+        assertEquals(0L, Hush.left(VoiceState(phase = Phase.THINKING), 60_000))
+        assertEquals(0L, Hush.left(VoiceState(phase = Phase.WAITING, speaking = true), 0))
     }
 }
