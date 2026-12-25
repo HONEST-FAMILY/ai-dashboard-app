@@ -15,7 +15,8 @@ import com.honestfamily.dashboard.voice.VoiceCenter
 
 class ClockService : Service() {
     private val handler = Handler(Looper.getMainLooper())
-    private val talked: () -> Unit = { handler.post { hush() } }
+    private val talked: () -> Unit = { handler.post(::hush) }
+    private val waited = Runnable { hush() }
     private lateinit var notices: ClockNotices
     private lateinit var sound: ClockSound
     private var wake: PowerManager.WakeLock? = null
@@ -27,6 +28,7 @@ class ClockService : Service() {
         notices = ClockNotices(this)
         sound = ClockSound(this)
         running = this
+        Hush.watch()
         VoiceCenter.listen(talked)
     }
 
@@ -68,11 +70,17 @@ class ClockService : Service() {
             return
         }
         hold()
-        sound.start(rows.none { it.timer }, VoiceCenter.talking)
+        sound.start(rows.none { it.timer }, Hush.leftMs() > 0)
+        hush()
         handler.postDelayed({ refresh(false) }, maxOf(1_000, rows.minOf { it.at } + Clocks.RING_MS - System.currentTimeMillis()))
     }
 
-    private fun hush() = sound.hush(VoiceCenter.talking)
+    private fun hush() {
+        val left = Hush.leftMs()
+        sound.hush(left > 0)
+        handler.removeCallbacks(waited)
+        if (left > 0) handler.postDelayed(waited, left)
+    }
 
     private fun leave() {
         running = null

@@ -19,6 +19,7 @@ class Opener(private val context: Context, private val home: HomeApps) {
     class Door(val intent: Intent?, val name: String?, val refused: String? = null)
 
     private val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    @Volatile private var waiting: CountDownLatch? = null
 
     val locked: Boolean get() = keyguard.isKeyguardLocked
 
@@ -39,6 +40,7 @@ class Opener(private val context: Context, private val home: HomeApps) {
 
     fun awaitUnlock(untilMs: Long, dropped: () -> Boolean): Boolean {
         val opened = CountDownLatch(1)
+        waiting = opened
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = opened.countDown()
         }
@@ -49,8 +51,13 @@ class Opener(private val context: Context, private val home: HomeApps) {
             }
             return !dropped() && SystemClock.elapsedRealtime() < untilMs
         } finally {
+            waiting = null
             context.unregisterReceiver(receiver)
         }
+    }
+
+    fun stir() {
+        waiting?.countDown()
     }
 
     private fun address(json: JSONObject): Door {
