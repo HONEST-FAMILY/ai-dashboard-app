@@ -22,6 +22,8 @@ interface MoveShelf {
 private class Qa(private val context: Context) {
     val deaf: Boolean get() = File(context.filesDir, "qa-no-ear").exists()
 
+    val slowMs: Long get() = File(context.filesDir, "qa-slow-ear").takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull() ?: 0
+
     fun read(): JSONObject? = File(context.filesDir, "qa-act.json").takeIf { it.exists() }?.let { JSONObject(it.readText()) }
 
     fun memory(): String = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.let { "pss=${it.totalPss} native=${it.nativePss} heap=${Debug.getNativeHeapAllocatedSize() / 1024}" }
@@ -78,6 +80,7 @@ object Seats {
         override fun hear(sound: ShortArray, moves: List<Move>): Caught? {
             val how = qa.read()
             if (how == null) {
+                Thread.sleep(qa.slowMs)
                 val from = SystemClock.elapsedRealtime()
                 val caught = real.hear(sound, moves)
                 Log.i("QaEar", "hear ms=${SystemClock.elapsedRealtime() - from} sound=${sound.size / 16} of=${moves.size} got=${caught?.move?.id} sure=${caught?.sure}")

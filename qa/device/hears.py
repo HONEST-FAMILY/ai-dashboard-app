@@ -2,6 +2,7 @@ from chat import *
 from sounds import line
 
 line("qa_today", "today")
+line("qa_breath_next", 1800, "wake1", 120, "m_next_1")
 begin()
 SHORT = {"kind": "tomorrow", "delay": 800, "listen_ms": 0}
 SAID = [("today", "일정"), ("tomorrow", "내일 일정"), ("add", "일정 넣기"), ("order", "이슈"), ("yes", "응"), ("e_stop", "그만"), ("e_next", "다음"), ("e_step", "다음 단계"), ("e_week", "다음 주 일정"), ("e_singer", "가수 노래"), ("e_tv", "티비 소리"), ("e_instead", "노래 말고 일정")]
@@ -31,6 +32,18 @@ def music(on):
     else:
         shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
         time.sleep(1)
+
+
+def slow(ms):
+    shell(f"run-as {APP} sh -c 'mkdir -p files; {f'echo {ms} > files/qa-slow-ear' if ms else 'rm -f files/qa-slow-ear'}'")
+
+
+def chime(x):
+    tone, w, n = level(x, 1567), int(RATE * 0.03), int(RATE * 0.01)
+    whole = np.array([np.sqrt(np.mean(x[i * n:i * n + w] ** 2)) for i in range(len(tone))])
+    pure = (tone > 60) & (tone > 0.78 * np.maximum(whole, 1))
+    at = [i for i in range(len(pure) - 5) if pure[i:i + 5].all() and not pure[i - 1]]
+    return [round(i * 0.01 - 0.08, 2) for i in at]
 
 
 def talk(name, sound):
@@ -101,6 +114,56 @@ def play_in_quiet():
         seen.append([len(t.turns()), r.get("move"), r.get("move_ms"), r.get("early"), len(early), len(drop), "say_tomorrow" in t.said, ear(t.since)])
         info("조용할 때 '노래 틀어 줘' [서버로 간 수, 폰이 한 일, 걸린 ms, 미리 보낸 것, 서버가 받은 것, 버린 것, 답을 읽었나, 귀]", seen[-1])
     check("조용할 때 '노래 틀어 줘'는 폰이 하고, 미리 보낸 것은 버려서 두 번 하지 않음", sum(s[1] == "play" for s in seen) >= 2 and all((s[1] == "play" and not s[0] and s[4] == s[5] and not s[6]) or (not s[1] and s[0] == 1) for s in seen), seen)
+
+
+@scene
+def heard_after_sending():
+    seen = []
+    for on, sound, want in ((True, "m_next_1", "next"), (True, "m_next_2", "next"), (True, "m_next_3", "next"), (False, "e_play", "play"), (False, "e_play", "play")):
+        music(on)
+        slow(500)
+        t = talk(f"h8_{sound}", sound)
+        r, early, drop = row(t), log("early", t.since), log("drop", t.since)
+        seen.append([sound, want, r.get("move"), len(t.turns()), len(early), len(drop), len(log("sure", t.since)), [n for n in t.after("ready") if n == "say_tomorrow"], len(chime(t.x)), ear(t.since)])
+        info("보낸 뒤에 귀가 알아들음 [소리, 바라는 것, 폰이 한 일, 서버로 간 수, 미리 보낸 것, 버린 것, 확실하다고 한 것, 읽은 답, 짧은 소리, 귀]", seen[-1])
+    slow(0)
+    music(False)
+    check("벌써 서버로 보낸 뒤에 귀가 알아들으면 보낸 것을 버리고 답은 하지 않음", all(s[2] == s[1] and not s[3] and s[4] == s[5] >= 1 and not s[6] and not s[7] for s in seen), seen)
+    check("그때도 한 번만 하고 짧은 소리도 한 번만 냄", all(s[8] == 1 for s in seen if s[1] == "next"), [[s[0], s[8]] for s in seen])
+
+
+@scene
+def heard_too_late():
+    seen = []
+    for on, sound in ((True, "m_next_1"), (True, "m_next_2"), (False, "e_play")):
+        music(on)
+        slow(2600)
+        t = talk(f"h9_{sound}", sound)
+        r = row(t)
+        seen.append([sound, r.get("move"), len(t.turns()), len(log("early", t.since)), len(log("drop", t.since)), len(t.times("say_tomorrow")), len(chime(t.x)), ear(t.since)])
+        info("답을 받기로 한 뒤에 귀가 알아들음 [소리, 폰이 한 일, 서버로 간 수, 미리 보낸 것, 버린 것, 읽은 답, 짧은 소리, 귀]", seen[-1])
+        time.sleep(1.5)
+    slow(0)
+    music(False)
+    check("귀가 너무 늦으면 서버만 하고 폰은 안 함", all(not s[1] and s[2] == 1 and s[5] == 1 and not s[6] for s in seen), seen)
+
+
+@scene
+def next_in_one_breath():
+    seen = []
+    for n in range(2):
+        music(True)
+        t = Chat(f"h10_breath{n}", SHORT)
+        mic("qa_breath_next")
+        t.mark("불렀음")
+        time.sleep(2.5)
+        t.end(spare=0.6)
+        until(lambda: t.turns() or row(t), 8, 0.4)
+        r = row(t)
+        seen.append([r.get("move"), r.get("move_ms"), len(t.turns()), len(log("early", t.since)), len(log("drop", t.since)), "ready" in t.said, "say_tomorrow" in t.said, ear(t.since)])
+        info("붙여 말한 '다음 곡' [폰이 한 일, 걸린 ms, 서버로 간 수, 미리 보낸 것, 버린 것, '네'를 했나, 답을 읽었나, 귀]", seen[-1])
+    music(False)
+    check("'헤이 어니스트 다음 곡'처럼 붙여 말해도 폰과 서버가 함께 하지 않음", all((s[0] == "next" and not s[2] and s[3] == s[4] and not s[6]) or (not s[0] and s[2] == 1) for s in seen), seen)
 
 
 @scene

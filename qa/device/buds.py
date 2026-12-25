@@ -332,18 +332,18 @@ def video():
     home()
 
 
-def ten_times(label, wanted, answer, sound):
+def ten_times(label, wanted, answer, sound, on=False):
     seen, tries = [], 0
     while len(seen) < wanted and tries < wanted + 4:
         tries += 1
-        t = Chat(f"b9_{sound}{tries}", answer)
+        t = Chat(f"b9_{sound}{int(on)}_{tries}", answer)
         t.woke = t.call()
         if t.woke:
             t.say(sound)
         t.end(spare=0.6)
         got = talks(t.since)
         r, sent, early = got[-1] if got else {}, t.turns(), log("early", t.since)
-        if not r.get("first_sound_ms") or len(sent) != 1 or sent[0].get("ears") != "1":
+        if not r.get("first_sound_ms") or len(sent) != 1 or sent[0].get("ears") != "1" or (sent[0].get("music_on") == "1") != on:
             info("이 대화는 세지 않음", [r, len(sent), sent and sent[0].get("ears"), t.marks])
             continue
         seen.append([r["first_sound_ms"], greeting(t.since)[0], round(early[-1]["t"] / 1000 - t.rec.first - t.at(sound), 2) if early else None, r.get("early"), r.get("dropped"), bool(t.said), r.get("sure_ms")])
@@ -371,6 +371,15 @@ def pace_in_the_ear():
 @scene
 def pace_short():
     ten_times("버즈 짧은 말", 5, {"kind": "answer", "delay": 700, "voice": 550, "listen_ms": 0}, "tomorrow")
+
+
+@scene
+def pace_with_music():
+    shell("am start -n com.honestfamily.player/.PlayerActivity --ei hz 300")
+    time.sleep(3)
+    ten_times("버즈로 음악이 나올 때", 10, {"kind": "answer", "delay": 3000, "listen_ms": 0}, "today", True)
+    ten_times("버즈로 음악이 나올 때 짧은 말", 5, {"kind": "answer", "delay": 700, "voice": 550, "listen_ms": 0}, "tomorrow", True)
+    shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
 
 
 errors()

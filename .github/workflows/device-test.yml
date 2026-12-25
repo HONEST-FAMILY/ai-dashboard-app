@@ -108,12 +108,24 @@ jobs:
           - { part: hears, nth: 1 }
           - { part: pace, nth: 2 }
           - { part: buds, nth: 2 }
-          - { part: pace, nth: 3 }
+          - { part: flow, nth: 1 }
           - { part: quick, nth: 1 }
           - { part: deeds, nth: 1 }
+          - { part: ask, nth: 1 }
           - { part: release, nth: 1 }
-          - { part: flow, nth: 1 }
+          - { part: buds, nth: 1 }
+          - { part: voice, nth: 1 }
+          - { part: allow, nth: 1 }
+          - { part: tv, nth: 1 }
+          - { part: look_flow, nth: 1 }
+          - { part: trouble, nth: 1 }
+          - { part: again, nth: 1 }
           - { part: away, nth: 1 }
+          - { part: orders, nth: 1 }
+          - { part: learn, nth: 1 }
+          - { part: more, nth: 1 }
+          - { part: calls, nth: 1 }
+          - { part: pace, nth: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
