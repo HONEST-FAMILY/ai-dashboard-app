@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 
-data class Clock(val id: String, val timer: Boolean, val label: String, val at: Long, val days: Set<Int> = emptySet()) {
+data class Clock(val id: String, val timer: Boolean, val label: String, val at: Long, val days: Set<Int> = emptySet(), val seconds: Long = 0) {
     fun after(now: Long, zone: ZoneId): Clock? {
         val first = Instant.ofEpochMilli(at).atZone(zone)
         if (at > now && (days.isEmpty() || first.dayOfWeek.value in days)) return this
@@ -24,6 +24,7 @@ data class Clock(val id: String, val timer: Boolean, val label: String, val at: 
     fun json(): JSONObject {
         val row = JSONObject().put("id", id).put("kind", if (timer) "timer" else "alarm").put("label", label).put("at", at)
         if (days.isNotEmpty()) row.put("days", JSONArray(days.sorted()))
+        if (seconds > 0) row.put("seconds", seconds)
         return row
     }
 
@@ -36,7 +37,7 @@ data class Clock(val id: String, val timer: Boolean, val label: String, val at: 
         fun timer(json: JSONObject, now: Long): Clock? {
             val seconds = json.optLong("seconds")
             if (seconds !in 1..LONGEST_S) return null
-            return Clock(id(json) ?: return null, true, label(json), now + seconds * 1000)
+            return Clock(id(json) ?: return null, true, label(json), now + seconds * 1000, seconds = seconds)
         }
 
         fun alarm(json: JSONObject, now: Long, zone: ZoneId): Clock? {
@@ -47,7 +48,7 @@ data class Clock(val id: String, val timer: Boolean, val label: String, val at: 
         fun read(text: String?): List<Clock> = try {
             val rows = JSONArray(text ?: "[]")
             (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.mapNotNull { row ->
-                Clock(id(row) ?: return@mapNotNull null, row.optString("kind") == "timer", label(row), row.optLong("at"), days(row))
+                Clock(id(row) ?: return@mapNotNull null, row.optString("kind") == "timer", label(row), row.optLong("at"), days(row), row.optLong("seconds"))
             }
         } catch (e: Exception) {
             emptyList()

@@ -21,6 +21,7 @@ class ClockTest {
     fun `a timer counts from now`() {
         val clock = Clock.timer(JSONObject("""{"id":"a","seconds":180,"label":"라면"}"""), 1_000)!!
         assertEquals(181_000L, clock.at)
+        assertEquals(180L, clock.json().getLong("seconds"))
         assertTrue(clock.timer && clock.label == "라면" && clock.days.isEmpty())
         assertNull(Clock.timer(JSONObject("""{"id":"a","seconds":0}"""), 1_000))
         assertNull(Clock.timer(JSONObject("""{"seconds":5}"""), 1_000))
@@ -68,11 +69,11 @@ class ClockTest {
 
     @Test
     fun `clocks are written and read back`() {
-        val rows = listOf(Clock("a", true, "라면", 5), Clock("b", false, "", 7, setOf(5, 1)))
+        val rows = listOf(Clock("a", true, "라면", 5, seconds = 180), Clock("b", false, "", 7, setOf(5, 1)))
         assertEquals(rows, Clock.read(Clock.write(rows)))
         assertEquals("""[1,5]""", rows[1].json().getJSONArray("days").toString())
         assertEquals("timer", rows[0].json().getString("kind"))
-        assertTrue(!rows[0].json().has("days"))
+        assertTrue(!rows[0].json().has("days") && !rows[1].json().has("seconds"))
         assertEquals(emptyList<Clock>(), Clock.read(null))
         assertEquals(emptyList<Clock>(), Clock.read("{broken"))
     }

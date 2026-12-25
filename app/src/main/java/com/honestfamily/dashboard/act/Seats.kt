@@ -14,30 +14,22 @@ interface MoveShelf {
 }
 
 object Seats {
-    fun doer(context: Context): Doer = object : Doer {
-        override fun run(turnId: Long?, doing: Doing, say: (String) -> Unit, done: (List<Did>) -> Unit) =
-            done(doing.steps.map { Did(0, "failed", 0) })
+    fun doer(context: Context): Doer = Acts.of(context)
 
-        override fun able(): Map<String, String> = emptyMap()
-    }
+    fun can(context: Context): String = ActAccess.can(context)
 
-    fun can(context: Context): String = ""
+    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra(VoiceSettingsActivity.EXTRA_ACTS, true)
 
-    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra("acts", true)
-
-    fun ear(context: Context): MoveEar = object : MoveEar {
-        override fun ready() = Unit
-
-        override fun hear(sound: ShortArray, moves: List<Move>): Caught? = null
-
-        override fun close() = Unit
-    }
+    fun ear(context: Context): MoveEar = KoreanMoveEar.of(context)
 
     fun shelf(context: Context): MoveShelf = object : MoveShelf {
-        override val version = ""
+        private val app = context.applicationContext
+        private val book = MoveBook.of(app)
 
-        override fun now(playing: Boolean): List<Move> = emptyList()
+        override val version: String get() = book.version
 
-        override fun keep(data: JSONObject?): Boolean = false
+        override fun now(playing: Boolean): List<Move> = book.now(playing, Clocks.ringing(app).isNotEmpty(), ActAccess.titles(app))
+
+        override fun keep(data: JSONObject?): Boolean = book.keep(data)
     }
 }
