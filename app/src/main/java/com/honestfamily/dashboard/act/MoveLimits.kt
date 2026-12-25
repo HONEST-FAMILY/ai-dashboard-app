@@ -15,10 +15,12 @@ class MoveLimits(json: JSONObject) {
         fun holds(best: Float, left: Float, ahead: Float) = best > -cost && left < share && ahead > gap
     }
 
+    private val least = json.optDouble("least", 0.0).toFloat()
     private val sure = Line(json.getJSONObject("sure"))
     private val near = Line(json.getJSONObject("near"))
 
     fun choose(costs: List<Float>, other: Float, silence: Float): Choice? {
+        if (-silence < least) return null
         val best = costs.max()
         val next = max(costs.filter { it < best - SAME }.maxOrNull() ?: -FAR, other)
         val left = best / min(silence, -LITTLE)
