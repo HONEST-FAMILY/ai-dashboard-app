@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.honestfamily.dashboard.act.ActAccess
 import com.honestfamily.dashboard.voice.ListenLog
 import java.util.concurrent.TimeUnit
 
@@ -28,12 +29,13 @@ object LookNotes {
         val prefs = LookPermissions.prefs(app)
         val state = LookPermissions.ALL.map { it to LookPermissions.granted(app, it) } +
             listOf("some" to LookPermissions.partly(app), "blocked" to (LookPermissions.stuck(app, "messages") == LookPermissions.Stuck.RESTRICTED))
-        val now = state.joinToString(",") { (name, on) -> "$name=$on" }
+        val can = ActAccess.can(app)
+        val now = state.joinToString(",") { (name, on) -> "$name=$on" } + ",can=$can"
         val before = prefs.getString(PERMS, null)
         if (now == before) return
         LookPermissions.forget(app)
         prefs.edit().putString(PERMS, now).apply()
-        ListenLog.add(app, "perms", *state.toTypedArray())
+        ListenLog.add(app, "perms", *state.toTypedArray(), "can" to can)
         if (LookPermissions.granted(app, "messages") && before?.contains("messages=true") != true) daily(app)
     }
 

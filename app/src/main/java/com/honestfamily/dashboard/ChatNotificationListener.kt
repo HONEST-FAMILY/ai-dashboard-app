@@ -1,12 +1,15 @@
 package com.honestfamily.dashboard
 
 import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import com.honestfamily.dashboard.act.NoticeUse
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -25,6 +28,10 @@ class ChatNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        if (!NoticeUse.mayRead(applicationContext)) {
+            requestUnbind()
+            return
+        }
         running = this
         val active = (try {
             activeNotifications
@@ -40,7 +47,7 @@ class ChatNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        handle(sbn)
+        if (NoticeUse.mayRead(applicationContext)) handle(sbn)
     }
 
     private fun handle(sbn: StatusBarNotification) {
@@ -194,6 +201,14 @@ class ChatNotificationListener : NotificationListenerService() {
         @Volatile
         var running: ChatNotificationListener? = null
             private set
+
+        fun settle(context: Context) {
+            if (NoticeUse.mayRead(context)) {
+                if (running == null) NotificationListenerService.requestRebind(ComponentName(context, ChatNotificationListener::class.java))
+            } else {
+                running?.requestUnbind()
+            }
+        }
 
         private const val CHANNEL_KAKAO = "kakao"
         private const val CHANNEL_SMS = "sms"

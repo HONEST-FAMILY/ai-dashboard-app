@@ -2,6 +2,8 @@ package com.honestfamily.dashboard.act
 
 import android.content.Context
 import android.content.Intent
+import android.os.Debug
+import android.os.SystemClock
 import android.util.Log
 import com.honestfamily.dashboard.voice.VoiceSettingsActivity
 import org.json.JSONArray
@@ -18,18 +20,23 @@ interface MoveShelf {
 }
 
 private class Qa(private val context: Context) {
+    val deaf: Boolean get() = File(context.filesDir, "qa-no-ear").exists()
+
     fun read(): JSONObject? = File(context.filesDir, "qa-act.json").takeIf { it.exists() }?.let { JSONObject(it.readText()) }
+
+    fun memory(): String = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.let { "pss=${it.totalPss} native=${it.nativePss} heap=${Debug.getNativeHeapAllocatedSize() / 1024}" }
 }
 
 object Seats {
     fun doer(context: Context): Doer = object : Doer {
         private val qa = Qa(context)
+        private val real = Acts.of(context)
 
         override fun run(turnId: Long?, doing: Doing, say: (String) -> Unit, done: (List<Did>) -> Unit) {
             val how = qa.read()
             Log.i("QaAct", "run turn=$turnId key=${doing.key} unlocked=${doing.unlocked} acts=${doing.steps.map { it.tries.first().name }}")
             if (how == null) {
-                done(doing.steps.map { Did(0, "failed", 0) })
+                real.run(turnId, doing, say, done)
                 return
             }
             thread {
@@ -41,35 +48,60 @@ object Seats {
         }
 
         override fun able(): Map<String, String> =
-            if (qa.read() == null) emptyMap() else mapOf("acts" to "1", "can" to can(context), "music_on" to "1", "music_app" to "com.example.music")
+            if (qa.read() == null) real.able() else mapOf("acts" to "1", "can" to can(context), "music_on" to "1", "music_app" to "com.example.music")
     }
 
-    fun can(context: Context): String = Qa(context).read()?.optString("can", "overlay,titles").orEmpty()
+    fun can(context: Context): String = Qa(context).read()?.optString("can", "overlay,titles") ?: ActAccess.can(context)
 
-    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra("acts", true)
+    fun switches(context: Context): Intent = Intent(context, VoiceSettingsActivity::class.java).putExtra(VoiceSettingsActivity.EXTRA_ACTS, true)
 
     fun ear(context: Context): MoveEar = object : MoveEar {
         private val qa = Qa(context)
+        private val real = KoreanMoveEar.of(context)
+        private var opened = false
 
-        override fun ready() = Unit
+        override fun ready() {
+            if (qa.read() != null || qa.deaf) return
+            val kept = File(context.codeCacheDir, "moves.graph").exists()
+            val before = qa.memory()
+            val from = SystemClock.elapsedRealtime()
+            real.ready()
+            val took = SystemClock.elapsedRealtime() - from
+            if (opened) {
+                Log.i("QaEar", "again ms=$took")
+                return
+            }
+            opened = true
+            Log.i("QaEar", "ready ms=$took kept=$kept before $before after ${qa.memory()}")
+        }
 
         override fun hear(sound: ShortArray, moves: List<Move>): Caught? {
-            val how = qa.read() ?: return null
+            val how = qa.read()
+            if (how == null) {
+                val from = SystemClock.elapsedRealtime()
+                val caught = real.hear(sound, moves)
+                Log.i("QaEar", "hear ms=${SystemClock.elapsedRealtime() - from} sound=${sound.size / 16} of=${moves.size} got=${caught?.move?.id} sure=${caught?.sure}")
+                return caught
+            }
             Log.i("QaAct", "ear ${sound.size / 16} ms of ${moves.size}")
             Thread.sleep(how.optLong("ear_ms", 120))
             return if (how.optBoolean("catch")) Caught(moves.first(), how.optBoolean("sure", true)) else null
         }
 
-        override fun close() = Unit
+        override fun close() = real.close()
     }
 
     fun shelf(context: Context): MoveShelf = object : MoveShelf {
-        private val qa = Qa(context)
+        private val app = context.applicationContext
+        private val qa = Qa(app)
+        private val book = MoveBook.of(app)
 
-        override val version = "qa1"
+        override val version: String get() = book.version
 
         override fun now(playing: Boolean): List<Move> {
-            val name = qa.read()?.optString("move")?.ifEmpty { null } ?: return emptyList()
+            if (qa.deaf) return emptyList()
+            val how = qa.read() ?: return book.now(playing, Clocks.ringing(app).isNotEmpty(), ActAccess.titles(app))
+            val name = how.optString("move").ifEmpty { null } ?: return emptyList()
             val tries = JSONArray().put(JSONObject().put("act", name).put("key", "next"))
             val doing = Doing.parse(JSONObject().put("key", "").put("sound", "done").put("acts", JSONArray().put(JSONObject().put("tries", tries))))!!
             return listOf(Move("next", listOf("다음 곡"), true, doing)).filter { playing || !it.music }
@@ -77,7 +109,7 @@ object Seats {
 
         override fun keep(data: JSONObject?): Boolean {
             Log.i("QaAct", "keep ${data?.optString("version")}")
-            return true
+            return book.keep(data)
         }
     }
 }

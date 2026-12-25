@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.R
 import com.honestfamily.dashboard.ReminderScheduler
 import com.honestfamily.dashboard.ReminderWorker
+import com.honestfamily.dashboard.act.ActAccess
 import com.honestfamily.dashboard.act.Caught
 import com.honestfamily.dashboard.act.Did
 import com.honestfamily.dashboard.act.Doing
@@ -275,7 +276,7 @@ class VoiceService : Service(), TalkHost {
         }
         notices.clearOff()
         if (!again && VoicePrefs.on(this)) {
-            ListenLog.add(this, "start", "by" to by(intent), "free" to Battery.free(this), "assistant" to Assistant.chosen(this))
+            ListenLog.add(this, "start", "by" to by(intent), "free" to Battery.free(this), "assistant" to Assistant.chosen(this), *ActAccess.notes(this))
             VoiceWatch.keep(this)
         }
         when (intent?.action) {

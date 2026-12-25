@@ -252,6 +252,28 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
+            <TextView
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/act_title" />
+
+            <LinearLayout
+                android:id="@+id/list_acts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/text_clocks"
+                style="@style/Widget.HFDashboard.VoiceHeading"
+                android:text="@string/act_clocks_title"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/list_clocks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
             <LinearLayout
                 android:id="@+id/button_more"
                 android:layout_width="match_parent"

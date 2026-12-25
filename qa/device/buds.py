@@ -1,4 +1,5 @@
 import socket
+from statistics import median
 import chat
 from chat import *
 
@@ -324,6 +325,38 @@ def video():
     shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
     unlock()
     home()
+
+
+@scene
+def pace_in_the_ear():
+    unlock()
+    home()
+    plug(False)
+    time.sleep(4)
+    info("꽂기", plug(True))
+    info("버즈 마이크 소리", ear("hum 8"))
+    until(lambda: phase() == "waiting", 20, 0.5)
+    way[0] = "phone"
+    seen, tries = [], 0
+    while len(seen) < 10 and tries < 14:
+        tries += 1
+        t = Chat(f"b9_pace{tries}", {"kind": "answer", "delay": 3000, "listen_ms": 0})
+        t.woke = t.call()
+        if t.woke:
+            t.say("today")
+        t.end(spare=0.6)
+        got = talks(t.since)
+        r, sent, early = got[-1] if got else {}, t.turns(), log("early", t.since)
+        if not r.get("first_sound_ms") or len(sent) != 1 or sent[0].get("ears") != "1":
+            info("이 대화는 세지 않음", [r, len(sent), sent and sent[0].get("ears"), t.marks])
+            continue
+        seen.append([r["first_sound_ms"], greeting(t.since)[0], round(early[-1]["t"] / 1000 - t.rec.first - t.at("today"), 2) if early else None, r.get("early"), r.get("dropped"), bool(t.said)])
+        info("버즈 [첫소리 ms, '네'가 끝난 때 초, 미리 보낸 때 초, 보낸 것, 버린 것, 스피커로 샜나]", seen[-1])
+    first = sorted(s[0] for s in seen)
+    ends = sorted(s[1] for s in seen if s[1] is not None)
+    info("버즈 첫소리 [가운데, 가장 느린, 몇 번] ms", [median(first), first[-1], len(first)] if first else None)
+    info("버즈 '네'가 끝난 때 [가운데, 가장 느린, 몇 번] 초", [round(median(ends), 2), ends[-1], len(ends)] if ends else None)
+    check("7.0: 버즈로 열 번 재고 스피커로는 안 나옴", len(seen) == 10 and not any(s[5] for s in seen), [len(seen), tries, seen])
 
 
 errors()

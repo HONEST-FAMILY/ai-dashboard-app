@@ -104,7 +104,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { part: hears, nth: 1 }
+          - { part: pace, nth: 1 }
           - { part: quick, nth: 1 }
+          - { part: buds, nth: 1 }
+          - { part: rests, nth: 1 }
           - { part: deeds, nth: 1 }
           - { part: ask, nth: 1 }
           - { part: flow, nth: 1 }
@@ -116,7 +120,6 @@ jobs:
           - { part: voice, nth: 1 }
           - { part: learn, nth: 1 }
           - { part: look_flow, nth: 1 }
-          - { part: buds, nth: 1 }
           - { part: orders, nth: 1 }
           - { part: more, nth: 1 }
           - { part: tv, nth: 1 }

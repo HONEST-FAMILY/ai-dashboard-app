@@ -1,0 +1,148 @@
+from chat import *
+from sounds import line
+
+line("qa_today", "today")
+begin()
+SHORT = {"kind": "tomorrow", "delay": 800, "listen_ms": 0}
+SAID = [("today", "일정"), ("tomorrow", "내일 일정"), ("add", "일정 넣기"), ("order", "이슈"), ("yes", "응"), ("e_stop", "그만"), ("e_next", "다음"), ("e_step", "다음 단계"), ("e_week", "다음 주 일정"), ("e_singer", "가수 노래"), ("e_tv", "티비 소리"), ("e_instead", "노래 말고 일정")]
+
+
+def row(t):
+    got = talks(t.since)
+    return got[-1] if got else {}
+
+
+GAP = clock_gap()
+
+
+def ear(since):
+    got = []
+    for one in shell("logcat -d -v epoch -s QaEar:I | grep QaEar | tail -60").split("\n"):
+        m = re.match(r"\s*(\d+\.\d+)", one)
+        if m and float(m[1]) - GAP >= since / 1000 - 0.3 and " hear " in one:
+            got.append(one.split(" hear ", 1)[-1].strip())
+    return got
+
+
+def music(on):
+    if on:
+        shell("am start -n com.honestfamily.player/.PlayerActivity --ei hz 300")
+        time.sleep(3)
+    else:
+        shell("am start-foreground-service -n com.honestfamily.player/.PlayerService --ez stop true")
+        time.sleep(1)
+
+
+def talk(name, sound):
+    for n in (1, 2):
+        t = Chat(f"{name}_{n}", SHORT)
+        t.woke = t.call()
+        if t.woke:
+            t.say(sound, once=True)
+        t.end(spare=0.6)
+        if t.turns() or row(t).get("move"):
+            break
+        info("폰이 말을 못 들어 한 번 더", [sound, t.marks, row(t), ear(t.since)])
+    return t
+
+
+helper()
+shell(f"cmd notification allow_listener {APP}/{APP}.ChatNotificationListener")
+info("알림 보기", shell("settings get secure enabled_notification_listeners"))
+
+
+@scene
+def not_about_music():
+    music(True)
+    seen = []
+    for sound, what in SAID:
+        t = talk(f"h1_{sound}", sound)
+        sent = t.turns()
+        seen.append([what, len(sent), row(t).get("move"), (sent or [{}])[0].get("music_on"), ear(t.since)])
+        info("음악이 나오는 동안 [말, 서버로 간 수, 폰이 한 일, 음악, 귀]", seen[-1])
+    music(False)
+    check("음악이 나오는 동안에도 음악 말이 아니면 폰이 가로채지 않음", not [s for s in seen if s[2]], seen)
+    check("그런 말은 모두 서버로 감", all(s[1] == 1 for s in seen), [s for s in seen if s[1] != 1])
+    check("그 말들을 귀가 실제로 들었음", sum(bool(s[4]) for s in seen) >= len(SAID) - 1, [s for s in seen if not s[4]])
+
+
+@scene
+def not_about_music_in_quiet():
+    music(False)
+    seen = []
+    for sound, what in (("yes", "응"), ("e_stop", "그만"), ("e_next", "다음"), ("e_next_one", "다음 거")):
+        t = talk(f"h2_{sound}", sound)
+        seen.append([what, len(t.turns()), row(t).get("move"), ear(t.since)])
+    check("조용할 때 '응', '그만', '다음', '다음 거'는 모두 서버로 감", all(s[1] == 1 and not s[2] for s in seen), seen)
+
+
+@scene
+def about_music():
+    seen = []
+    for sound in ("m_next_1", "m_next_2", "m_next_3", "e_song"):
+        music(True)
+        t = talk(f"h3_{sound}", sound)
+        r = row(t)
+        seen.append([sound, len(t.turns()), r.get("move"), r.get("move_ms"), len(log("early", t.since)), len(log("drop", t.since)), ear(t.since)])
+        info("음악 말 [소리, 서버로 간 수, 폰이 한 일, 걸린 ms, 미리 보낸 것, 버린 것, 귀]", seen[-1])
+    music(False)
+    check("'다음 곡'은 폰이 알아듣거나, 아니면 서버로 감", all((s[2] == "next" and not s[1]) or (not s[2] and s[1] == 1) for s in seen), seen)
+    check("네 번 가운데 두 번 넘게 폰이 바로 알아들음", sum(s[2] == "next" for s in seen) >= 2, seen)
+
+
+@scene
+def next_one_while_talking():
+    music(True)
+    t = Chat("h4_going_on", "answer", {"kind": "tomorrow", "listen_ms": 6000}, {"kind": "tomorrow", "listen_ms": 0})
+    t.call()
+    t.say("qa_today")
+    t.wait("answering")
+    t.say("e_next_one", once=True)
+    if until(lambda: len(t.turns()) == 2, 4, 0.1):
+        t.wait("answering")
+        t.say("m_next_1", once=True)
+    t.end()
+    music(False)
+    sent, moves = t.turns(), [one.get("move") for one in talks(t.since)]
+    check("이야기를 이어 하는 중의 '다음 거', '다음 곡'은 서버로 감", len(sent) == 3 and len({c["talk"] for c in sent}) == 1 and not any(moves), [len(sent), moves, ear(t.since), t.marks])
+
+
+@scene
+def recipe_with_music():
+    music(True)
+    t = Chat("h5_recipe", "recipe", "recipe_step", "recipe_over")
+    t.call()
+    t.say("qa_today")
+    t.wait("answering")
+    until(lambda: "레시피" in words(), 20, 0.1)
+    time.sleep(long_of("say_list") + 2)
+    for want, sound, after in ((2, "e_next", long_of("say_tomorrow") + 3.5), (3, "e_stop", 0)):
+        for n in (1, 2):
+            mic(sound)
+            t.mark(sound)
+            if until(lambda: len(t.turns()) == want, 8, 0.1):
+                break
+            info("레시피를 듣는 중에 못 들어 한 번 더 말함", [sound, words()])
+        time.sleep(after)
+    t.end()
+    music(False)
+    sent, moves = t.turns(), [one.get("move") for one in talks(t.since)]
+    check("음악을 틀고 요리할 때 '다음', '그만'은 음악이 아니라 레시피로 서버에 감", [c.get("cooking") for c in sent] == [None, "1", "1"] and not any(moves), [[c.get("cooking") for c in sent], moves, ear(t.since), t.heard])
+    check("레시피가 이어지고 그만하면 끝남", "say_tomorrow" in t.said and "say_thanks" in t.said and t.over, t.heard)
+
+
+@scene
+def yes_with_music():
+    music(True)
+    t = Chat("h6_yes", "change", {"kind": "changed", "listen_ms": 0})
+    t.call()
+    t.say("qa_today")
+    t.wait("answering")
+    t.say("yes_long", once=True)
+    t.end()
+    music(False)
+    check("음악을 틀어 두고 '옮길까요?'에 '응' 하면 서버로 감", len(t.replies()) == 1 and not any(one.get("move") for one in talks(t.since)), [len(t.replies()), talks(t.since), ear(t.since)])
+
+
+errors()
+finish()

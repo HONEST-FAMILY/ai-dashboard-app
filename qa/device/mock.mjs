@@ -9,6 +9,7 @@ const pcm = (name) => { const raw = sound(name); return raw.subarray(raw.indexOf
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let script = [], log = [], delay = 1500, down = false, refuse = 0, made = 0, commands = [], version = null, live = {}, speech = "ok", limit = false, signedOut = false, late = "2919", busyCancel = false, begun = false, ago = 0;
 let alarms = [], schedules = [], alarmsDown = false, alarmNo = 100000, soon = 150;
+const BOOK = { ...JSON.parse(fs.readFileSync(here + "../../app/src/main/assets/moves.json", "utf8")), version: "7.0-qa" };
 const FLOW = { moves: 200, early: "ok", sure: 200, pieces: "ok", stream: true, say: 200, did: null, needs: [] };
 let flow = { ...FLOW };
 const ahead = new Map(), pieces = new Map();
@@ -191,7 +192,7 @@ const makeTurn = (step, f, change = null, held = null) => {
   const plan = typeof step === "string" ? { kind: step } : step;
   const what = kinds[plan.kind]({ talk: talks.get(talkId), client: f.client_id, change, sent: f, found: held?.got });
   const id = held ? held.id : ++turnNo;
-  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ready: Date.now() + (plan.thinking || 0) };
+  const turn = { id, client_id: f.client_id || `made-${id}`, talk_id: talkId, trigger: f.trigger || "press", status: "done", heard: null, clip: null, say: null, private: false, items: [], more: 0, change: null, order: null, listen_ms: 0, reply_to: "turn", took_ms: 1500, created_at: clock(), dry_run: false, ...what, ...(plan.listen_ms === undefined ? {} : { listen_ms: plan.listen_ms }), ready: Date.now() + (plan.thinking || 0) };
   if (f.late === "1") turn.listen_ms = 0;
   if (turn.change) talks.get(talkId).change = turn.change.id;
   turns.set(id, turn);
@@ -251,7 +252,7 @@ async function speak(res, turn, part) {
 async function voice(req, res, p, part) {
   const id = Number(p.match(/\/(\d+)(?:\/|$)/)?.[1] || 0); const what = p.split("/").pop();
   if (down) { note({ kind: { moves: "moves", pieces: "piece", drop: "drop" }[what] || "voice", p, down: true }); return req.destroy(); }
-  if (p === "/api/voice/moves") { note({ kind: "moves", port: req.socket.remotePort }); return flow.moves === 200 ? send(res, 200, { data: { version: "m1", moves: [], apps: {} } }) : send(res, flow.moves, { message: "no" }); }
+  if (p === "/api/voice/moves") { note({ kind: "moves", port: req.socket.remotePort }); return flow.moves === 200 ? send(res, 200, { data: BOOK.version === new URL(req.url, "http://x").searchParams.get("version") ? { same: true } : BOOK }) : send(res, flow.moves, { message: "no" }); }
   if (p === "/api/voice/turns" && req.method === "GET") return send(res, 200, { data: [...turns.values()].reverse().slice(0, 30).map(shown) });
   if (p === "/api/voice/changes" && req.method === "GET") return send(res, 200, { data: [...changes.values()].reverse() });
   if (p === "/api/voice/orders" && req.method === "GET") return send(res, 200, { data: [...orders.values()].reverse() });
