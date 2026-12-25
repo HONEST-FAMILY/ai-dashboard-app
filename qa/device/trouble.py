@@ -48,7 +48,7 @@ def server_down():
 
 @scene
 def refused_once():
-    t = Chat("t3_busy", "busy")
+    t = Chat("t3_busy", "busy", "busy")
     t.call()
     t.say("order")
     t.end()
@@ -91,7 +91,7 @@ def cut_line():
 
 @scene
 def slow_line():
-    t = Chat("t7b_slow_line", {"kind": "answer", "delay": 6200})
+    t = Chat("t7b_slow_line", {"kind": "answer", "delay": 8000})
     t.call()
     t.say("today")
     t.end()

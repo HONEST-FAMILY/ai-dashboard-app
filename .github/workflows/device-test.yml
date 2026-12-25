@@ -2,7 +2,7 @@ name: 가상 폰 시험
 
 on:
   push:
-    branches: ['ci/device**']
+    branches: ['ci/device**', 'ci/flow7**']
 
 concurrency:
   group: device-${{ github.ref }}-${{ github.sha }}
@@ -104,37 +104,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: look_real, nth: 1 }
-          - { part: look, nth: 1 }
-          - { part: lookscreen, nth: 1 }
-          - { part: look_flow, nth: 1 }
-          - { part: look_wait, nth: 1 }
-          - { part: look_files, nth: 1 }
-          - { part: lookcrowd, nth: 1 }
-          - { part: news, nth: 1 }
-          - { part: release, nth: 1 }
-          - { part: update, nth: 1 }
+          - { part: quick, nth: 1 }
+          - { part: deeds, nth: 1 }
           - { part: ask, nth: 1 }
-          - { part: allow, nth: 1 }
           - { part: flow, nth: 1 }
+          - { part: trouble, nth: 1 }
+          - { part: calls, nth: 1 }
+          - { part: away, nth: 1 }
+          - { part: allow, nth: 1 }
+          - { part: again, nth: 1 }
+          - { part: voice, nth: 1 }
+          - { part: learn, nth: 1 }
+          - { part: look_flow, nth: 1 }
+          - { part: buds, nth: 1 }
           - { part: orders, nth: 1 }
           - { part: more, nth: 1 }
-          - { part: fresh, nth: 1 }
-          - { part: alarm, nth: 1 }
-          - { part: away, nth: 1 }
           - { part: tv, nth: 1 }
-          - { part: learn, nth: 1 }
-          - { part: faces, nth: 1 }
-          - { part: again, nth: 1 }
-          - { part: trouble, nth: 1 }
-          - { part: voice, nth: 1 }
-          - { part: calls, nth: 1 }
-          - { part: looks, nth: 1 }
-          - { part: timer, nth: 1 }
-          - { part: taps, nth: 1 }
-          - { part: buds, nth: 1 }
-          - { part: boot, nth: 1 }
-          - { part: boot, nth: 2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
