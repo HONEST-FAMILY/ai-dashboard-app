@@ -1,0 +1,78 @@
+package com.honestfamily.dashboard.act
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Debug
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.concurrent.thread
+
+class EarProbe : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val key = intent.getStringExtra("key").orEmpty()
+        val rounds = intent.getStringExtra("rounds")?.toInt() ?: 2
+        val hold = goAsync()
+        thread {
+            try {
+                listen(app, key, rounds)
+            } catch (e: Throwable) {
+                say(key, "error $e")
+            }
+            say(key, "end")
+            hold.finish()
+        }
+    }
+
+    private fun listen(app: Context, key: String, rounds: Int) {
+        val folder = File(app.filesDir, "ear")
+        val book = JSONObject(File(app.noBackupFilesDir, "moves.json").readText())
+        val rows = book.getJSONArray("moves")
+        val all = (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            val words = row.getJSONArray("words")
+            Move(row.getString("id"), (0 until words.length()).map { words.getString(it) }, row.optBoolean("music"), Doing.parse(JSONObject().put("acts", row.getJSONArray("acts")))!!)
+        }
+        val index = JSONArray(File(folder, "sounds.json").readText())
+        val bytes = File(folder, "sounds.i16").readBytes()
+        val memory = memory()
+        val ear = KoreanMoveEar.of(app)
+        val first = took { ear.ready() }
+        val again = took { ear.ready() }
+        say(key, "ready first ${first / 1000.0} again ${again / 1000.0}")
+        repeat(rounds) { round ->
+            for (i in 0 until index.length()) {
+                val row = index.getJSONObject(i)
+                val sound = ShortArray(row.getInt("n"))
+                ByteBuffer.wrap(bytes, row.getInt("at") * 2, sound.size * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(sound)
+                val ids = row.getJSONArray("ids").let { list -> (0 until list.length()).map { list.getString(it) } }
+                val moves = ids.map { id -> all.first { it.id == id } }
+                var caught: Caught? = null
+                val us = took { caught = ear.hear(sound, moves) }
+                say(key, JSONObject().put("round", round).put("i", i).put("got", caught?.let { it.move.id + if (it.sure) "" else "?" } ?: "").put("us", us).toString())
+            }
+        }
+        say(key, "memory before ${memory} after ${memory()} kb")
+        val shut = took { ear.close() }
+        val back = took { ear.ready() }
+        say(key, "close ${shut / 1000.0} ready after close ${back / 1000.0} memory ${memory()} kb")
+    }
+
+    private fun memory(): Int = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
+
+    private inline fun took(work: () -> Unit): Long {
+        val began = SystemClock.elapsedRealtimeNanos()
+        work()
+        return (SystemClock.elapsedRealtimeNanos() - began) / 1000
+    }
+
+    private fun say(key: String, text: String) {
+        Log.i("EarProbe", "$key $text")
+    }
+}
