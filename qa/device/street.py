@@ -5,6 +5,7 @@ from act import *
 VOICES = 10
 SNR = 5
 STEP = R // 50
+AHEAD = {"loop": 0.2}
 
 
 def clip(name):
@@ -40,6 +41,12 @@ def noise(kind, seed):
     return x / rms(x)
 
 
+def hurry(done=[]):
+    if not done:
+        done.append(subprocess.run(["sudo", "-n", "chrt", "-a", "-r", "-p", "20", str(os.getpid())], capture_output=True, text=True).returncode)
+        info("소리 넣는 쪽을 먼저 돌게 함", done[0])
+
+
 class Street:
     def __init__(self, kind, seed, rec, loud=2600):
         self.kind, self.rec, self.back = kind, rec, noise(kind, seed)
@@ -47,6 +54,7 @@ class Street:
         self.hiss = np.random.default_rng(1).normal(0, 6, R)
         self.said, self.now_, self.shut = [], None, False
         self.played = 0.0
+        hurry()
         self.begin = time.time()
         self.worker = threading.Thread(target=self.run, daemon=True)
         self.worker.start()
@@ -68,7 +76,7 @@ class Street:
         form = pb.AudioFormat(samplingRate=R, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
         i = 0
         while not self.shut:
-            late = self.begin + i / 50 - 0.1 - time.time()
+            late = self.begin + i / 50 - AHEAD.get(self.kind, 0.6) - time.time()
             if late > 0:
                 time.sleep(late)
             x = np.take(self.hiss, range(i * STEP, (i + 1) * STEP), mode="wrap").copy()
