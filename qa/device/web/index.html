@@ -13,10 +13,11 @@ for(const e of ['play','pause','ended','stalled','error','waiting'])a.addEventLi
 document.addEventListener('visibilitychange',()=>say('visibility '+document.visibilityState));
 a.addEventListener('timeupdate',()=>{const n=Math.floor(a.currentTime/15);if(n!==turn){turn=n;show()}});
 window.addEventListener('hf:stretch',(e)=>{say('asked '+e.detail);if(e.detail==='toggle'){a.paused?a.play().catch(x=>say('refused '+x.name)):a.pause()}else{a.pause();AndroidApp.stretchHide()}});
-go.onclick=()=>{a.play().then(()=>say('playing')).catch(e=>say('refused '+e.name));
+go.onclick=()=>{if(guide)history.pushState(null,'','/fitness/stretch?guide');a.play().then(()=>say('playing')).catch(e=>say('refused '+e.name));
  say(navigator.mediaSession?'has mediaSession':'no mediaSession')};
 wake.onclick=()=>{if(!navigator.wakeLock)return say('no wakeLock');navigator.wakeLock.request('screen').then(l=>{say('wakeLock ok');l.addEventListener('release',()=>say('wakeLock released'))}).catch(e=>say('wakeLock '+e.name+' '+e.message))};
 setInterval(()=>{t.textContent=a.currentTime.toFixed(0)},500);
 setInterval(()=>{if(!a.paused)say('at '+a.currentTime.toFixed(1))},5000);
+addEventListener('pagehide',()=>say('leave '+a.currentTime.toFixed(1)));
 say('open '+navigator.userAgent+' bridge '+(window.AndroidApp&&typeof AndroidApp.stretchShow));
 </script></body></html>

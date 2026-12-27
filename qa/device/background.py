@@ -123,6 +123,54 @@ if MODE == "guide":
     s = shell(f"dumpsys activity services {APP}")
     check("끝내면 서비스도 사라짐", "StretchGuide" not in s, s[:300])
     check("끝내면 조용함", beeps(5, "끝낸 뒤 5초") == 0)
+
+
+def guide_up():
+    return "StretchGuide" in shell(f"dumpsys activity services {APP}")
+
+
+def start_again():
+    was = len(said("playing"))
+    wake_up()
+    shell(f"am force-stop {APP}")
+    n = len(said("open"))
+    shell(f"am start -W -n {APP}/.MainActivity")
+    until(lambda: len(said("open")) > n, 60, 1)
+    time.sleep(4)
+    wake_up()
+    shell("input tap 540 520")
+    return until(lambda: len(said("playing")) > was, 12, 0.5) and until(lambda: len(mine()) == 1, 8, 0.5)
+
+
+if MODE == "guide":
+    check("다시 시작", start_again(), [mine(), [x[1] for x in heard_web()][-5:]])
+    check("한 화면 안에서 주소만 바뀌어도 알림이 남음", guide_up() and len(mine()) == 1, mine())
+    n = len(said("open"))
+    shell("wm size 1768x2208; wm density 360")
+    time.sleep(4)
+    shot("40_unfolded")
+    g = beeps(8, "화면을 펼친 뒤 8초")
+    shell("wm size reset; wm density reset")
+    time.sleep(4)
+    shot("41_folded")
+    h = beeps(8, "다시 접은 뒤 8초")
+    check("화면을 펼치고 접어도 소리가 이어짐", min(g, h) >= 6 and len(said("open")) == n, [g, h, n, len(said("open"))])
+    check("펼치고 접어도 알림이 그대로", guide_up() and len(mine()) == 1 and "멈춤" not in mine()[0]["title"], mine())
+    n = len(said("open"))
+    shell(f"am start -n {APP}/.MainActivity --es open_url http://localhost:3919/schedule?guide")
+    info("다른 화면을 연 뒤", [until(lambda: len(said("open")) > n, 20, 0.5), [x[1] for x in heard_web()][-4:]])
+    check("다른 화면을 열면 알림도 사라짐", until(lambda: not mine() and not guide_up(), 8, 0.5), mine())
+    check("다른 화면을 열면 조용함", beeps(5, "다른 화면을 연 뒤 5초") == 0)
+    check("한 번 더 시작", start_again(), mine())
+    for _ in range(4):
+        shell("input keyevent 4")
+        time.sleep(1.5)
+        if "MainActivity" not in shell("dumpsys activity activities | grep -m1 topResumedActivity"):
+            break
+    time.sleep(2)
+    info("뒤로 나간 뒤", shell(f"dumpsys activity activities | grep -c {APP}/.MainActivity"))
+    check("뒤로 나가 닫으면 조용함", beeps(6, "앱을 닫은 뒤 6초") == 0)
+    check("닫으면 알림도 서비스도 없음", not mine() and not guide_up(), mine())
 info("소리 기록", [l.strip()[:200] for l in shell("dumpsys audio").splitlines() if "mute" in l.lower() and "honest" in l.lower()][:8])
 info("페이지가 남긴 말", [x[1] for x in heard_web() if not x[1].startswith("at ")][-24:])
 info("시스템이 남긴 말", [l[:220] for l in shell("logcat -d").splitlines() if re.search(r"(?i)hardening|background.*(audio|playback)|audio.*muted|FATAL EXCEPTION|ForegroundServiceStart", l)][-12:])

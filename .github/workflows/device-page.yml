@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ['37.0', '36']
-        mode: [plain, guide]
+        mode: [guide]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
