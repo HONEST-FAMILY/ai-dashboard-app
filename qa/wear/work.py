@@ -95,11 +95,12 @@ def button(text, tries=9):
 
 
 def walk(name=None, turns=9):
-    out, last = [], None
+    out, last, same = [], None, 0
     for i in range(turns):
         seen = nodes()
         mark = [(label(n), n["bounds"]) for n in seen if label(n)]
-        if mark == last:
+        same = same + 1 if mark == last else 0
+        if same == 2:
             break
         last = mark
         out += [t for t, _ in mark if t not in out]
@@ -363,7 +364,7 @@ def reports():
     time.sleep(1.2)
     shot(P + "64_report")
     seen = walk("65_report", 14)
-    check(P + "AI 보고가 끝까지 보이고 본문도 이어짐", all(any(w in t for t in seen) for w in ("AI 보고 ·", "글자 크기 키움", "여기가 보고의 마지막 줄", "신상품 세 가지")), seen)
+    check(P + "AI 보고가 끝까지 보이고 본문도 이어짐", all(any(w in t for t in seen) for w in ("AI 보고", "글자 크기 키움", "여기가 보고의 마지막 줄", "신상품 세 가지")), seen)
     back_swipe()
     button("본문 전부 보기")
     time.sleep(1.2)

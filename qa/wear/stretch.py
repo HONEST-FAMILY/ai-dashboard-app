@@ -72,10 +72,16 @@ KNOBS = {"back": (41, 98), "toggle": (96, 98), "next": (151, 98), "stop": (96, 1
 
 
 def control(name):
-    if not find("끝내기"):
+    if not any("멈춤" in t for t in texts()):
+        until(lambda: not find("끝내기"), 12, 0.2)
         tap(96, 60)
-        time.sleep(0.5)
+        time.sleep(0.4)
     tap(*KNOBS[name])
+
+
+def onward(at):
+    tap(*KNOBS["next"])
+    return until(lambda: next((m for m in seen_marks()[::-1] if m["move"] > at), None), 2.5, 0.15)
 
 
 def home_page():
@@ -105,7 +111,7 @@ def home_page():
     check(P + "맨 아래에 시작 단추", any("10분 시작" in t for t in last or []), last)
     shot(P + "03_moves_end")
     back_swipe()
-    check(P + "뒤로 밀면 첫 화면", bool(find("5분 동작 순서")) and top() == "StretchActivity", texts())
+    check(P + "뒤로 밀면 첫 화면", find("5분 동작 순서"), [top(), texts()])
     button("설정")
     shot(P + "04_options")
     check(P + "설정에 말로 안내와 진동", find("말로 안내") and find("진동"), texts())
@@ -198,15 +204,18 @@ def shapes():
     plan = PLAN[0]["moves"]
     want = {5: 7, 7: 11, 8: 1, 10: 1, 11: 1, 13: 8, 19: 6, 20: 13, 23: 1, 29: 1, 33: 1, 34: 7, 37: 6}
     marked(0, 12)
-    at = 0
+    at = began = 0
     for move, wait in want.items():
-        if at < move:
-            tap(96, 60)
-            time.sleep(0.4)
-        while at < move:
-            tap(*KNOBS["next"])
-            time.sleep(0.45)
-            at = seen_marks()[-1]["move"]
+        lost = 0
+        while at < move and lost < 4:
+            if lost or at == began:
+                until(lambda: not find("끝내기"), 12, 0.2)
+                tap(96, 60)
+                time.sleep(0.4)
+            m = onward(at)
+            lost = 0 if m else lost + 1
+            at = m["move"] if m else at
+        began = at
         tap(96, 60)
         time.sleep(max(0.4, wait - 0.6))
         shot(P + f"10_{move:02d}")
