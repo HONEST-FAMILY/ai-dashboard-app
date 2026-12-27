@@ -91,7 +91,7 @@ def work_body():
     back_swipe()
 
 
-def stretch_too():
+def stretch_too(again=3):
     volume(9)
     home()
     rec = Recorder()
@@ -107,11 +107,17 @@ def stretch_too():
     loudness = np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1))
     on = np.where(loudness > max(60.0, float(np.max(loudness)) * 0.05))[0]
     runs = 1 + int(np.sum(np.diff(on) > 20)) if len(on) else 0
-    check("줄인 앱에서도 안내 소리", float(np.max(loudness)) > 400 and runs >= 2, [round(float(np.max(loudness))), runs])
     tap(96, 60)
     time.sleep(0.6)
     press("끝내기")
     time.sleep(1.5)
+    broken = shell("logcat -d | grep -c 'pcm_writei failed'").strip()
+    if again and float(np.max(loudness)) < 60 and broken not in ("", "0"):
+        info("가상 워치 소리 장치가 멎어 다시", broken)
+        clear_logs()
+        time.sleep(8)
+        return stretch_too(again - 1)
+    check("줄인 앱에서도 안내 소리", float(np.max(loudness)) > 400 and runs >= 2, [round(float(np.max(loudness))), runs])
     check("끝내면 첫 화면", find("10분") and find("5분"), texts())
 
 

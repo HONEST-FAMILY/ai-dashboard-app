@@ -159,6 +159,7 @@ def numbers():
 
 
 def flow():
+    clear_logs()
     n = find("5분", False)
     began = now()
     poke(*middle(n))
@@ -229,7 +230,7 @@ def shapes():
     key = "full"
     begin(extra="--es course full")
     plan = PLAN[0]["moves"]
-    want = {5: 7, 7: 11, 8: 1, 10: 1, 11: 1, 13: 8, 19: 6, 20: 13, 23: 1, 29: 1, 33: 1, 34: 7, 37: 6}
+    want = {5: 7, 7: 11, 8: 1, 10: 1, 11: 1, 12: 1, 13: 8, 19: 6, 20: 13, 23: 1, 29: 1, 33: 1, 34: 7, 37: 6}
     marked(0, 12)
     for move, wait in want.items():
         go_to(plan, move)
