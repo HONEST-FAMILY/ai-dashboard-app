@@ -102,8 +102,8 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
     Page { spec ->
         item(key = "head") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                if (item.project != null) ProjectLine(item.project, tint(item.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
-                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = if (item.project == null) u(16) else u(7)), lines = 7)
+                ProjectLine(item.project, tint(item.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
+                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = u(7)), lines = 7)
                 if (time.isNotEmpty()) Say(time, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(7)), lines = 2)
                 if (status != null) Say(status.text, words(13.5.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
@@ -119,13 +119,6 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 More("AI 보고 전부 보기")
             }
         }
-        if (item.note != null) {
-            card("note", spec, { moves.read(false) }) {
-                Say("본문", words(12.5.sp, FontWeight.Bold, Ink.Amber, TextAlign.Start))
-                Say(item.note, words(13.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.36f), lines = if (told) 2 else 6)
-                More("본문 전부 보기")
-            }
-        }
         steps.forEachIndexed { at, step ->
             val act: () -> Unit = when (step) {
                 Step.DONE -> moves.done
@@ -138,6 +131,13 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
             button(step.label, icon(step), if (at == 0) Ink.BlueCard else Ink.Card, if (at == 0) Ink.White else Ink.Main, spec, tap(act))
         }
         item(key = "gap") { Spacer(Modifier.height(3.dp)) }
+        if (item.note != null) {
+            card("note", spec, { moves.read(false) }) {
+                Say("본문", words(12.5.sp, FontWeight.Bold, Ink.Amber, TextAlign.Start))
+                Say(item.note, words(13.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.36f), lines = 6)
+                More("본문 전부 보기")
+            }
+        }
         if (ai?.busy != true) {
             if (line.mine.firstOrNull()?.id != item.id) item(key = "first") { MenuCard(R.drawable.ic_up, "먼저 하기", null, spec, tap(moves.first)) }
             if (here) {
@@ -207,7 +207,7 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit, read: (DoneI
                 CheckMark(true, 1f)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    if (item.project != null) ProjectLine(item.project, tint(item.color).copy(alpha = 0.8f))
+                    ProjectLine(item.project, tint(item.color).copy(alpha = 0.8f))
                     Title(item.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth())
                 }
             }

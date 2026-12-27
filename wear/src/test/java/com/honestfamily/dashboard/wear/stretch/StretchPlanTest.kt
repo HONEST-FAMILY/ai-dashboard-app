@@ -15,7 +15,7 @@ class StretchPlanTest {
         "t", "시험", "",
         listOf(
             Move("털기", null, "shake", 10_000, emptyList()),
-            Move("트위스트", null, "twist", 12_000, listOf(Beat(3_000, "오른쪽", "right"), Beat(7_000, "가운데", null))),
+            Move("트위스트", null, "twist", 12_000, listOf(Beat(3_000, "오른쪽", "right"), Beat(7_000, "가운데", null)), "준비"),
             Move("런지", "왼쪽", "lunge", 8_000, emptyList()),
         ),
     )
@@ -39,10 +39,12 @@ class StretchPlanTest {
         assertNull(course.scene(1_000))
         assertEquals("털기", course.scene(lead)!!.move.name)
         val twist = course.scene(lead + 14_000)!!
-        assertEquals(listOf("트위스트", "오른쪽", "런지"), listOf(twist.move.name, twist.beat, twist.next!!.name))
+        assertEquals(listOf("트위스트", "오른쪽", "런지"), listOf(twist.move.name, twist.now, twist.next!!.name))
         assertEquals(8_000, twist.left)
-        assertEquals("가운데", course.scene(lead + 17_000)!!.beat)
-        assertNull(course.scene(lead + 12_000)!!.beat)
+        assertEquals("가운데", course.scene(lead + 17_000)!!.now)
+        assertEquals("준비", course.scene(lead + 12_000)!!.now)
+        assertNull(course.scene(lead + 2_000 + lead)!!.now)
+        assertEquals("왼쪽", course.scene(lead + 25_000)!!.now)
         assertNull(course.scene(lead + 25_000)!!.next)
         assertNull(course.scene(lead + 30_000))
     }
@@ -57,6 +59,15 @@ class StretchPlanTest {
             passed = mark.at
         }
         assertEquals(course.marks.map { it.at }, seen)
+    }
+
+    @Test
+    fun remembersTheLastWords() {
+        assertNull(course.said(1_000))
+        assertEquals("shake", course.said(lead))
+        assertEquals("right", course.said(lead + 16_999))
+        assertNull(course.said(lead + 17_000))
+        assertEquals("lunge", course.said(lead + 29_000))
     }
 
     @Test

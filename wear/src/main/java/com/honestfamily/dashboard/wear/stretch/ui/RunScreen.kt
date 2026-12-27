@@ -144,7 +144,7 @@ private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -
         }
     }
     val pop = remember { Animatable(1f) }
-    LaunchedEffect(scene.index, scene.beat) {
+    LaunchedEffect(scene.index, scene.now) {
         pop.snapTo(1.12f)
         pop.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
     }
@@ -165,8 +165,7 @@ private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -
             },
         ) {
             Big(scene.move.name)
-            val side = scene.beat ?: scene.move.side
-            if (side != null) Say(side, words(fixed(u(23)), FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
+            if (scene.now != null) Turn(scene.now)
         }
         Say(left, digits(fixed(u(30)), Ink.White), Modifier.align(Alignment.TopCenter).padding(top = u(113)), lines = 1)
         if (scene.next != null) {
@@ -174,7 +173,7 @@ private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = u(150)).width(u(118)),
             ) {
-                Say("다음 ${scene.next.name}", words(fixed(u(12.5f)), FontWeight.Medium, Ink.Sub, line = 1.15f), lines = 2)
+                Say("다음 ${scene.next.called}", words(fixed(u(12.5f)), FontWeight.Medium, Ink.Sub, line = 1.15f), lines = 2)
             }
         }
     }
@@ -189,6 +188,17 @@ private fun Big(name: String) {
         sizes.firstOrNull { fits(measurer, RowText.keepWords(name), words(it, FontWeight.Black), width, 1) } ?: sizes.last()
     }
     Say(name, words(size, FontWeight.Black, Ink.White, line = 1.14f), Modifier.width(u(166)), lines = 2)
+}
+
+@Composable
+private fun Turn(text: String) {
+    val measurer = rememberTextMeasurer()
+    val width = with(LocalDensity.current) { u(162).roundToPx() }
+    val sizes = listOf(23f, 20.5f, 18f, 16f).map { fixed(u(it)) }
+    val size = remember(text, width, sizes) {
+        sizes.firstOrNull { fits(measurer, RowText.keepWords(text), words(it, FontWeight.Bold), width, 1) } ?: sizes.last()
+    }
+    Say(text, words(size, FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
 }
 
 @Composable
@@ -246,8 +256,7 @@ fun StretchDim(run: StretchRun?, course: Course?, minute: Int, time: String) = D
     Spacer(Modifier.height(u(6)))
     val now = scene
     Say(now?.move?.name ?: "곧 시작해요", words(fixed(u(26)), FontWeight.Medium, Dim, line = 1.15f), lines = 2)
-    val side = now?.beat ?: now?.move?.side
-    if (side != null) Say(side, words(fixed(u(18)), FontWeight.Medium, Dim), lines = 1)
+    if (now?.now != null) Say(now.now, words(fixed(u(18)), FontWeight.Medium, Dim), lines = 1)
     Spacer(Modifier.height(u(5)))
     Say(if (run.held) "멈춤" else "남은 시간 ${left}분", words(fixed(u(12.5f)), FontWeight.Normal, Dimmer), lines = 1)
 }

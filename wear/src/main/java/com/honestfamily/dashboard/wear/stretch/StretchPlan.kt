@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 data class Beat(val at: Long, val text: String, val clip: String?)
 
-data class Move(val name: String, val side: String?, val clip: String, val ms: Long, val beats: List<Beat>) {
+data class Move(val name: String, val side: String?, val clip: String, val ms: Long, val beats: List<Beat>, val first: String? = null) {
     val called: String get() = listOfNotNull(name, side).joinToString(", ")
 }
 
@@ -15,7 +15,7 @@ data class Mark(val at: Long, val move: Int, val beat: Int, val clip: String?) {
     val opens: Boolean get() = beat < 0
 }
 
-data class Scene(val move: Move, val index: Int, val next: Move?, val beat: String?, val left: Long, val share: Float)
+data class Scene(val move: Move, val index: Int, val next: Move?, val now: String?, val left: Long, val share: Float)
 
 data class Course(val key: String, val name: String, val about: String, val moves: List<Move>) {
     val starts: List<Long> = moves.runningFold(LEAD_MS) { at, move -> at + move.ms }
@@ -32,6 +32,8 @@ data class Course(val key: String, val name: String, val about: String, val move
 
     fun after(elapsed: Long): Mark? = marks.firstOrNull { it.at > elapsed }
 
+    fun said(elapsed: Long): String? = marks.lastOrNull { it.at <= elapsed }?.clip
+
     fun move(elapsed: Long): Int = starts.indexOfLast { it <= elapsed }.coerceAtMost(moves.size - 1)
 
     fun scene(elapsed: Long): Scene? {
@@ -41,7 +43,7 @@ data class Course(val key: String, val name: String, val about: String, val move
         val move = moves[at]
         val inside = elapsed - starts[at]
         val left = move.ms - inside
-        return Scene(move, at, moves.getOrNull(at + 1), move.beats.lastOrNull { it.at <= inside }?.text, left, left.toFloat() / move.ms)
+        return Scene(move, at, moves.getOrNull(at + 1), move.beats.lastOrNull { it.at <= inside }?.text ?: move.first ?: move.side, left, left.toFloat() / move.ms)
     }
 
     fun forward(elapsed: Long): Long = starts[(move(elapsed) + 1).coerceIn(0, moves.size)]
@@ -70,6 +72,7 @@ data class Course(val key: String, val name: String, val about: String, val move
                         beats = move.optJSONArray("beats").objects().mapNotNull { beat ->
                             Beat(beat.long("at") ?: return@mapNotNull null, beat.text("text") ?: return@mapNotNull null, beat.text("clip"))
                         },
+                        first = move.text("first"),
                     )
                 },
             )

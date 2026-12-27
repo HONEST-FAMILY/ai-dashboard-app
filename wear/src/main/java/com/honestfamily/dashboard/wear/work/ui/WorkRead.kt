@@ -1,18 +1,26 @@
 package com.honestfamily.dashboard.wear.work.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,6 +35,7 @@ import com.honestfamily.dashboard.wear.work.TextLine
 import com.honestfamily.dashboard.wear.work.Tint
 import com.honestfamily.dashboard.wear.work.WorkText
 import com.honestfamily.dashboard.wear.workout.ui.Ink
+import com.honestfamily.dashboard.wear.workout.ui.Mark
 import com.honestfamily.dashboard.wear.workout.ui.MenuCard
 import com.honestfamily.dashboard.wear.workout.ui.Page
 import com.honestfamily.dashboard.wear.workout.ui.Say
@@ -42,8 +51,8 @@ class ReadMoves(val load: () -> Unit, val steps: List<Step>, val act: (Step) -> 
 fun tint(color: String?): Color = Tint.of(color)?.let { Color(0xFF000000 or it.toLong()) } ?: Ink.BlueText
 
 @Composable
-fun ProjectLine(project: String, color: Color, size: Float = 13f, align: TextAlign = TextAlign.Start, modifier: Modifier = Modifier) =
-    Title(project, words(size.sp, FontWeight.Bold, color, align, 1.24f), modifier, lines = 1)
+fun ProjectLine(project: String?, color: Color, size: Float = 13f, align: TextAlign = TextAlign.Start, modifier: Modifier = Modifier, none: Color = Ink.Faint) =
+    Title(project ?: "프로젝트 없음", words(size.sp, if (project == null) FontWeight.Medium else FontWeight.Bold, if (project == null) none else color, align, 1.2f), modifier, lines = 2)
 
 @Composable
 fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boolean, moves: ReadMoves) {
@@ -53,18 +62,18 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
     val report = remember(full?.report) { TextLine.of(full?.report) }
     val waiting = !reading.fresh
     LaunchedEffect(Unit) { moves.load() }
-    Page { spec ->
+    Page(veil = true) { spec ->
         item(key = "head") {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                if (sheet.project != null) ProjectLine(sheet.project, tint(sheet.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
-                Say(sheet.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = if (sheet.project == null) u(16) else u(7)), lines = 7)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                ProjectLine(sheet.project, tint(sheet.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
+                Say(sheet.title, words(16.sp, FontWeight.Bold, Ink.White, line = 1.2f), Modifier.padding(horizontal = u(7)), lines = 5)
                 if (status != null) Say(status.text, words(13.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
         }
-        val texts: () -> Unit = { section("body", "본문", Ink.Amber, body) }
+        val texts: () -> Unit = { section("body", "본문", Ink.Amber, body, reportFirst && report.isNotEmpty()) }
         val reports: () -> Unit = {
-            val at = full?.reportAt?.let { " · ${WorkText.ago(reading.now - it)}" }.orEmpty()
-            section("report", "AI 보고$at", Ink.BlueText, report)
+            val at = if (status != null) "" else full?.reportAt?.let { " · ${WorkText.ago(reading.now - it)}" }.orEmpty()
+            section("report", "AI 보고$at", Ink.BlueText, report, !reportFirst && body.isNotEmpty())
         }
         if (reportFirst) reports()
         texts()
@@ -88,25 +97,54 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
     }
 }
 
-private fun TransformingLazyColumnScope.section(key: String, name: String, color: Color, lines: List<TextLine>) {
+private fun TransformingLazyColumnScope.section(key: String, name: String, color: Color, lines: List<TextLine>, second: Boolean) {
     if (lines.isEmpty()) return
     item(key = key) {
-        Say(name, words(13.sp, FontWeight.Bold, color, TextAlign.Start), Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 6.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = u(SIDE)).padding(top = if (second) 12.dp else 0.dp)) {
+            if (second) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.Track))
+                Spacer(Modifier.height(10.dp))
+            }
+            Say(name, words(13.sp, FontWeight.Bold, color, TextAlign.Start, 1.1f))
+        }
     }
-    lines.forEachIndexed { at, line -> item(key = "$key $at") { Line(line) } }
+    lines.forEachIndexed { at, line -> item(key = "$key $at") { Line(line, lines.getOrNull(at - 1)) } }
 }
 
 @Composable
-private fun Line(line: TextLine) {
-    val style = words(14.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.4f)
+private fun Line(line: TextLine, before: TextLine?) {
+    val style = words(14.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, LINE)
+    val top = when {
+        before == null -> 0.dp
+        line.kind == TextLine.Kind.HEAD -> 8.dp
+        line.kind != before.kind && before.kind != TextLine.Kind.HEAD -> 6.dp
+        else -> 0.dp
+    }
+    val side = Modifier.fillMaxWidth().padding(horizontal = u(SIDE)).padding(top = top)
     when (line.kind) {
-        TextLine.Kind.HEAD -> Say(line.text, words(15.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.3f), Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 7.dp))
-        TextLine.Kind.PLAIN -> Say(line.text, style, Modifier.fillMaxWidth().padding(horizontal = SIDE))
-        TextLine.Kind.ITEM -> Row(Modifier.fillMaxWidth().padding(horizontal = SIDE)) {
-            Say(line.mark, style.copy(color = Ink.Sub), Modifier.widthIn(min = 14.dp).padding(end = 4.dp), lines = 1)
+        TextLine.Kind.HEAD -> Say(line.text, words(15.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.3f), side)
+        TextLine.Kind.PLAIN -> Say(line.text, style, side)
+        TextLine.Kind.PICTURE -> Say(line.text, words(13.sp, FontWeight.Medium, Ink.Faint, TextAlign.Start, LINE), side)
+        TextLine.Kind.ITEM -> Row(side) {
+            Bullet(line.mark, style)
             Say(line.text, style, Modifier.weight(1f))
         }
     }
 }
 
-private val SIDE = 3.dp
+@Composable
+private fun Bullet(mark: String, style: TextStyle) {
+    val (tall, wide) = with(LocalDensity.current) { (style.fontSize * LINE).toDp() to (style.fontSize * 1.32f).toDp() }
+    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.height(tall).widthIn(min = wide)) {
+        when (mark) {
+            "" -> {}
+            "•" -> Box(Modifier.padding(start = 3.dp).size(5.dp).background(Ink.Sub, CircleShape))
+            "☐" -> Box(Modifier.size(13.dp).border(1.5.dp, Ink.Sub, RoundedCornerShape(4.dp)))
+            "☑" -> Box(Modifier.size(13.dp).background(Ink.Green, RoundedCornerShape(4.dp)), Alignment.Center) { Mark(R.drawable.ic_check, Ink.Ground, 12.dp) }
+            else -> Say(mark, style.copy(color = Ink.Sub), Modifier.padding(end = 5.dp), lines = 1)
+        }
+    }
+}
+
+private const val SIDE = 9
+private const val LINE = 1.4f

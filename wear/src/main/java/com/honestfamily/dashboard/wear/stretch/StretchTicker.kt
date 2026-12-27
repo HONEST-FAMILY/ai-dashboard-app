@@ -39,7 +39,7 @@ class StretchTicker(private val app: Context, private val voice: StretchVoice, p
             passed = if (cue == Cue.JUMP) elapsed - 1 else elapsed
             voice.open(plan.clips + listOf(HELLO, BYE))
             if (cue == Cue.START) handler.postDelayed(hello, HELLO_MS)
-            if (cue == Cue.RESUME && (plan.after(elapsed)?.at ?: 0) - elapsed > NEAR_MS) plan.scene(elapsed)?.let { say(it.move.clip) }
+            if (cue == Cue.RESUME && (plan.after(elapsed)?.at ?: 0) - elapsed > NEAR_MS) say(plan.said(elapsed))
             schedule()
         }
     }
