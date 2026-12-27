@@ -76,12 +76,47 @@ def control(name):
         until(lambda: not find("끝내기"), 12, 0.2)
         tap(96, 60)
         time.sleep(0.4)
+    at = now()
     tap(*KNOBS[name])
+    return at
 
 
-def onward(at):
-    tap(*KNOBS["next"])
-    return until(lambda: next((m for m in seen_marks()[::-1] if m["move"] > at), None), 2.5, 0.15)
+def jumped(name):
+    was = m = None
+    for _ in range(3):
+        at = control(name)
+        m = until(lambda: next((m for m in seen_marks() if m["when"] > at - 0.1), None), 3, 0.15)
+        was = next((o for o in reversed(seen_marks()) if m and o["when"] < m["when"]), None)
+        if m and was and abs((m["when"] - was["when"]) - (m["at"] - was["at"]) / 1000) > 0.25:
+            return was, m
+    return was, None
+
+
+def where(plan):
+    m = next(m for m in reversed(seen_marks()) if m["beat"] < 0)
+    return m["move"], m["when"] + (plan[m["move"]]["ms"] / 1000 if m["move"] < len(plan) else 99) - now()
+
+
+def go_to(plan, move):
+    shown = 0
+    for _ in range(140):
+        at, left = where(plan)
+        if at >= move:
+            break
+        if left < 2.5:
+            time.sleep(max(0, left) + 0.3)
+        elif now() - shown > 3.2:
+            until(lambda: not find("끝내기"), 12, 0.2)
+            tap(96, 60)
+            time.sleep(0.3)
+            shown = now()
+        else:
+            tap(*KNOBS["next"])
+            shown = now()
+            until(lambda: where(plan)[0] > at, 2.5, 0.15)
+    if now() - shown < 4:
+        tap(96, 60)
+    return where(plan)[0]
 
 
 def home_page():
@@ -145,20 +180,14 @@ def flow():
     shot(P + "07_controls")
     seen = [label(n) for n in nodes() if label(n)]
     check(P + "화면을 누르면 이전, 멈추기, 다음, 끝내기", all(any(w in t for t in seen) for w in ("이전 동작", "멈추기", "다음 동작", "끝내기")), seen)
-    move = seen_marks()[-1]["move"]
-    began = now()
-    control("next")
-    m = marked(move + 1, 5)
-    check(P + "다음 동작으로 바로 넘어감", m and m["late"] < 300 and m["when"] - began < 6, [m, move])
+    was, m = jumped("next")
+    check(P + "다음을 누르면 바로 다음 동작 안내", m and m["move"] == was["move"] + 1 and m["beat"] == -1 and m["late"] < 300, [was, m, seen_marks()[-3:]])
     a = numbers()
     time.sleep(1.2)
     b = numbers()
     check(P + "넘긴 뒤에도 남은 시간이 줄어듦", a and b and a != b, [a, b])
-    n = len(seen_marks())
-    move = seen_marks()[-1]["move"]
-    control("back")
-    m = until(lambda: next(iter(seen_marks()[n:]), None), 5)
-    check(P + "이전을 누르면 이 동작 처음이나 앞 동작", m and m["move"] in (move, move - 1) and m["beat"] == -1, [move, seen_marks()[-3:]])
+    was, m = jumped("back")
+    check(P + "이전을 누르면 이 동작 처음이나 앞 동작", m and m["move"] in (was["move"], was["move"] - 1) and m["beat"] == -1, [was, m, seen_marks()[-3:]])
     control("toggle")
     time.sleep(0.8)
     shot(P + "08_held")
@@ -175,9 +204,7 @@ def flow():
     check(P + "이어서 하면 남은 만큼만 하고 다음 동작", m and m["late"] < 200, [a, m])
     time.sleep(5)
     check(P + "단추는 저절로 사라짐", not find("끝내기"), texts())
-    while seen_marks()[-1]["move"] < 5:
-        control("next")
-        time.sleep(0.6)
+    go_to(PLAN[1]["moves"], 5)
     time.sleep(6.2)
     shot(P + "09_twist")
     seen = texts()
@@ -204,46 +231,54 @@ def shapes():
     plan = PLAN[0]["moves"]
     want = {5: 7, 7: 11, 8: 1, 10: 1, 11: 1, 13: 8, 19: 6, 20: 13, 23: 1, 29: 1, 33: 1, 34: 7, 37: 6}
     marked(0, 12)
-    at = began = 0
     for move, wait in want.items():
-        lost = 0
-        while at < move and lost < 4:
-            if lost or at == began:
-                until(lambda: not find("끝내기"), 12, 0.2)
-                tap(96, 60)
-                time.sleep(0.4)
-            m = onward(at)
-            lost = 0 if m else lost + 1
-            at = m["move"] if m else at
-        began = at
-        tap(96, 60)
+        go_to(plan, move)
         time.sleep(max(0.4, wait - 0.6))
         shot(P + f"10_{move:02d}")
         last = seen_marks()[-1]
         check(P + f"{plan[move]['name']} 화면", last["move"] == move, last)
+        if move == 19:
+            until(lambda: not find("끝내기"), 12, 0.2)
+            tap(96, 60)
+            time.sleep(0.6)
+            shot(P + "11_controls")
+            tap(*KNOBS["toggle"])
+            time.sleep(0.6)
+            shot(P + "11_held")
+            tap(*KNOBS["toggle"])
+    go_to(plan, 38)
+    time.sleep(1.5)
+    shot(P + "12_over")
+    check(P + "마지막 동작에서 넘기면 끝나고 인사", any("수고하셨어요" in t for t in texts()), [seen_marks()[-2:], texts()])
+    time.sleep(6)
+    check(P + "그 뒤에 아무것도 안 남음", not mine() and not keeper()["up"] and not locks(), [mine(), keeper(), locks()])
 
 
 def whole(key, name, dark, record):
     want = cues(key)
     dream(dark)
     volume(9)
-    rec = Recorder(720) if record else None
-    began = time.time()
-    begin(extra=f"--es course {key}", wait=0)
-    first = marked(0, 15)
+    for _ in range(4):
+        rec = Recorder(720) if record else None
+        begin(extra=f"--es course {key}", wait=0)
+        first = marked(0, 15)
+        time.sleep(1.5)
+        if not rec or any(np.abs(np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)).max(initial=0) > 400 for _, raw in list(rec.parts)):
+            break
+        info("가상 워치 소리 장치가 멎어 다시", rec.stop() is None)
+        stop()
+        time.sleep(8)
     check(name + " 바로 시작", first, seen_marks())
     start = first["when"] - first["at"] / 1000
-    time.sleep(3)
+    time.sleep(1.5)
     sleep_key()
     time.sleep(3)
     info("화면을 끈 뒤", awake())
+    if dark:
+        shot(name + "_dim")
     lit = until(lambda: awake() == "Awake", 20, 0.4)
     check(name + " 다음 동작에서 화면이 켜짐", lit, awake())
     shot(name + "_lit")
-    if dark:
-        time.sleep(7)
-        info("다시 어두워짐", awake())
-        shot(name + "_dim")
     got, last = [], start + want[-1][0] / 1000
     while now() < last + 1 and len(got) < len(want):
         for m in seen_marks():

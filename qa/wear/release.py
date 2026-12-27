@@ -75,21 +75,12 @@ def work_too():
     time.sleep(3)
     shot("r07_work_input")
     check("말로 적는 창이 열림", top() not in ("WatchActivity", ""), [top(), texts()[:6]])
-    for i in range(4):
-        if top() == "WatchActivity":
-            break
-        key_back()
-        time.sleep(1.5)
-
-
-def rows_shown():
-    return any(t.startswith("남은 ") for t in texts())
+    stop()
+    shell(f"am start -W -n {PKG}/com.honestfamily.dashboard.wear.WatchActivity")
+    check("줄인 앱을 껐다 켜도 목록", wait_text("남은 5개", 25), texts())
 
 
 def work_body():
-    if not rows_shown():
-        back_swipe()
-        time.sleep(1.2)
     n = scroll_to("홈페이지 첫 화면에")
     if n:
         poke(*middle(n), 900)
