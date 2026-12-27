@@ -74,6 +74,7 @@ fun Page(
     enabled: Boolean = true,
     onAction: () -> Unit = {},
     veil: Boolean = false,
+    tone: Color = Ink.Blue,
     content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
 ) {
     val scroll = rememberTransformingLazyColumnState()
@@ -102,12 +103,15 @@ fun Page(
                     onClick = onAction,
                     buttonSize = size,
                     enabled = enabled,
-                    colors = ButtonDefaults.buttonColors(containerColor = Ink.Blue, contentColor = Ink.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = tone, contentColor = Ink.White),
                 ) {
                     Say(action, words(15.sp, FontWeight.Bold, Ink.White, line = 1.15f), lines = 2)
                 }
             },
-        ) { list(it) }
+        ) {
+            list(it)
+            if (veil) Veil(scroll)
+        }
     }
 }
 
@@ -448,7 +452,14 @@ fun OptionsPage(options: Options, muted: () -> Boolean, set: (Options) -> Unit, 
     }
 }
 
-internal fun TransformingLazyColumnScope.toggle(label: String, sub: String?, on: Boolean, spec: TransformationSpec, set: (Boolean) -> Unit) = item(key = label) {
+internal fun TransformingLazyColumnScope.toggle(
+    label: String,
+    sub: String?,
+    on: Boolean,
+    spec: TransformationSpec,
+    tone: Color = Ink.Blue,
+    set: (Boolean) -> Unit,
+) = item(key = label) {
     SwitchButton(
         checked = on,
         onCheckedChange = set,
@@ -458,9 +469,9 @@ internal fun TransformingLazyColumnScope.toggle(label: String, sub: String?, on:
             checkedContainerColor = Ink.Card,
             checkedContentColor = Ink.Main,
             checkedThumbColor = Ink.White,
-            checkedThumbIconColor = Ink.Blue,
-            checkedTrackColor = Ink.Blue,
-            checkedTrackBorderColor = Ink.Blue,
+            checkedThumbIconColor = tone,
+            checkedTrackColor = tone,
+            checkedTrackBorderColor = tone,
             uncheckedContainerColor = Ink.CardSoft,
             uncheckedContentColor = Ink.Sub,
             uncheckedThumbColor = Ink.Faint,
