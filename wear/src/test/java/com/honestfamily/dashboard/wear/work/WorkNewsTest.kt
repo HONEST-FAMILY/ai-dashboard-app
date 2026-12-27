@@ -61,12 +61,23 @@ class WorkNewsTest {
         val idle = board(work(1))
         val busy = board(work(1, ai = working(at(13))))
         assertEquals(15 * minute, WorkBeat.next(idle, now, false, now, true))
-        assertEquals(5 * minute, WorkBeat.next(busy, now, false, now, true))
-        assertEquals(10 * minute, WorkBeat.next(busy, now, true, now, true))
+        assertEquals(3 * minute, WorkBeat.next(busy, now, false, now, true))
+        assertEquals(5 * minute, WorkBeat.next(busy, now, true, now, true))
         assertEquals(60 * minute, WorkBeat.next(busy, now, false, now, false))
         assertEquals(60 * minute, WorkBeat.next(null, now, false, now, true))
         assertEquals(60 * minute, WorkBeat.next(busy, at(3), false, at(0), true))
         assertEquals(20 * minute + 5000, WorkBeat.next(busy, at(6, 40), false, at(0), true))
+    }
+
+    @Test
+    fun staysWithinTheHourlyLimitTheWatchSetsForAppsNotJustUsed() {
+        val busy = board(work(1, ai = working(at(13))))
+        val idle = board(work(1))
+        assertEquals(6 * minute, WorkBeat.next(busy, now, false, now, true, WorkBeat.OFTEN))
+        assertEquals(6 * minute, WorkBeat.next(busy, now, true, now, true, WorkBeat.OFTEN))
+        assertEquals(15 * minute, WorkBeat.next(idle, now, false, now, true, WorkBeat.OFTEN))
+        assertEquals(30 * minute, WorkBeat.next(busy, now, false, now, true, WorkBeat.AT_TIMES))
+        assertEquals(60 * minute, WorkBeat.next(busy, now, false, now, true, 40))
     }
 
     @Test

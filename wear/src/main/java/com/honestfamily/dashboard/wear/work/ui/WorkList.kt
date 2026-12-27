@@ -127,12 +127,12 @@ private class SeenRows(var rows: List<WorkItem>)
 private class Rows(val list: List<WorkItem>, val gone: Long?)
 
 @Composable
-private fun rememberRows(rows: List<WorkItem>, left: Long?): Rows {
+private fun rememberRows(rows: List<WorkItem>, left: Long?, moved: List<WorkItem> = emptyList()): Rows {
     val seen = remember { SeenRows(rows) }
     var gone by remember { mutableStateOf<Gone?>(null) }
     if (seen.rows !== rows) {
         val at = seen.rows.indexOfFirst { it.id == left }
-        if (at >= 0 && rows.none { it.id == left }) gone = Gone(seen.rows[at], at)
+        if (at >= 0 && (rows + moved).none { it.id == left }) gone = Gone(seen.rows[at], at)
         seen.rows = rows
     }
     LaunchedEffect(gone) {
@@ -141,7 +141,7 @@ private fun rememberRows(rows: List<WorkItem>, left: Long?): Rows {
             gone = null
         }
     }
-    val out = gone?.takeIf { g -> rows.none { it.id == g.item.id } } ?: return Rows(rows, null)
+    val out = gone?.takeIf { g -> (rows + moved).none { it.id == g.item.id } } ?: return Rows(rows, null)
     return Rows(rows.toMutableList().apply { add(out.index.coerceAtMost(rows.size), out.item) }, out.item.id)
 }
 
@@ -150,7 +150,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, moves: WorkMove
     val line = ready.lineup
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
-    val rows = rememberRows(line.mine, left)
+    val rows = rememberRows(line.mine, left, line.busy)
 
     ScreenScaffold(
         scrollState = scroll,
