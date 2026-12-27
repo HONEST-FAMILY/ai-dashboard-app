@@ -59,17 +59,36 @@ data class WorkTexts(val all: Map<Long, FullText> = emptyMap(), val failed: Bool
 }
 
 data class TextLine(val kind: Kind, val text: String, val mark: String = "") {
-    enum class Kind { HEAD, PLAIN, ITEM }
+    enum class Kind { HEAD, PLAIN, ITEM, PICTURE }
 
     companion object {
         private const val LONG = 170
         private const val LIMIT = 330
+        private const val PICTURE = "[사진]"
         private val numbered = Regex("^(\\d{1,3}[.)]) (.+)$")
         private val sentence = Regex("(?<=[.!?…]) +(?=\\S)")
 
-        fun of(text: String?): List<TextLine> = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.flatMap { line ->
+        fun of(text: String?): List<TextLine> {
+            val out = ArrayList<TextLine>()
+            for (line in text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                val pictures = pictures(line)
+                if (pictures == 0) {
+                    out += lines(line)
+                } else {
+                    val before = out.lastOrNull()?.takeIf { it.kind == Kind.PICTURE }?.also { out.removeAt(out.size - 1) }?.mark?.toInt() ?: 0
+                    val all = before + pictures
+                    out += TextLine(Kind.PICTURE, "사진 ${all}장은 폰에서 보여요", "$all")
+                }
+            }
+            return out
+        }
+
+        private fun pictures(line: String): Int =
+            if (line.removePrefix("- ").replace(PICTURE, "").isBlank()) line.windowed(PICTURE.length).count { it == PICTURE } else 0
+
+        private fun lines(line: String): List<TextLine> {
             val number = numbered.find(line)
-            when {
+            return when {
                 line.startsWith("# ") -> listOf(TextLine(Kind.HEAD, line.drop(2)))
                 line.startsWith("- ") -> split(line.drop(2), Kind.ITEM, "•")
                 line.startsWith("☐ ") || line.startsWith("☑ ") -> split(line.drop(2), Kind.ITEM, line.take(1))

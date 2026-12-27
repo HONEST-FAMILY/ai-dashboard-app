@@ -98,6 +98,7 @@ class WorkMoves(
 )
 
 object Hue {
+    val Plate = Color(0x73000000)
     val GreenCard = Color(0xFF0D7A4E)
     val AmberCard = Color(0xFF8A5A00)
     val CoralCard = Color(0xFFA83C24)
@@ -383,7 +384,12 @@ private fun TransformingLazyColumnItemScope.WorkRow(
             ) { if (busy) AiMark() else CheckMark(first, tick.value, if (first) ground else Color(0xFF12161C)) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                if (item.project != null) ProjectLine(item.project, if (first) Hue.soft(tone) else tint(item.color))
+                if (first && item.project != null) {
+                    ProjectLine(item.project, tint(item.color), modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Hue.Plate).padding(horizontal = 7.dp, vertical = 2.dp))
+                    Spacer(Modifier.height(3.dp))
+                } else {
+                    ProjectLine(item.project, tint(item.color), none = if (first) Hue.soft(tone) else Ink.Faint)
+                }
                 Title(item.title, words(16.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = if (first) 3 else 2)
                 if (status != null || parts.isNotEmpty()) {
                     Spacer(Modifier.height(1.dp))
@@ -429,7 +435,7 @@ private fun TransformingLazyColumnItemScope.BusyRow(item: WorkItem, status: Stat
         AiMark(item.ai?.state == Ai.BOOK)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            if (item.project != null) ProjectLine(item.project, tint(item.color))
+            ProjectLine(item.project, tint(item.color))
             Title(item.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = 2)
             if (status != null) SubLine(status, emptyList(), null)
         }

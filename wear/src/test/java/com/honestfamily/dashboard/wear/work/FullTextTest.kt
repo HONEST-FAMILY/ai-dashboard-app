@@ -56,6 +56,14 @@ class FullTextTest {
     }
 
     @Test
+    fun countsPicturesInsteadOfShowingMarks() {
+        assertEquals(
+            listOf(TextLine(Kind.PLAIN, "글"), TextLine(Kind.PICTURE, "사진 4장은 폰에서 보여요", "4"), TextLine(Kind.PLAIN, "끝 [사진]")),
+            TextLine.of("글\n[사진]\n- [사진]\n[사진] [사진]\n끝 [사진]"),
+        )
+    }
+
+    @Test
     fun breaksLongTextAtSentenceEnds() {
         val sentence = "가".repeat(80) + "다."
         val lines = TextLine.of("- $sentence $sentence $sentence")

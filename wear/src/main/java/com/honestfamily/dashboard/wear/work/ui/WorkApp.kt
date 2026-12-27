@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -65,11 +68,11 @@ import com.honestfamily.dashboard.wear.workout.ui.Stage
 import com.honestfamily.dashboard.wear.workout.ui.WorkoutTheme
 import com.honestfamily.dashboard.wear.workout.ui.u
 import com.honestfamily.dashboard.wear.workout.ui.words
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 import kotlin.math.pow
+import kotlinx.coroutines.delay
 
 sealed interface Spot {
     data object Main : Spot
@@ -396,6 +399,9 @@ private fun Main(repo: WorkRepo, home: WorkHome, list: @Composable (WorkHome.Rea
 private fun BoxScope.PillLayer(pill: Pill?, undo: (String) -> Unit, close: () -> Unit, open: (Long) -> Unit) {
     var last by remember { mutableStateOf<Pill?>(null) }
     if (pill != null) last = pill
+    AnimatedVisibility(pill != null, Modifier.align(Alignment.BottomCenter), fadeIn(tween(120)), fadeOut(tween(160))) {
+        Box(Modifier.fillMaxWidth().height(u(92)).background(Brush.verticalGradient(0f to Ink.Ground.copy(alpha = 0f), 0.42f to Ink.Ground.copy(alpha = 0.92f), 1f to Ink.Ground)))
+    }
     AnimatedVisibility(
         visible = pill != null,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = u(15)),
