@@ -218,11 +218,13 @@ private fun Ring(elapsed: State<Long>, course: Course) {
 
 @Composable
 private fun Controls(scene: Scene?, held: Boolean, toggle: () -> Unit, back: () -> Unit, next: () -> Unit, stop: () -> Unit) {
+    val side = scene?.move?.side
+    val top = if (!held) 27 else if (side == null) 17 else 9
     Box(Modifier.fillMaxSize().background(Color(0xEE000000))) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.TopCenter).padding(top = u(if (held) 17 else 27)).width(u(132))) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.TopCenter).padding(top = u(top)).width(u(132))) {
             if (held) Say("멈춤", words(fixed(u(12)), FontWeight.Bold, Ink.Amber, line = 1.15f), lines = 1)
             Say(scene?.move?.name ?: "준비", words(fixed(u(15)), FontWeight.Bold, Ink.White, line = 1.2f), lines = 1)
-            if (scene?.move?.side != null) Say(scene.move.side, words(fixed(u(13)), FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
+            if (side != null) Say(side, words(fixed(u(13)), FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
         }
         Knob(41f, 98f, 25f, Ink.Track, "이전 동작", back) { Mark(R.drawable.ic_skip, Ink.White, u(26), Modifier.graphicsLayer { scaleX = -1f }) }
         Knob(96f, 98f, 29f, if (held) Mood.Card else Ink.White, if (held) "이어서 하기" else "멈추기", toggle) {
