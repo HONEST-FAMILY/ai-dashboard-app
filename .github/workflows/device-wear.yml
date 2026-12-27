@@ -135,7 +135,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME" out
           D=wearos_large_round; [ "${{ matrix.size }}" = 384 ] && D=wearos_small_round
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n w -k "$IMAGE" -d $D --force
-          printf 'hw.audioInput=no\nhw.audioOutput=yes\nhw.ramSize=2048\nhw.keyboard=no\nhw.rotaryInput=yes\nhw.mainKeys=yes\nhw.lcd.width=${{ matrix.size }}\nhw.lcd.height=${{ matrix.size }}\nhw.lcd.density=320\nhw.lcd.circular=true\ndisk.dataPartition.size=2G\n' >> "$ANDROID_AVD_HOME/w.avd/config.ini"
+          printf 'hw.audioInput=no\nhw.audioOutput=yes\nhw.ramSize=2048\nhw.keyboard=no\nhw.rotaryInput=yes\nhw.mainKeys=yes\nhw.lcd.width=${{ matrix.size }}\nhw.lcd.height=${{ matrix.size }}\nhw.lcd.density=${{ matrix.size == 480 && 340 || 320 }}\nhw.lcd.circular=true\ndisk.dataPartition.size=2G\n' >> "$ANDROID_AVD_HOME/w.avd/config.ini"
           [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
           adb start-server; ls "$HOME/.android"
           nohup "$ANDROID_HOME/emulator/emulator" -avd w -port 5554 -timezone Asia/Seoul -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 4 -audio none -grpc 8580 > out/emulator.log 2>&1 &
