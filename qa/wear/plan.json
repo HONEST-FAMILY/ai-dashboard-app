@@ -1,0 +1,15 @@
+{
+ "watch": [
+  {
+   "size": 454,
+   "part": "offline",
+   "os": "w6"
+  },
+  {
+   "size": 480,
+   "part": "offline",
+   "os": "w6"
+  }
+ ],
+ "release": []
+}
