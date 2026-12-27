@@ -28,7 +28,7 @@ class StepTest {
         assertEquals(listOf(Step.DONE, Step.SPEAK, Step.GO_ON), steps(after(Ai.DONE)))
         assertEquals(listOf(Step.GO_ON, Step.SPEAK, Step.DONE), steps(after(Ai.PART)))
         assertEquals(listOf(Step.GO_ON, Step.SPEAK, Step.DONE), steps(after(Ai.FAIL)))
-        assertEquals(listOf(Step.AGAIN, Step.SPEAK, Step.DONE), steps(after(Ai.STUCK)))
+        assertEquals(listOf(Step.PHONE, Step.AGAIN, Step.DONE), steps(after(Ai.STUCK)))
         assertEquals(listOf(Step.ANSWER, Step.DONE), steps(after(Ai.ASK)))
     }
 

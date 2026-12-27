@@ -46,7 +46,6 @@ import com.honestfamily.dashboard.wear.workout.ui.Page
 import com.honestfamily.dashboard.wear.workout.ui.Say
 import com.honestfamily.dashboard.wear.workout.ui.Title
 import com.honestfamily.dashboard.wear.workout.ui.body
-import com.honestfamily.dashboard.wear.workout.ui.drift
 import com.honestfamily.dashboard.wear.workout.ui.fits
 import com.honestfamily.dashboard.wear.workout.ui.head
 import com.honestfamily.dashboard.wear.workout.ui.rememberCalm
@@ -73,17 +72,14 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
     val line = ready.lineup
     val ai = item.ai
     val status = WorkText.status(item, ready.now, item.id in line.fresh)
-    val top = listOfNotNull(item.project, WorkText.day(item, line.today), WorkText.hours(item)).joinToString(" · ")
+    val top = (listOfNotNull(WorkText.day(item, line.today)) + WorkText.parts(item, ready.now)).joinToString(" · ")
     val here = item.date <= line.today && item.lastDay >= line.today
     val steps = Step.of(item, here)
     val tap = { act: () -> Unit -> { if (calm()) act() } }
     Page { spec ->
         item(key = "head") {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth().transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
-            ) {
-                if (top.isNotEmpty()) Say(top, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(17)), lines = 1)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                if (top.isNotEmpty()) Say(top, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(17)), lines = 2)
                 Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = if (top.isEmpty()) u(16) else u(7)), lines = 7)
                 if (status != null) Say(status.text, words(13.5.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
@@ -103,12 +99,13 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
             }
         }
         steps.forEachIndexed { at, step ->
-            val act = when (step) {
+            val act: () -> Unit = when (step) {
                 Step.DONE -> moves.done
                 Step.TODAY -> moves.today
                 Step.HAND -> moves.hand
                 Step.SPEAK, Step.ANSWER, Step.MORE -> moves.speak
                 Step.GO_ON, Step.AGAIN -> ({ moves.order(step.words!!) })
+                Step.PHONE -> ({ item.issue?.let(moves.phone) })
             }
             button(step.label, icon(step), if (at == 0) Ink.BlueCard else Ink.Card, if (at == 0) Ink.White else Ink.Main, spec, tap(act))
         }
@@ -124,7 +121,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
         if (item.date <= line.today) {
             item(key = "tomorrow") { MenuCard(R.drawable.ic_right, "내일로 미루기", null, spec, tap(moves.tomorrow)) }
         }
-        if (item.issue != null) {
+        if (item.issue != null && Step.PHONE !in steps) {
             item(key = "phone") { MenuCard(R.drawable.ic_phone, "폰에서 보기", null, spec, tap { moves.phone(item.issue) }) }
         }
     }
@@ -240,6 +237,7 @@ private fun icon(step: Step): Int = when (step) {
     Step.SPEAK, Step.ANSWER, Step.MORE, Step.HAND -> R.drawable.ic_mic
     Step.GO_ON, Step.AGAIN -> R.drawable.ic_play
     Step.TODAY -> R.drawable.ic_plus
+    Step.PHONE -> R.drawable.ic_phone
 }
 
 private val MARK = 20.dp

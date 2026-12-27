@@ -63,8 +63,8 @@ class WorkTextTest {
         assertEquals(said(Tone.WARN, "지금 · 오후 3:00~4:00", "지금 · 오후 3:00", "지금"), status(item, at = at(15, 10)))
         assertEquals(said(Tone.WARN, "지금 · 오후 3:00", "지금"), status(work(1, start = 900), at = at(15, 10)))
         assertNull(status(item, at = at(13)))
-        assertEquals(listOf("오후 3:00~4:00", "가나다"), WorkText.parts(item, at(13), true))
-        assertEquals(listOf("가나다"), WorkText.parts(item, at(15, 10), true))
+        assertEquals(listOf("오후 3:00~4:00", "가나다"), WorkText.parts(item, at(13)))
+        assertEquals(listOf("가나다"), WorkText.parts(item, at(15, 10)))
     }
 
     @Test
