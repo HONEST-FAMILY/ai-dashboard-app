@@ -17,7 +17,7 @@ class WorkOpTest {
     fun finishingMovesTheRowToTheFinishedList() {
         val b = board(work(1), work(2)).with(op(WorkOp.DONE, 1))
         assertEquals(listOf(2L), b.items.map { it.id })
-        assertEquals(DoneItem(1, "일 1", "가나다", now, work(1)), b.done.single())
+        assertEquals(DoneItem(1, "일 1", "가나다", now, work(1), "#2563EB"), b.done.single())
         assertEquals(b, b.with(op(WorkOp.DONE, 1)))
     }
 

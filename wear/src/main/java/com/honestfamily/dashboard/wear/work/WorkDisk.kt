@@ -25,6 +25,12 @@ class WorkDisk(context: Context) {
         }
     }
 
+    fun texts(): WorkTexts = WorkTexts.of(parseObject(read(TEXTS)))
+
+    fun texts(texts: WorkTexts) {
+        pool.execute { write(TEXTS, texts.toJson().toString()) }
+    }
+
     fun board(board: WorkBoard, at: Long) {
         pool.execute { write(BOARD, JSONObject().put("at", at).put("board", board.toJson()).toString()) }
     }
@@ -52,5 +58,6 @@ class WorkDisk(context: Context) {
     private companion object {
         const val SAVED = "saved.json"
         const val BOARD = "board.json"
+        const val TEXTS = "texts.json"
     }
 }

@@ -21,6 +21,7 @@ object WorkFace {
                 line = WorkText.brief(first, now, first.id in line.fresh) ?: busy ?: "",
                 share = line.share,
                 big = false,
+                name = first.project.orEmpty(),
             )
         }
         if (busy != null) return TileFace(NAME, "지금 할 일은 없어요", busy, line.share, big = false)

@@ -17,6 +17,10 @@ data class Lineup(
 
     fun item(id: Long): WorkItem? = all.find { it.id == id }
 
+    fun sheet(id: Long): Sheet? =
+        item(id)?.let { Sheet(it.title, it.project, it.color, it.note, it.rev) }
+            ?: done.find { it.id == id }?.let { Sheet(it.title, it.project, it.color, it.was?.note, it.rev) }
+
     companion object {
         const val FRESH_MS = 16L * 60 * 60 * 1000
         const val SOON_MIN = 10
