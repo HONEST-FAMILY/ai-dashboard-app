@@ -437,6 +437,7 @@ def rested():
     volume(9)
     for _ in range(4):
         begin(extra="--es course full")
+        marked(0, 12)
         plan = PLAN[0]["moves"]
         go_to(plan, 20)
         control("toggle")
