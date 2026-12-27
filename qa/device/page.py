@@ -17,6 +17,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             b = json.dumps(LOG, ensure_ascii=False).encode()
             self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
             return
+        if u.path == "/" and "guide" not in u.query and os.environ.get("MODE") == "guide":
+            self.send_response(302); self.send_header("location", "/?guide"); self.end_headers()
+            return
         if not os.path.exists(ROOT + u.path) or u.path == "/":
             self.path = "/index.html"
         super().do_GET()

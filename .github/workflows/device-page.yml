@@ -14,10 +14,12 @@ jobs:
     timeout-minutes: 45
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
+      MODE: ${{ matrix.mode }}
     strategy:
       fail-fast: false
       matrix:
         api: ['37.0', '36']
+        mode: [plain, guide]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -60,6 +62,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: page-${{ matrix.api }}
+          name: page-${{ matrix.api }}-${{ matrix.mode }}
           path: out
           retention-days: 3

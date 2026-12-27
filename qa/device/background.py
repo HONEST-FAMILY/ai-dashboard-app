@@ -28,59 +28,102 @@ def beeps(seconds, name):
     return len(got)
 
 
+MODE = os.environ.get("MODE", "plain")
+
+
+def wake_up():
+    shell("input keyevent 224; wm dismiss-keyguard")
+    time.sleep(1.5)
+
+
+def wakefulness():
+    return re.search(r"mWakefulness=\w+", shell("dumpsys power"))[0]
+
+
+def mine():
+    return [n for n in notices() if n["channel"] == "stretch_run"]
+
+
+def press_notice(word):
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2.5)
+    n = center(word)
+    shot("shade_" + ("toggle" if word != "끝내기" else "end"))
+    done = tap(n) if n else False
+    time.sleep(1)
+    shell("cmd statusbar collapse")
+    return done
+
+
 check("부팅", boot_wait(), shell("getprop ro.build.version.release"))
+shell("svc power stayon true; settings put system screen_off_timeout 1800000; locksettings set-disabled true")
 adb("reverse", "tcp:3919", "tcp:3919")
 info("설치", adb("install", "-r", "-g", "app.apk", timeout=240)[-200:])
 shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
 shell("cmd media_session volume --stream 3 --set 12")
-shell("settings put system screen_off_timeout 15000; svc power stayon false; locksettings set-disabled false")
+wake_up()
 shell(f"am start -W -n {APP}/.MainActivity")
 until(lambda: said("open"), 60, 1)
-time.sleep(3)
+time.sleep(4)
 info("브라우저", [x[1] for x in said("open")][:1])
+wake_up()
 shot("01_page")
-n = center("start audio")
-info("단추", n)
-tap(n) if n else shell("input tap 540 600")
-time.sleep(3)
+shell("input tap 540 520")
+until(lambda: said("playing"), 12, 0.5)
 check("누르면 소리가 시작됨", said("playing"), [x[1] for x in heard_web()][-6:])
-check("화면이 켜져 있을 때 소리", beeps(12, "화면 켜짐") >= 10)
-for _ in range(4):
-    time.sleep(8)
-info("40초 뒤 화면(화면 꺼짐 시간 15초, 소리만)", re.search(r"mWakefulness=\w+", shell("dumpsys power"))[0])
-shell("input keyevent 224; wm dismiss-keyguard")
-time.sleep(2)
-n = center("wake lock")
-tap(n) if n else shell("input tap 540 1500")
-time.sleep(2)
-info("화면 켜 두기 요청", [x[1] for x in said("wakeLock")])
-for _ in range(4):
-    time.sleep(8)
-info("화면 켜 두기를 부탁한 뒤 34초", re.search(r"mWakefulness=\w+", shell("dumpsys power"))[0])
-info("잠금 목록", [l.strip()[:150] for l in shell("dumpsys power").splitlines() if "WAKE_LOCK" in l][:8])
+check("화면이 켜져 있을 때 소리", beeps(8, "화면 켜짐") >= 6)
+if MODE == "guide":
+    info("알림", mine())
+    check("진행 알림에 멈추기와 끝내기", len(mine()) == 1 and actions(1781) == ["멈추기", "끝내기"], actions(1781))
+    s = shell(f"dumpsys activity services {APP}")
+    check("뒤에서도 도는 서비스", "StretchGuide" in s and "isForeground=true" in s[s.find("StretchGuide"):], re.findall(r"types=\S+", s)[:3])
+shell("svc power stayon false; settings put system screen_off_timeout 15000")
+time.sleep(27)
+info("27초 뒤 화면(화면 꺼짐 시간 15초, 소리만)", wakefulness())
+if MODE == "plain":
+    wake_up()
+    shell("input tap 540 1300")
+    time.sleep(2)
+    info("화면 켜 두기 요청", [x[1] for x in said("wakeLock")])
+    time.sleep(27)
+    check("화면 켜 두기를 부탁하면 꺼지지 않음", "Awake" in wakefulness(), wakefulness())
 shell("input keyevent 223")
 time.sleep(2)
-info("화면을 끈 뒤", [re.search(r"mWakefulness=\w+", shell("dumpsys power"))[0], [x[1] for x in heard_web()][-4:]])
-a = beeps(20, "화면 끄고 바로 20초")
-time.sleep(40)
-b = beeps(20, "화면 끄고 1분 뒤 20초")
-time.sleep(60)
-c = beeps(20, "화면 끄고 2분 반 뒤 20초")
-check("화면을 꺼도 소리가 이어짐", min(a, b, c) >= 17, [a, b, c])
+info("화면을 끈 뒤", [wakefulness(), [x[1] for x in heard_web()][-4:]])
+a = beeps(15, "화면 끄고 바로 15초")
+time.sleep(45)
+b = beeps(15, "화면 끄고 1분 뒤 15초")
+time.sleep(50)
+c = beeps(15, "화면 끄고 2분 뒤 15초")
+check("화면을 꺼도 소리가 이어짐", min(a, b, c) >= 13, [a, b, c])
 shell("dumpsys battery unplug; dumpsys deviceidle force-idle")
-time.sleep(10)
-d = beeps(20, "깊은 잠 상태 20초")
+time.sleep(8)
+d = beeps(15, "깊은 잠 상태 15초")
 info("깊은 잠", [shell("dumpsys deviceidle get deep"), d])
+if MODE == "guide":
+    check("깊은 잠에서도 소리가 이어짐", d >= 13, d)
+    first = mine()
+    time.sleep(17)
+    check("화면이 꺼져도 알림의 동작 이름이 바뀜", first and mine() and first[0]["title"] != mine()[0]["title"], [first, mine()])
 shell("dumpsys deviceidle unforce; dumpsys battery reset")
-shell("input keyevent 224; wm dismiss-keyguard")
-time.sleep(2)
+shell("svc power stayon true; settings put system screen_off_timeout 1800000")
+wake_up()
 shell("input keyevent 3")
 time.sleep(3)
-e = beeps(20, "홈으로 나간 뒤 20초")
+e = beeps(15, "홈으로 나간 뒤 15초")
 time.sleep(40)
-f = beeps(20, "홈으로 나가고 1분 뒤 20초")
-check("다른 화면으로 가도 소리가 이어짐", min(e, f) >= 17, [e, f])
+f = beeps(15, "홈으로 나가고 1분 뒤 15초")
+check("다른 화면으로 가도 소리가 이어짐", min(e, f) >= 13, [e, f])
+if MODE == "guide":
+    check("알림에서 멈추기", press_notice("멈추기") and until(lambda: "멈춤" in (mine() or [{"title": ""}])[0]["title"], 6, 0.5), [mine(), [x[1] for x in heard_web()][-4:]])
+    check("멈추면 조용함", beeps(6, "멈춘 뒤 6초") == 0)
+    check("알림에서 이어서", press_notice("이어서") and until(lambda: mine() and "멈춤" not in mine()[0]["title"], 6, 0.5), [mine(), [x[1] for x in heard_web()][-4:]])
+    check("이어서 하면 다시 소리", beeps(8, "이어서 한 뒤 8초") >= 6)
+    check("알림에서 끝내기", press_notice("끝내기") and until(lambda: not mine(), 6, 0.5), mine())
+    s = shell(f"dumpsys activity services {APP}")
+    check("끝내면 서비스도 사라짐", "StretchGuide" not in s, s[:300])
+    check("끝내면 조용함", beeps(5, "끝낸 뒤 5초") == 0)
 info("소리 기록", [l.strip()[:200] for l in shell("dumpsys audio").splitlines() if "mute" in l.lower() and "honest" in l.lower()][:8])
-info("페이지가 남긴 말", [x[1] for x in heard_web()][-14:])
-info("시스템이 남긴 말", [l[:220] for l in shell("logcat -d").splitlines() if re.search(r"(?i)hardening|background.*(audio|playback)|AudioHardening|audio.*muted", l)][-12:])
+info("페이지가 남긴 말", [x[1] for x in heard_web() if not x[1].startswith("at ")][-24:])
+info("시스템이 남긴 말", [l[:220] for l in shell("logcat -d").splitlines() if re.search(r"(?i)hardening|background.*(audio|playback)|audio.*muted|FATAL EXCEPTION|ForegroundServiceStart", l)][-12:])
 finish()
