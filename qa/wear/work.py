@@ -386,7 +386,7 @@ def trouble():
     open_work()
     time.sleep(3)
     shot(P + "42_server_error")
-    check(P + "서버가 안 될 때 안내", find("업무를 못 불러왔어요"), texts())
+    check(P + "서버가 안 될 때 안내", find("못 불러왔어요"), texts())
     ctl(fault="none")
     press("다시 시도")
     check(P + "다시 시도하면 목록", wait_text("남은 6개"), texts())
@@ -464,6 +464,14 @@ def tell(action, extra=""):
     return shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
 
 
+def alerts():
+    said = shell("logcat -b events -d -s notification_alert:V notification_enqueue:V | tail -5", 30)
+    raw = shell("dumpsys vibrator_manager", 60)
+    recent = [line.strip()[:420] for line in raw.splitlines() if re.search(r"\d\d:\d\d:\d\d", line)][-5:]
+    zen = shell("settings get global zen_mode; cmd audio get-ringer-mode 2>/dev/null; settings get global theater_mode_on")
+    return [said[-1200:], recent, zen.split()]
+
+
 def alarm():
     raw = shell("dumpsys alarm", 60)
     m = re.search(r"tag=\*walarm\*:" + re.escape(LOOK) + r".*?(?=\n\s*(?:ELAPSED|RTC)|\Z)", raw, re.S)
@@ -484,25 +492,20 @@ def closed():
     check("닫아 둬도 AI가 끝내면 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
     raw, felt = buzzes()
     info("진동", felt[-2:])
+    info("알림 진동 기록", alerts())
     time.sleep(1)
     shot("50_notice_face")
     swipe(96, 180, 96, 30, 300)
     time.sleep(2)
     shot("51_notice_tray")
-    info("알림 창", texts())
-    n = find(E)
-    if n:
-        poke(*middle(n))
-        time.sleep(2)
-        shot("52_notice_open")
-        info("알림을 연 화면", texts())
-        if check("알림에 말로 시키기가 있음", scroll_to("말로 시키기"), texts()):
-            shot("52_notice_actions")
-            press("말로 시키기")
-            write("check", "notice")
-            check("알림에서 바로 말로 시킬 수 있음", until(lambda: [p["text"].lower() for p in posts("order") if p["id"] == 5] == ["check"], 25, 1), [posts(), top(), texts()[:8]])
-            check("시킨 뒤 알림은 사라짐", until(lambda: not notice_of(E), 10, 1), notices())
-            shot("52_notice_after")
+    seen = texts()
+    info("알림 창", seen)
+    if check("알림에서 완료와 말하기가 바로 보임", "완료" in seen and any("Voice" in t or "음성" in t for t in seen), seen):
+        press("Keyboard input" if "Keyboard input" in seen else "키보드 입력")
+        write("check", "notice")
+        shot("52_notice_said")
+        check("알림에서 바로 시킬 수 있음", until(lambda: [p["text"].lower() for p in posts("order") if p["id"] == 5] == ["check"], 25, 1), [posts(), top(), texts()[:8]])
+        check("시킨 뒤 알림은 사라짐", until(lambda: not notice_of(E), 10, 1), notices())
     home()
     time.sleep(1)
 
@@ -514,6 +517,7 @@ def answer_from_notice():
     ctl(work={"id": 5, "end": "part", "more": {"summary": "오류 두 개 중 하나를 고쳤습니다."}})
     info("확인 시킴", tell("LOOK")[-200:])
     found = until(lambda: notice_of(E), 30, 2)
+    info("알림 진동 기록", alerts())
     check("덜 끝난 것은 그렇게 알림", found and "덜 끝냈어요" in found["text"], [found, notices()])
     tell("LOOK")
     time.sleep(3)
@@ -546,7 +550,8 @@ def told_or_off():
     ctl(work={"id": 4, "end": "done", "more": {"told": True}})
     tell("LOOK")
     time.sleep(5)
-    check("슬랙으로 이미 알린 것은 다시 알리지 않음", not notice_of(D), notices())
+    found = until(lambda: notice_of(D), 20, 2)
+    check("슬랙으로 이미 알린 것은 진동 없이 남김", found and found["channel"] == "work_quiet", [found, notices()])
     stop()
     put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True, "notice": False}))
     open_work()
