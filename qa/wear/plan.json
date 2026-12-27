@@ -9,6 +9,21 @@
    "size": 454,
    "part": "work-a4",
    "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-b3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-b3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c1",
+   "os": "w6"
   }
  ],
  "release": [
