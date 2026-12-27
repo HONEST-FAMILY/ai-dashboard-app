@@ -94,14 +94,15 @@ def button(text, tries=9):
     return False
 
 
-def walk(name=None, turns=5):
-    out = []
+def walk(name=None, turns=9):
+    out, still = [], 0
     for i in range(turns):
         got = texts()
-        fresh_ = [t for t in got if t not in out]
-        if i and not fresh_:
+        new = [t for t in got if t not in out]
+        still = 0 if new else still + 1
+        if still > 1:
             break
-        out += fresh_
+        out += new
         if name:
             shot(f"{P}{name}_{i + 1}")
         swipe(96, 140, 96, 62, 400)
@@ -205,11 +206,11 @@ def back_and_forth():
     seen = texts()
     check(P + "다 됐다고 적힘", any("다 됐어요" in t for t in seen), seen)
     raw, after = buzzes()
-    check(P + "그때 진동", after and after[-1:] != before[-1:], [before[-1:], after[-1:]])
+    check(P + "그때 진동", after and after[-1:] != before[-1:] and "ignored" not in after[-1][1], [before[-1:], after[-1:]])
     time.sleep(5)
     open_row(A)
     shot(P + "14_review")
-    seen = walk("15_review", 4)
+    seen = walk("15_review", 7)
     check(P + "AI 보고 요약이 보임", any("첫 화면 사진 세 장" in t for t in seen), seen)
     check(P + "완료, 말로 시키기, 마저 해", all(t in seen for t in ("완료", "말로 시키기", "마저 해")), seen)
     to_top()
@@ -295,8 +296,8 @@ def side():
     press_row("끝낸 일")
     time.sleep(1.2)
     shot(P + "27_finished")
-    check(P + "끝낸 일 목록", find(A), texts())
-    press(A)
+    check(P + "끝낸 일 목록", find("가을 신상품"), texts())
+    press("가을 신상품")
     check(P + "끝낸 일을 누르면 다시 할 일로", until(lambda: not item(1)["done"], 15, 0.5), posts("undo"))
     back_swipe()
     to_top()
@@ -335,7 +336,7 @@ def states():
     shot(P + "32_states")
     seen = rows()
     check(P + "방금 끝난 일이 새것부터 위로", seen[:2] == ["로고 파일 정리", A], seen)
-    info("상태 화면", walk("33_states", 8))
+    info("상태 화면", walk("33_states", 11))
     pages = {
         "34_part": (B, ("마저 해", "말로 시키기", "완료")),
         "35_fail": (D, ("마저 해", "말로 시키기", "완료")),
@@ -346,7 +347,7 @@ def states():
     for name, (text, wanted) in pages.items():
         begin("states")
         if check(P + f"{text} 열기", open_row(text, 24), texts()):
-            seen = walk(name, 4)
+            seen = walk(name, 8)
             check(P + f"{text}의 단추", all(t in seen for t in wanted), seen)
 
 
@@ -430,7 +431,7 @@ def notice_of(text):
 
 
 def tell(action, extra=""):
-    return shell(f"run-as {PKG} am broadcast -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
+    return shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
 
 
 def alarm():
