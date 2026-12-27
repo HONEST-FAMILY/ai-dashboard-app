@@ -56,6 +56,7 @@ def twice():
 
 
 def work_too():
+    ctl(work={"reset": "day"})
     shell(f"am start -W -n {PKG}/com.honestfamily.dashboard.wear.WatchActivity")
     check("줄인 앱에서도 업무 목록", wait_text("남은 6개", 25), texts())
     shot("r04_work")
