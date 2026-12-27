@@ -99,8 +99,10 @@ class Desk {
         quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + ms)
     }
 
+    val picking: Spot.Pick? get() = nav.places.firstNotNullOfOrNull { it as? Spot.Pick }
+
     fun home() {
-        val pick = nav.places.firstOrNull { it is Spot.Pick }
+        val pick = picking
         if (pick == null) nav.home() else while (nav.top != pick) nav.back()
     }
 
@@ -135,7 +137,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
     val home by repo.home.collectAsState()
     val link by repo.link.collectAsState()
     val pill by repo.pill.collectAsState()
-    val note by repo.note.collectAsState()
+    val lost by repo.lost.collectAsState()
     val options by repo.prefs.options.collectAsState()
     val nav = desk.nav
     val ready = home as? WorkHome.Ready
@@ -145,8 +147,8 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
     LaunchedEffect(ready != null, options.asked) {
         if (ready != null && !options.asked && !hands.allowed()) nav.open(Spot.Ask)
     }
-    BackHandler(enabled = nav.under != null || note != null) {
-        if (note != null) repo.clearNote() else nav.back()
+    BackHandler(enabled = nav.under != null || lost.isNotEmpty()) {
+        if (lost.isNotEmpty()) repo.clearLost() else nav.back()
     }
 
     val finish: (WorkItem) -> Unit = { item ->
@@ -292,8 +294,8 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                     }
                 }
             }
-            note?.let { text ->
-                Box(Modifier.fillMaxSize().background(Ink.Ground)) { MessagePage("안 됐어요", text, "알겠어요", onAction = repo::clearNote) }
+            if (lost.isNotEmpty()) {
+                Box(Modifier.fillMaxSize().background(Ink.Ground)) { LostPage(lost, repo::clearLost) }
             }
             var shield by remember { mutableStateOf(false) }
             LaunchedEffect(desk.dark) {
