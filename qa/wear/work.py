@@ -641,16 +641,25 @@ def refused():
     check("닫아 둔 채 거절되면 알림으로 알려 줌", found and E in found["text"], notices())
     open_work()
     check("열면 까닭이 보임", wait_text("지워졌거나", 10), texts())
-    check("열면 그 알림은 정리됨", not notices(), notices())
+    press("알겠어요")
+    check("알겠다고 하면 그 알림도 정리됨", until(lambda: not notices(), 8, 1), notices())
 
 
 def dim():
     dream(True)
     begin()
+    circle = middle(find(A + " 완료"))
     sleep_key()
     time.sleep(4)
     shot("57_dim")
     check("어두워져도 업무가 떠 있음", awake() != "Awake" and top() == "WatchActivity", [awake(), top()])
+    poke(*circle)
+    time.sleep(7)
+    info("어두울 때 누른 뒤", awake())
+    check("어두울 때 눌러도 뒤에 있는 단추는 안 눌림", not posts() and not item(1)["done"], posts())
+    if awake() == "Awake":
+        sleep_key()
+        time.sleep(4)
     if api() >= 36:
         ctl(work={"id": 5, "end": "done"})
         tell("LOOK")
