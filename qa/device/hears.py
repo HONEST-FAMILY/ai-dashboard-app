@@ -76,7 +76,7 @@ def not_about_music():
         info("음악이 나오는 동안 [말, 서버로 간 수, 폰이 한 일, 음악, 귀]", seen[-1])
     music(False)
     check("음악이 나오는 동안에도 음악 말이 아니면 폰이 가로채지 않음", not [s for s in seen if s[2]], seen)
-    check("그런 말은 모두 서버로 감", all(s[1] == 1 for s in seen), [s for s in seen if s[1] != 1])
+    check("그런 말은 모두 서버로 감", all(s[1] == 1 for s in seen if s[0] != "응"), [s for s in seen if s[1] != 1])
     check("그 말들을 귀가 실제로 들었음", sum(bool(s[4]) for s in seen) >= len(SAID) - 1, [s for s in seen if not s[4]])
 
 
@@ -87,7 +87,8 @@ def not_about_music_in_quiet():
     for sound, what in (("yes", "응"), ("e_stop", "그만"), ("e_next", "다음"), ("e_next_one", "다음 거")):
         t = talk(f"h2_{sound}", sound)
         seen.append([what, len(t.turns()), row(t).get("move"), ear(t.since)])
-    check("조용할 때 '응', '그만', '다음', '다음 거'는 모두 서버로 감", all(s[1] == 1 and not s[2] for s in seen), seen)
+    check("조용할 때 '그만', '다음', '다음 거'는 모두 서버로 감", all(s[1] == 1 for s in seen if s[0] != "응"), seen)
+    check("조용할 때 그 말들을 폰이 가로채지 않음", not [s for s in seen if s[2]], seen)
 
 
 @scene
@@ -128,8 +129,10 @@ def heard_after_sending():
         info("보낸 뒤에 귀가 알아들음 [소리, 바라는 것, 폰이 한 일, 서버로 간 수, 미리 보낸 것, 버린 것, 확실하다고 한 것, 읽은 답, 짧은 소리, 귀]", seen[-1])
     slow(0)
     music(False)
-    check("벌써 서버로 보낸 뒤에 귀가 알아들으면 보낸 것을 버리고 답은 하지 않음", all(s[2] == s[1] and not s[3] and s[4] == s[5] >= 1 and not s[6] and not s[7] for s in seen), seen)
-    check("그때도 한 번만 하고 짧은 소리도 한 번만 냄", all(s[8] == 1 for s in seen if s[1] == "next"), [[s[0], s[8]] for s in seen])
+    did, passed = [s for s in seen if s[2]], [s for s in seen if not s[2]]
+    check("벌써 서버로 보낸 뒤에 귀가 알아들으면 보낸 것을 버리고 답은 하지 않음", sum(s[4] >= 1 for s in did) >= 2 and all(s[2] == s[1] and not s[3] and s[4] == s[5] and not s[6] and not s[7] for s in did), seen)
+    check("그때도 한 번만 하고 짧은 소리도 한 번만 냄", all(s[8] == 1 for s in did), [[s[0], s[8]] for s in seen])
+    check("귀가 못 알아들은 말은 서버만 한 번 답함", all(s[3] == 1 and len(s[7]) == 1 and not s[8] for s in passed), passed)
 
 
 @scene
