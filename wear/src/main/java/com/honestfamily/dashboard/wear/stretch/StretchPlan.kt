@@ -30,7 +30,7 @@ data class Course(val key: String, val name: String, val about: String, val move
         listOf(Mark(starts[i], i, -1, move.clip)) + move.beats.mapIndexed { b, beat -> Mark(starts[i] + beat.at, i, b, beat.clip) }
     } + Mark(total, moves.size, -1, null)
 
-    val clips: Set<String> get() = marks.mapNotNull { it.clip }.toSet()
+    fun clips(from: Long = 0): Set<String> = (marks.filter { it.at > from } + marks).mapNotNull { it.clip }.toSet()
 
     fun after(elapsed: Long): Mark? = marks.firstOrNull { it.at > elapsed }
 

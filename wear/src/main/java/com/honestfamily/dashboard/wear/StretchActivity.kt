@@ -46,6 +46,11 @@ class StretchActivity : ComponentActivity() {
         if (savedInstanceState == null) begin(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        repo.tidy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -55,6 +60,8 @@ class StretchActivity : ComponentActivity() {
     private fun begin(intent: Intent) {
         val course = intent.getStringExtra(COURSE) ?: return
         intent.removeExtra(COURSE)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        repo.tidy()
         if (repo.run.value == null) repo.start(course)
     }
 

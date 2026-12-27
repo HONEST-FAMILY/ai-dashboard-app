@@ -27,7 +27,7 @@ class StretchRepo private constructor(private val app: Context) {
         store.run?.let { kept ->
             val now = Now.moment(app)
             val course = course(kept.course)
-            if (course == null || kept.elapsed(now) !in 0 until course.total || now.wall - (kept.heldSince ?: now.wall) > HOLD_MS) {
+            if (course == null || kept.elapsed(now) !in 0 until course.total || kept.forgotten(now)) {
                 store.run = null
             } else {
                 runState.value = kept
@@ -39,10 +39,15 @@ class StretchRepo private constructor(private val app: Context) {
 
     fun course(key: String): Course? = courses.find { it.key == key }
 
+    fun tidy() {
+        if (runState.value?.forgotten(Now.moment(app)) == true) keep(null)
+    }
+
     fun start(key: String) {
         val course = course(key) ?: return
         doneState.value = null
         keep(StretchRun.start(key, Now.moment(app)))
+        ticker.touch()
         ticker.go(runState.value!!, course, StretchTicker.Cue.START)
         StretchService.start(app)
     }
@@ -98,8 +103,6 @@ class StretchRepo private constructor(private val app: Context) {
     }
 
     companion object {
-        const val HOLD_MS = 30L * 60 * 1000
-
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var one: StretchRepo? = null
