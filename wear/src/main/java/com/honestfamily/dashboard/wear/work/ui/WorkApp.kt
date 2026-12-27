@@ -66,6 +66,7 @@ import com.honestfamily.dashboard.wear.workout.ui.words
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
 
 sealed interface Spot {
     data object Main : Spot
@@ -312,7 +313,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
 private const val WAKE_MS = 450L
 
 private fun Modifier.veil(): Modifier = drawWithCache {
-    val end = size.height * 0.125f
+    val end = ceil(size.height * 0.125f)
     val fade = Brush.verticalGradient(
         0f to Ink.Ground,
         0.4f to Ink.Ground.copy(alpha = 0.94f),
