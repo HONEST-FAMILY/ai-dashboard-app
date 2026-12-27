@@ -110,6 +110,20 @@ def walk(name=None, turns=9):
     return out
 
 
+def hold(text, tries=14, side=0.62):
+    n = scroll_to(text, tries)
+    if not n:
+        return False
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n["bounds"]))
+    poke(x1 + (x2 - x1) * side, (y1 + y2) // 2, 900)
+    time.sleep(1.2)
+    return True
+
+
+def asked():
+    return [r["p"] for r in mlog() if "/work/today/texts" in r["p"]]
+
+
 def leave(name, sign="남은"):
     back_swipe()
     check(P + f"{name}에서 오른쪽으로 밀면 돌아감", find(sign), texts())
@@ -144,6 +158,7 @@ def first():
     shot(P + "02_list")
     seen = nodes()
     check(P + "첫 줄은 오늘 첫 일", rows(seen)[:1] == [A], [rows(seen), [label(n) for n in seen if label(n)]])
+    check(P + "제목 위에 프로젝트 이름", find("꽃집 쇼핑몰, " + A, all_nodes=seen) or find("꽃집 쇼핑몰", False, seen), [label(n) for n in seen if label(n)])
 
 
 def look():
@@ -164,6 +179,7 @@ def look():
     check(P + "AI가 하는 일은 아래에 따로", scroll_to("AI에게 맡긴 일 1개", 14) and scroll_to(E), texts())
     seen = texts()
     check(P + "AI 줄에 걸린 시간", any("18분째" in t or "19분째" in t for t in seen), seen)
+    check(P + "AI 줄에도 프로젝트 이름", any("수영 강습 예약" in t for t in seen), seen)
     n = bottom("밀린 일")
     check(P + "밀린 일 2개", n and "2개" in label(n), n and label(n))
     n = bottom("내일 할 일")
@@ -206,6 +222,7 @@ def back_and_forth():
     shot(P + "13_ai_ended")
     seen = texts()
     check(P + "AI가 다 했다고 적힘", any("AI가 다 했어요" in t for t in seen), seen)
+    check(P + "AI가 끝낸 줄에도 프로젝트 이름이 남음", any("꽃집 쇼핑몰" in t for t in seen), seen)
     check(P + "올라온 일이 가려지지 않고 맨 위부터 보임", any("남은 5개" in t for t in seen), seen)
     raw, after = buzzes()
     new = [r for r in after if r not in before]
@@ -255,7 +272,7 @@ def moves():
     open_row(D)
     shot(P + "22_note_page")
     seen = walk("22_note", 8)
-    check(P + "메모가 있으면 메모라고 적힘", "메모" in seen and any("여름 사진은 빼고" in t for t in seen), seen)
+    check(P + "적어 둔 것이 있으면 본문이라고 적힘", "본문" in seen and any("여름 사진은 빼고" in t for t in seen), seen)
     back_swipe()
     to_top()
     open_row(C)
@@ -282,6 +299,88 @@ def moves():
     button("폰에서 보기")
     check(P + "폰이 없으면 없다고 알려 줌", wait_text("폰이 연결돼 있지 않아요", 12), texts())
     shot(P + "23_no_phone")
+
+
+def reading():
+    begin()
+    check(P + "본문은 미리 받아 둠", until(asked, 10, 0.5), asked())
+    hold(D)
+    shot(P + "60_read")
+    seen = texts()
+    check(P + "줄을 꾹 누르면 프로젝트와 제목과 본문", "본문" in seen and "우리 회사 홈페이지" in seen and any("홈페이지 첫 화면에" in t for t in seen), seen)
+    seen = walk("61_read", 14)
+    check(P + "본문이 끝까지 다 보임", all(any(w in t for t in seen) for w in ("고를 사진", "대표 사진 먼저 정하기", "3.", "허락을 받은 것만", "새로 찍을 때는", "여기가 본문의 마지막 줄")), seen)
+    check(P + "본문 아래에 완료와 말로 시키기와 폰에서 보기", all(t in seen for t in ("완료", "말로 시키기", "폰에서 보기")), seen)
+    leave("본문")
+    to_top()
+    hold(A, side=0.1)
+    ring_node = find(A + " 완료")
+    if ring_node:
+        poke(*middle(ring_node), 900)
+        time.sleep(1.2)
+    seen = texts()
+    check(P + "동그라미를 꾹 눌러도 본문이 열리고 완료되지 않음", any("신상품 세 가지" in t for t in seen) and not posts(), [seen, posts()])
+    back_swipe()
+    hold(E)
+    seen = texts()
+    check(P + "AI가 하는 일도 꾹 누르면 본문", any("번호를 넣으면 멈춥니다" in t for t in seen), seen)
+    back_swipe()
+    to_top()
+    hold(C)
+    seen = texts()
+    shot(P + "62_nothing")
+    check(P + "적어 둔 것이 없으면 없다고 나옴", any("적어 둔 내용이 없어요" in t for t in seen), seen)
+    button("완료")
+    time.sleep(1)
+    check(P + "본문 화면에서 완료하면 목록으로", find("남은") and until(lambda: item(3)["done"], 15, 0.5), [texts(), posts()])
+    time.sleep(5)
+    bottom("끝낸 일")
+    press_row("끝낸 일")
+    time.sleep(1.2)
+    hold(C, 6)
+    seen = texts()
+    check(P + "끝낸 일도 꾹 누르면 내용", any(C in t for t in seen) and any("적어 둔 내용이 없어요" in t for t in seen) and "다시 할 일로" in seen, seen)
+
+
+def reports():
+    begin("states")
+    open_row(A)
+    seen = walk("63_page", 9)
+    check(P + "일 화면에 AI 보고와 본문이 함께", any("AI 보고 전부 보기" in t for t in seen) and any("본문 전부 보기" in t for t in seen), seen)
+    to_top()
+    button("AI 보고 전부 보기")
+    time.sleep(1.2)
+    shot(P + "64_report")
+    seen = walk("65_report", 14)
+    check(P + "AI 보고가 끝까지 보이고 본문도 이어짐", all(any(w in t for t in seen) for w in ("AI 보고 ·", "글자 크기 키움", "여기가 보고의 마지막 줄", "신상품 세 가지")), seen)
+    back_swipe()
+    button("본문 전부 보기")
+    time.sleep(1.2)
+    seen = texts()
+    check(P + "본문 전부 보기는 본문부터", "본문" in seen, seen)
+    begin()
+    until(asked, 10, 0.5)
+    time.sleep(1.5)
+    flight(True)
+    hold(D)
+    seen = walk("66_offline", 14)
+    check(P + "인터넷이 없어도 본문 전부", any("여기가 본문의 마지막 줄" in t for t in seen), seen)
+    begin(start=False)
+    ctl(fault="500", faultPath="texts")
+    open_work()
+    time.sleep(3)
+    hold(D)
+    shot(P + "67_failed")
+    seen = walk(None, 9)
+    check(P + "본문을 못 받으면 앞부분과 안내", any("여름 사진은 빼고" in t for t in seen) and any("전부 못 불러왔어요" in t for t in seen), seen)
+    ctl(fault="none")
+    back_swipe()
+    hold(D)
+    time.sleep(1.5)
+    check(P + "다시 되면 저절로 전부", any("여기가 본문의 마지막 줄" in t for t in walk(None, 14)), texts())
+    was = len(asked())
+    ctl(work={"id": 4, "set": {"note": "바뀐 글"}})
+    info("본문을 받아 간 횟수", [was, asked()[-2:]])
 
 
 def web_order():
@@ -788,9 +887,11 @@ PARTS = {
     "a2": (again, moves, web_order, side, hand_over, kept_words, add),
     "a3": (states, due, empty),
     "a4": (trouble, tile, icons),
+    "a5": (reading, reports),
     "b1": (first, look, back_and_forth, undo),
     "b2": (moves, side, hand_over),
     "b3": (states, due, empty, trouble, tile),
+    "b5": (reading, reports),
     "c1": (answer_from_notice, told_or_off, refused, killed),
     "c2": (offline, put_back, lost, night),
     "c3": (closed,),

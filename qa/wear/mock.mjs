@@ -172,6 +172,7 @@ function api(method, url, body, auth) {
   if (!S.tokens.some((t) => auth === `Bearer ${t}`)) return [401, null, 'unauthenticated']
   if (p === '/schedules') return [200, [{ title: '팀 회의', color: 2, start_minute: 600, end_minute: 660, is_done: false, project_name: '홈페이지' }, { title: '원고 확인', color: 4, start_minute: null, end_minute: null, is_done: false }]]
   if (p === '/work/today') return work.handle(method, body)
+  if (p === '/work/today/texts') return work.texts(url.searchParams.getAll('ids[]').map(Number))
   if (p === '/fitness' && method === 'GET') return [200, payload()]
   if (S.scenario === 'notstarted') return [409, null, '체력훈련을 먼저 시작해 주세요.']
   if (p === '/fitness/live' && method === 'GET') return [200, livePayload(url.searchParams.get('date'), url.searchParams.get('slot'))]

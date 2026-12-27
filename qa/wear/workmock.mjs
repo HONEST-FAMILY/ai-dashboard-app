@@ -7,11 +7,17 @@ const dayOf = (ms) => seoul(ms - 5 * HOUR).toISOString().slice(0, 10)
 const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 24 * HOUR).toISOString().slice(0, 10)
 
 const PROJECTS = [
-  { id: 11, name: '꽃집 쇼핑몰' },
-  { id: 12, name: '동네 카페 앱' },
-  { id: 13, name: '우리 회사 홈페이지' },
-  { id: 14, name: '수영 강습 예약' },
+  { id: 11, name: '꽃집 쇼핑몰', color: '#DB2777' },
+  { id: 12, name: '동네 카페 앱', color: '#CA8A04' },
+  { id: 13, name: '우리 회사 홈페이지', color: '#2563EB' },
+  { id: 14, name: '수영 강습 예약 (모두의 체육관 2기)', color: '#059669' },
 ]
+const BODIES = {
+  1: '# 만들 것\n- 신상품 세 가지의 상세페이지 시안\n- 첫 화면에는 사진을 크게\n가격은 아직 정하지 않았으니 비워 둡니다. 색은 가을 느낌이 나는 따뜻한 색으로 하고 글자는 지금보다 크게 해 주세요.\n시안이 나오면 사장님께 먼저 보여 드리기',
+  4: '# 고를 사진\n- 여름 사진은 빼고 밝은 사진 위주로 고르기\n- 가로 사진 세 장, 세로 사진 두 장\n☑ 지난달 사진 모으기\n☐ 대표 사진 먼저 정하기\n1. 첫 화면\n2. 소개 화면\n3. 오시는 길\n순서를 정한 뒤 담당자에게 넘깁니다. 사진마다 설명을 한 줄씩 적어 주세요. 설명은 스무 글자를 넘지 않게 합니다. 사람 얼굴이 크게 나온 사진은 허락을 받은 것만 씁니다. 흐린 사진은 쓰지 않고 새로 찍습니다. 새로 찍을 때는 오전에 찍습니다.\n참고 링크(example.com)\n[사진]\n여기가 본문의 마지막 줄',
+  5: '회원가입 화면에서 번호를 넣으면 멈춥니다.',
+  21: '월요일과 수요일 시간표를 서로 바꾸기',
+}
 const REPORT = '첫 화면 사진 세 장을 새로 넣고 글자 크기를 키웠습니다. 휴대폰 세 종류에서 깨지지 않는 것을 확인했습니다.'
 
 export function makeWork(now) {
@@ -57,7 +63,11 @@ export function makeWork(now) {
     }
   }
 
-  const name = (id) => PROJECTS.find((p) => p.id === id)?.name ?? null
+  const project = (id) => PROJECTS.find((p) => p.id === id)
+  const body = (i) => BODIES[i.id] ?? i.note ?? null
+  const report = (i) => (i.ai?.open && i.ai.summary ? `# 요약\n${i.ai.summary}\n# 조치\n- 첫 화면 사진 바꿈\n- 글자 크기 키움\n# 확인 링크\n링크(example.com)\n여기가 보고의 마지막 줄` : null)
+  const rev = (i) => [...`${body(i)}|${i.ai?.open ? i.ai.run : ''}`].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7).toString(16)
+  const plain = (text) => text?.replace(/^(# |- |☑ |☐ |\d\. )/gm, '').slice(0, 300) ?? null
   const start = (i) => (i.start != null && i.end > i.start ? i.start : 9999)
   const order = (a, b) => a.date.localeCompare(b.date) || start(a) - start(b) || a.position - b.position || a.id - b.id
 
@@ -68,9 +78,9 @@ export function makeWork(now) {
       day: d,
       now: now(),
       acted_at: S.acted,
-      items: open.map(({ done, ...i }) => ({ ...i, project: name(i.project_id) })),
-      done: S.items.filter((i) => i.done).sort((a, b) => b.done - a.done).map((i) => ({ id: i.id, title: i.title, project: name(i.project_id), at: i.done })),
-      projects: PROJECTS,
+      items: open.map(({ done, ...i }) => ({ ...i, note: plain(body(i)), project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, rev: rev(i) })),
+      done: S.items.filter((i) => i.done).sort((a, b) => b.done - a.done).map((i) => ({ id: i.id, title: i.title, project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, at: i.done, rev: rev(i) })),
+      projects: PROJECTS.map(({ id, name }) => ({ id, name })),
     }
   }
 
@@ -118,6 +128,8 @@ export function makeWork(now) {
     return S
   }
 
+  const texts = (ids) => [200, { texts: S.items.filter((i) => ids.includes(i.id)).map((i) => ({ id: i.id, rev: rev(i), body: body(i), report: report(i), report_at: report(i) ? i.ai.until : null, cut: false })) }]
+
   reset()
-  return { reset, ctl, state: () => S, handle: (method, body) => (method === 'GET' ? [200, board()] : act(body)) }
+  return { reset, ctl, texts, state: () => S, handle: (method, body) => (method === 'GET' ? [200, board()] : act(body)) }
 }
