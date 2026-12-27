@@ -48,6 +48,7 @@ import com.honestfamily.dashboard.wear.work.WorkRepo
 import com.honestfamily.dashboard.wear.workout.ui.AskPage
 import com.honestfamily.dashboard.wear.workout.ui.GUARD_MS
 import com.honestfamily.dashboard.wear.workout.ui.Ink
+import com.honestfamily.dashboard.wear.workout.ui.LimitedFont
 import com.honestfamily.dashboard.wear.workout.ui.LoadingPage
 import com.honestfamily.dashboard.wear.workout.ui.Mark
 import com.honestfamily.dashboard.wear.workout.ui.MessagePage
@@ -78,6 +79,7 @@ class Desk {
     val nav = Nav<Spot>(Spot.Main)
     var left by mutableStateOf<Long?>(null)
     var lifted by mutableStateOf<Long?>(null)
+    var near by mutableStateOf(true)
     private var quietUntil = 0L
 
     val hushed: Boolean get() = SystemClock.elapsedRealtime() < quietUntil
@@ -147,6 +149,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                             link = link,
                             left = desk.left,
                             lifted = desk.lifted,
+                            near = { desk.near = it },
                             moves = remember(repo, desk, hands) {
                                 WorkMoves(
                                     done = finish,
@@ -192,8 +195,8 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                         nav.home()
                                         repo.order(item.id, it)
                                     },
-                                    first = { place(today, true, "맨 위로 올렸어요") },
-                                    last = { place(today, false, "맨 뒤로 보냈어요") },
+                                    first = { place(today, true, "맨 위로 갔어요") },
+                                    last = { place(today, false, "맨 뒤로 갔어요") },
                                     today = { place(today, false, "오늘로 옮겼어요") },
                                     tomorrow = { place(WorkDay.next(today), false, "내일로 미뤘어요") },
                                     phone = hands.phone,
@@ -224,8 +227,8 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         nav.home()
                         repo.order(spot.id, spot.text, project.id)
                     }
-                    Spot.Late -> SidePage("밀린 일", "일을 누르면 오늘로 옮길 수 있어요", ready!!.lineup.late, ready, desk.left, finish, open)
-                    Spot.Tomorrow -> SidePage("내일 할 일", "일을 누르면 오늘로 옮길 수 있어요", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
+                    Spot.Late -> SidePage("밀린 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.late, ready, desk.left, finish, open)
+                    Spot.Tomorrow -> SidePage("내일 할 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
                     Spot.Finished -> FinishedPage(ready!!.lineup.done) { repo.reopen(it.id) }
                     Spot.Options -> WorkOptionsPage(options, hands.allowed()) { on ->
                         repo.prefs.set(options.copy(notice = on))
@@ -250,8 +253,10 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                     }
                 }
             }
+            val shown = pill?.item != null && nav.top == Spot.Main && desk.near
+            LaunchedEffect(shown) { if (shown) repo.clearPill() }
             Box(Modifier.fillMaxSize()) {
-                PillLayer(pill, undo = repo::takeBack, close = repo::clearPill) { id ->
+                PillLayer(pill.takeUnless { shown }, undo = repo::takeBack, close = repo::clearPill) { id ->
                     repo.clearPill()
                     if (repo.item(id) != null) {
                         nav.home()
@@ -293,41 +298,45 @@ private fun BoxScope.PillLayer(pill: Pill?, undo: () -> Unit, close: () -> Unit,
     if (pill != null) last = pill
     AnimatedVisibility(
         visible = pill != null,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = u(11)),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = u(15)),
         enter = fadeIn(tween(120)) + slideInVertically(tween(180)) { it / 2 },
         exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
     ) {
-        val now = last ?: return@AnimatedVisibility
-        val shape = RoundedCornerShape(22.dp)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clip(shape)
-                .background(Ink.Track)
-                .border(1.dp, Ink.Faint.copy(alpha = 0.45f), shape)
-                .clickable(role = Role.Button) {
-                    when {
-                        now.key != null -> undo()
-                        now.item != null -> open(now.item)
-                        else -> close()
-                    }
+        LimitedFont(1.1f) { last?.let { PillCard(it, undo, close, open) } }
+    }
+}
+
+@Composable
+private fun PillCard(now: Pill, undo: () -> Unit, close: () -> Unit, open: (Long) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(shape)
+            .background(Ink.Track)
+            .border(1.dp, Ink.Faint.copy(alpha = 0.45f), shape)
+            .clickable(role = Role.Button) {
+                when {
+                    now.key != null -> undo()
+                    now.item != null -> open(now.item)
+                    else -> close()
                 }
-                .widthIn(min = u(84), max = u(122))
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        ) {
-            if (now.key != null) {
-                Say(now.text, words(12.sp, FontWeight.Medium, Ink.Sub), lines = 2)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Mark(R.drawable.ic_undo, Ink.BlueText, 16.dp)
-                    Spacer(Modifier.width(4.dp))
-                    Say("되돌리기", words(14.5.sp, FontWeight.Bold, Ink.BlueText), lines = 1)
-                }
-            } else {
-                val rows = now.text.split("\n")
-                if (now.item != null) Say(rows.first(), words(12.sp, FontWeight.Bold, Ink.GreenText), lines = 1)
-                Say(rows.last(), words(13.5.sp, FontWeight.Bold, Ink.White), lines = if (now.item != null) 1 else 2)
             }
+            .widthIn(min = u(84), max = u(120))
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+    ) {
+        if (now.key != null) {
+            Say(now.text, words(12.sp, FontWeight.Medium, Ink.Sub), lines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Mark(R.drawable.ic_undo, Ink.BlueText, 16.dp)
+                Spacer(Modifier.width(4.dp))
+                Say("되돌리기", words(14.5.sp, FontWeight.Bold, Ink.BlueText), lines = 1)
+            }
+        } else {
+            val rows = now.text.split("\n")
+            if (now.item != null) Say(rows.first(), words(12.sp, FontWeight.Bold, Ink.GreenText), lines = 1)
+            Say(rows.last(), words(13.5.sp, FontWeight.Bold, Ink.White), lines = if (now.item != null) 1 else 2)
         }
     }
 }

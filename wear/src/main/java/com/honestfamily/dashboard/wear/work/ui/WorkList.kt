@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,7 +150,7 @@ private fun rememberRows(rows: List<WorkItem>, left: Long?, moved: List<WorkItem
 }
 
 @Composable
-fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, moves: WorkMoves) {
+fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, near: (Boolean) -> Unit, moves: WorkMoves) {
     val line = ready.lineup
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
@@ -162,6 +163,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
         if (rows.gone != null) delay(LEAVE_MS)
         if (top == lifted || scroll.anchorItemIndex <= NEAR) scroll.animateScrollToItem(0)
     }
+    LaunchedEffect(scroll) { snapshotFlow { scroll.anchorItemIndex <= NEAR }.collect { near(it) } }
 
     ScreenScaffold(
         scrollState = scroll,
@@ -174,7 +176,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "head") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().transformedHeight(this, spec).drift(SurfaceTransformation(spec))) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Head("업무", line.left, line.share)
                     if (link.offline || ready.now - link.fetchedAt > OLD_MS) {
                         Say("${WorkText.ago(ready.now - link.fetchedAt)} 내용이에요", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 2.dp), lines = 1)
@@ -188,7 +190,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                 WorkRow(
                     item = item,
                     status = WorkText.status(item, ready.now, item.id in line.fresh),
-                    parts = WorkText.parts(item, ready.now, false),
+                    parts = WorkText.parts(item, ready.now),
                     first = item.id == rows.list.first().id,
                     leaving = item.id == rows.gone,
                     spec = spec,
@@ -262,10 +264,7 @@ fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "head") {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
-                ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
                     Say(title, words(17.sp, FontWeight.Bold, Ink.White))
                     Say(if (rows.list.isEmpty()) "남은 게 없어요" else text, words(13.5.sp, FontWeight.Normal, Ink.Sub, line = 1.34f), Modifier.padding(horizontal = u(9)))
                 }
@@ -273,7 +272,7 @@ fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome
             items(rows.list, key = { it.id }) { item ->
                 val status = WorkText.status(item, ready.now, item.id in ready.lineup.fresh)
                 val day = WorkText.day(item, ready.lineup.today)
-                val parts = WorkText.parts(item, ready.now, false)
+                val parts = WorkText.parts(item, ready.now)
                 WorkRow(
                     item = item,
                     status = status,

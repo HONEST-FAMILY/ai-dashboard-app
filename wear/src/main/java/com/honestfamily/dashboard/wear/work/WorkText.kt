@@ -72,7 +72,7 @@ object WorkText {
     fun brief(item: WorkItem, now: Long, fresh: Boolean): String? = when {
         Lineup.due(item, WorkDay.minute(now)) -> hours(item)
         fresh -> item.ai?.let { ended(it).text }
-        else -> parts(item, now, false).firstOrNull()
+        else -> parts(item, now).firstOrNull()
     }
 
     fun status(item: WorkItem, now: Long, fresh: Boolean): Status? {
@@ -88,7 +88,7 @@ object WorkText {
         return null
     }
 
-    fun parts(item: WorkItem, now: Long, fresh: Boolean): List<String> {
+    fun parts(item: WorkItem, now: Long): List<String> {
         val hours = if (Lineup.due(item, WorkDay.minute(now)) && item.date <= WorkDay.of(now)) null else hours(item)
         return listOfNotNull(hours, item.project)
     }
