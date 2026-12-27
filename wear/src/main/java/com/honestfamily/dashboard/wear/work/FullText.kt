@@ -62,8 +62,8 @@ data class TextLine(val kind: Kind, val text: String, val mark: String = "") {
     enum class Kind { HEAD, PLAIN, ITEM, PICTURE }
 
     companion object {
-        private const val LONG = 170
-        private const val LIMIT = 330
+        private const val LONG = 80
+        private const val LIMIT = 160
         private const val PICTURE = "[사진]"
         private val numbered = Regex("^(\\d{1,3}[.)]) (.+)$")
         private val sentence = Regex("(?<=[.!?…]) +(?=\\S)")

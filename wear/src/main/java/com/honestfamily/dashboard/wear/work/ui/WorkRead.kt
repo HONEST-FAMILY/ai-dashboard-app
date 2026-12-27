@@ -51,8 +51,8 @@ class ReadMoves(val load: () -> Unit, val steps: List<Step>, val act: (Step) -> 
 fun tint(color: String?): Color = Tint.of(color)?.let { Color(0xFF000000 or it.toLong()) } ?: Ink.BlueText
 
 @Composable
-fun ProjectLine(project: String?, color: Color, size: Float = 13f, align: TextAlign = TextAlign.Start, modifier: Modifier = Modifier, none: Color = Ink.Faint) =
-    Title(project ?: "프로젝트 없음", words(size.sp, if (project == null) FontWeight.Medium else FontWeight.Bold, if (project == null) none else color, align, 1.2f), modifier, lines = 2)
+fun ProjectLine(project: String?, color: Color, size: Float = 13f, align: TextAlign = TextAlign.Start, modifier: Modifier = Modifier, none: Color = Ink.Faint, lines: Int = 2) =
+    Title(project ?: "프로젝트 없음", words(size.sp, if (project == null) FontWeight.Medium else FontWeight.Bold, if (project == null) none else color, align, 1.2f), modifier, lines = lines)
 
 @Composable
 fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boolean, moves: ReadMoves) {
@@ -65,8 +65,8 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
     Page(veil = true) { spec ->
         item(key = "head") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                ProjectLine(sheet.project, tint(sheet.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
-                Say(sheet.title, words(16.sp, FontWeight.Bold, Ink.White, line = 1.2f), Modifier.padding(horizontal = u(7)), lines = 5)
+                ProjectLine(sheet.project, tint(sheet.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)), lines = 3)
+                Say(sheet.title, words(15.sp, FontWeight.Bold, Ink.White, line = 1.2f), Modifier.padding(horizontal = u(7)), lines = 3)
                 if (status != null) Say(status.text, words(13.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
         }
