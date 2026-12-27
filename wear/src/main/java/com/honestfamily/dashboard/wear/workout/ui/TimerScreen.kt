@@ -85,7 +85,7 @@ fun rememberLeft(timer: WorkoutTimer, step: Long = 1000): State<Long> {
 }
 
 @Composable
-private fun WhileSeen(vararg keys: Any?, work: suspend () -> Unit) {
+internal fun WhileSeen(vararg keys: Any?, work: suspend () -> Unit) {
     val life = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(life, *keys) {
         life.repeatOnLifecycle(Lifecycle.State.STARTED) { work() }
@@ -252,7 +252,7 @@ private fun Digits(text: String, color: Color, ending: Boolean, modifier: Modifi
 }
 
 @Composable
-private fun BoxScope.Knob(
+internal fun BoxScope.Knob(
     x: Float,
     y: Float,
     radius: Float,

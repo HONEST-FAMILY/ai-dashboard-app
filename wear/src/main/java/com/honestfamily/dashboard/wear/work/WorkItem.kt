@@ -65,12 +65,14 @@ data class WorkItem(
     val title: String,
     val project: String? = null,
     val projectId: Long? = null,
+    val color: String? = null,
     val date: String,
     val until: String? = null,
     val start: Int? = null,
     val end: Int? = null,
     val position: Int = 0,
     val note: String? = null,
+    val rev: String? = null,
     val issue: Long? = null,
     val closed: Boolean = false,
     val ai: Ai? = null,
@@ -84,12 +86,14 @@ data class WorkItem(
         .put("title", title)
         .put("project", project ?: JSONObject.NULL)
         .put("project_id", projectId ?: JSONObject.NULL)
+        .put("color", color ?: JSONObject.NULL)
         .put("date", date)
         .put("until", until ?: JSONObject.NULL)
         .put("start", start ?: JSONObject.NULL)
         .put("end", end ?: JSONObject.NULL)
         .put("position", position)
         .put("note", note ?: JSONObject.NULL)
+        .put("rev", rev ?: JSONObject.NULL)
         .put("issue", issue ?: JSONObject.NULL)
         .put("closed", closed)
         .put("ai", ai?.toJson() ?: JSONObject.NULL)
@@ -103,12 +107,14 @@ data class WorkItem(
                 title = json.text("title") ?: "제목 없는 일정",
                 project = json.text("project"),
                 projectId = json.long("project_id"),
+                color = json.text("color"),
                 date = date,
                 until = json.text("until"),
                 start = json.int("start"),
                 end = json.int("end"),
                 position = json.int("position") ?: 0,
                 note = json.text("note"),
+                rev = json.text("rev"),
                 issue = json.long("issue"),
                 closed = json.flag("closed"),
                 ai = Ai.of(json.optJSONObject("ai")),
@@ -117,13 +123,34 @@ data class WorkItem(
     }
 }
 
-data class DoneItem(val id: Long, val title: String, val project: String?, val at: Long, val was: WorkItem? = null) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("project", project ?: JSONObject.NULL).put("at", at)
+data class DoneItem(
+    val id: Long,
+    val title: String,
+    val project: String?,
+    val at: Long,
+    val was: WorkItem? = null,
+    val color: String? = null,
+    val rev: String? = null,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("project", project ?: JSONObject.NULL)
+        .put("color", color ?: JSONObject.NULL)
+        .put("at", at)
+        .put("rev", rev ?: JSONObject.NULL)
 
     companion object {
         fun of(json: JSONObject?): DoneItem? {
             val id = json?.long("id") ?: return null
-            return DoneItem(id, json.text("title") ?: "제목 없는 일정", json.text("project"), json.long("at") ?: 0)
+            return DoneItem(
+                id = id,
+                title = json.text("title") ?: "제목 없는 일정",
+                project = json.text("project"),
+                at = json.long("at") ?: 0,
+                color = json.text("color"),
+                rev = json.text("rev"),
+            )
         }
     }
 }

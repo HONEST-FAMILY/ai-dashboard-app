@@ -82,13 +82,13 @@ fun WorkBoard.with(op: WorkOp): WorkBoard = when (op.type) {
     WorkOp.DONE -> items.find { it.id == op.id }?.let { item ->
         copy(
             items = items - item,
-            done = listOf(DoneItem(item.id, item.title, item.project, op.at, item)) + done.filterNot { it.id == item.id },
+            done = listOf(DoneItem(item.id, item.title, item.project, op.at, item, item.color, item.rev)) + done.filterNot { it.id == item.id },
         )
     } ?: this
     WorkOp.UNDO -> done.find { it.id == op.id }?.let { old ->
         copy(
             items = items.filterNot { it.id == old.id } +
-                (old.was ?: WorkItem(old.id, old.title, old.project, date = op.date ?: day, position = spot(op.date ?: day, false))),
+                (old.was ?: WorkItem(old.id, old.title, old.project, color = old.color, rev = old.rev, date = op.date ?: day, position = spot(op.date ?: day, false))),
             done = done - old,
         )
     } ?: this
