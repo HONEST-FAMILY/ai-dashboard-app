@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.concurrent.futures.await
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.input.RemoteInputIntentHelper
@@ -74,6 +75,7 @@ class WatchActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { WatchVersion.tell(applicationContext) }
         ambient = AmbientLifecycleObserver(this, dimming)
         lifecycle.addObserver(ambient)
+        lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && desk.dark && !ambient.isAmbient) wake() })
         setContent {
             WorkApp(
                 repo = repo,
@@ -103,11 +105,6 @@ class WatchActivity : ComponentActivity() {
         repo.show()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (desk.dark && !ambient.isAmbient) wake()
-    }
-
     override fun onStop() {
         super.onStop()
         repo.hide()
@@ -121,7 +118,7 @@ class WatchActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putLong(SPEAKING, speaking)
-        (desk.nav.top as? Spot.Pick)?.let {
+        desk.picking?.let {
             outState.putLong(PICKING, it.id)
             outState.putString(WORDS, it.text)
         }
@@ -134,7 +131,7 @@ class WatchActivity : ComponentActivity() {
 
     private fun openItem(intent: Intent) {
         val id = intent.getLongExtra(WorkReceiver.ITEM, 0)
-        if (desk.nav.top !is Spot.Pick) desk.nav.home()
+        desk.home()
         if (id != 0L) desk.nav.open(Spot.Item(id))
     }
 

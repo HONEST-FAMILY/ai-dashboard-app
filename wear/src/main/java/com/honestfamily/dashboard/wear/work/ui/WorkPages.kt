@@ -32,6 +32,7 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.BuildConfig
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.work.DoneItem
+import com.honestfamily.dashboard.wear.work.Lost
 import com.honestfamily.dashboard.wear.work.Project
 import com.honestfamily.dashboard.wear.work.Step
 import com.honestfamily.dashboard.wear.work.WorkHome
@@ -65,6 +66,24 @@ class ItemMoves(
     val tomorrow: () -> Unit,
     val phone: (Long) -> Unit,
 )
+
+@Composable
+fun LostPage(lost: List<Lost>, close: () -> Unit) {
+    Page(action = "알겠어요", onAction = close) { spec ->
+        head("안 됐어요", spec)
+        lost.forEachIndexed { at, one ->
+            item(key = "title$at") {
+                Say(
+                    one.title,
+                    words(14.sp, FontWeight.Bold, Ink.Main),
+                    Modifier.fillMaxWidth().padding(horizontal = u(7)).padding(top = 3.dp).transformedHeight(this, spec),
+                    lines = 2,
+                )
+            }
+            body(one.why, spec, key = "why$at")
+        }
+    }
+}
 
 @Composable
 fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {

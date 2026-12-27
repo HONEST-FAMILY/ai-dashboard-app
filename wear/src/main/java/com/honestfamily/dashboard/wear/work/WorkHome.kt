@@ -15,4 +15,6 @@ data class WorkLink(
     val fetchedAt: Long = 0,
 )
 
+data class Lost(val title: String, val why: String)
+
 data class Pill(val text: String, val key: String? = null, val item: Long? = null, val until: Long = 0)

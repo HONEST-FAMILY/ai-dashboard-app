@@ -58,13 +58,13 @@ class WorkRepo private constructor(private val app: Context) {
     private val homeState = MutableStateFlow<WorkHome>(WorkHome.Loading)
     private val linkState = MutableStateFlow(WorkLink())
     private val pillState = MutableStateFlow<Pill?>(null)
-    private val noteState = MutableStateFlow<String?>(null)
+    private val lostState = MutableStateFlow<List<Lost>>(emptyList())
     private val pairState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
 
     val home: StateFlow<WorkHome> get() = homeState
     val link: StateFlow<WorkLink> get() = linkState
     val pill: StateFlow<Pill?> get() = pillState
-    val note: StateFlow<String?> get() = noteState
+    val lost: StateFlow<List<Lost>> get() = lostState
     val pairCode: StateFlow<Pair<String?, Boolean>> get() = pairState
 
     var visible = false
@@ -186,8 +186,8 @@ class WorkRepo private constructor(private val app: Context) {
         if (visible) news(Pill(text))
     }
 
-    fun clearNote() {
-        noteState.value = null
+    fun clearLost() {
+        lostState.value = emptyList()
         WorkNotices.clearLost(app)
     }
 
@@ -404,7 +404,7 @@ class WorkRepo private constructor(private val app: Context) {
         saved.board?.items?.find { it.id == id }?.title ?: saved.view?.done?.find { it.id == id }?.title ?: "업무"
 
     private fun complain(id: Long, title: String, why: String) {
-        noteState.value = why
+        lostState.value = lostState.value.filter { it.title != title } + Lost(title, why)
         if (!visible) WorkNotices.lost(app, id, title, why, WorkNews.quiet(System.currentTimeMillis(), saved.lastAct))
     }
 
