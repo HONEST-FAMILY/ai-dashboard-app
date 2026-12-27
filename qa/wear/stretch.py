@@ -68,6 +68,16 @@ def button(text):
     return bool(n)
 
 
+KNOBS = {"back": (41, 98), "toggle": (96, 98), "next": (151, 98), "stop": (96, 154)}
+
+
+def control(name):
+    if not find("끝내기"):
+        tap(96, 60)
+        time.sleep(0.5)
+    tap(*KNOBS[name])
+
+
 def home_page():
     begin()
     shot(P + "01_home")
@@ -95,7 +105,7 @@ def home_page():
     check(P + "맨 아래에 시작 단추", any("10분 시작" in t for t in last or []), last)
     shot(P + "03_moves_end")
     back_swipe()
-    check(P + "뒤로 밀면 첫 화면", bool(find("스트레칭")) and top() == "StretchActivity", texts())
+    check(P + "뒤로 밀면 첫 화면", bool(find("5분 동작 순서")) and top() == "StretchActivity", texts())
     button("설정")
     shot(P + "04_options")
     check(P + "설정에 말로 안내와 진동", find("말로 안내") and find("진동"), texts())
@@ -103,15 +113,20 @@ def home_page():
     to_top()
 
 
+def numbers():
+    return [t for t in texts() if "남은" in t or t.isdigit()]
+
+
 def flow():
+    n = find("5분", False)
     began = time.time()
-    press("5분", False)
+    poke(*middle(n))
     time.sleep(0.8)
     shot(P + "05_ready")
     seen = texts()
     check(P + "누르면 준비 화면", any("곧 시작해요" in t for t in seen) and any("손발 털기" in t for t in seen), seen)
     m = marked(0, 12)
-    check(P + "5초 뒤 첫 동작", m and m["late"] < 200 and 4.6 < m["when"] - began < 8, m)
+    check(P + "5초 뒤 첫 동작", m and m["late"] < 200 and 4.6 < m["when"] - began < 6.5, [m, round(m["when"] - began, 2) if m else None])
     time.sleep(0.5)
     shot(P + "06_first")
     seen = texts()
@@ -124,33 +139,38 @@ def flow():
     shot(P + "07_controls")
     seen = [label(n) for n in nodes() if label(n)]
     check(P + "화면을 누르면 이전, 멈추기, 다음, 끝내기", all(any(w in t for t in seen) for w in ("이전 동작", "멈추기", "다음 동작", "끝내기")), seen)
-    press("다음 동작")
-    m = marked(1, 5)
-    check(P + "다음 동작으로 바로 넘어감", m and m["late"] < 300, m)
-    press("다음 동작")
-    marked(2, 5)
-    press("이전 동작")
-    m = until(lambda: next((x for x in seen_marks()[::-1] if x["move"] == 1), None) if len([x for x in seen_marks() if x["move"] == 1]) > 1 else None, 5)
-    check(P + "이전 동작으로 돌아감", m, seen_marks()[-3:])
-    press("멈추기")
+    move = seen_marks()[-1]["move"]
+    began = time.time()
+    control("next")
+    m = marked(move + 1, 5)
+    check(P + "다음 동작으로 바로 넘어감", m and m["late"] < 300 and m["when"] - began < 6, [m, move])
+    a = numbers()
+    time.sleep(1.2)
+    b = numbers()
+    check(P + "넘긴 뒤에도 남은 시간이 줄어듦", a and b and a != b, [a, b])
+    n = len(seen_marks())
+    move = seen_marks()[-1]["move"]
+    control("back")
+    m = until(lambda: next(iter(seen_marks()[n:]), None), 5)
+    check(P + "이전을 누르면 이 동작 처음이나 앞 동작", m and m["move"] in (move, move - 1) and m["beat"] == -1, [move, seen_marks()[-3:]])
+    control("toggle")
     time.sleep(0.8)
     shot(P + "08_held")
+    held = seen_marks()[-1]["move"]
     was = texts()
     n = len(seen_marks())
     time.sleep(8)
     now_ = texts()
     check(P + "멈추면 멈춘 채로 있음", any("멈춤" in t for t in now_) and len(seen_marks()) == n and [t for t in was if "남은" in t] == [t for t in now_ if "남은" in t], [was, now_])
     check(P + "멈춘 동안 배터리를 안 씀", not locks(), locks())
-    press("이어서 하기")
-    m = marked(2, 18)
-    check(P + "이어서 하면 남은 만큼만 하고 다음 동작", m and m["late"] < 200, m)
-    time.sleep(6)
+    a = numbers()
+    tap(*KNOBS["toggle"])
+    m = marked(held + 1, 24)
+    check(P + "이어서 하면 남은 만큼만 하고 다음 동작", m and m["late"] < 200, [a, m])
+    time.sleep(5)
     check(P + "단추는 저절로 사라짐", not find("끝내기"), texts())
-    while not marked(5, 1):
-        if find("다음 동작"):
-            press("다음 동작")
-        else:
-            tap(96, 60)
+    while seen_marks()[-1]["move"] < 5:
+        control("next")
         time.sleep(0.6)
     time.sleep(6.2)
     shot(P + "09_twist")
@@ -163,10 +183,9 @@ def flow():
     check(P + "화면을 나가도 안내는 이어짐", left != "StretchActivity" and m and m["late"] < 200, [left, m])
     open_stretch()
     time.sleep(1.5)
-    check(P + "다시 열면 하던 화면", any("트위스트" in t for t in texts()), texts())
-    tap(96, 60)
-    time.sleep(0.5)
-    press("끝내기")
+    seen = texts()
+    check(P + "다시 열면 하던 화면", any("남은 시간" in t for t in seen) and any(PLAN[1]["moves"][seen_marks()[-1]["move"]]["name"] in t for t in seen), seen)
+    control("stop")
     time.sleep(1.5)
     check(P + "끝내면 첫 화면", find("10분") and find("5분"), texts())
     time.sleep(7)
