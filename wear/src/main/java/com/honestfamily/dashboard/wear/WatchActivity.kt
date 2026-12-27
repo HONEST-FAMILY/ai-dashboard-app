@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.concurrent.futures.await
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.input.RemoteInputIntentHelper
@@ -48,7 +49,7 @@ class WatchActivity : ComponentActivity() {
         repo.arm()
     }
 
-    private val ambient = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+    private val dimming = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
         override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
             desk.tick()
             desk.dark = true
@@ -60,11 +61,10 @@ class WatchActivity : ComponentActivity() {
             repo.settle()
         }
 
-        override fun onExitAmbient() {
-            desk.dark = false
-            repo.show(seen = false)
-        }
+        override fun onExitAmbient() = wake()
     }
+
+    private lateinit var ambient: AmbientLifecycleObserver
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,7 +72,8 @@ class WatchActivity : ComponentActivity() {
         repo = WorkRepo.get(this)
         WorkNotices.channels(this)
         lifecycleScope.launch(Dispatchers.IO) { WatchVersion.tell(applicationContext) }
-        lifecycle.addObserver(AmbientLifecycleObserver(this, ambient))
+        ambient = AmbientLifecycleObserver(this, dimming)
+        lifecycle.addObserver(ambient)
         setContent {
             WorkApp(
                 repo = repo,
@@ -102,9 +103,19 @@ class WatchActivity : ComponentActivity() {
         repo.show()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (desk.dark && !ambient.isAmbient) wake()
+    }
+
     override fun onStop() {
         super.onStop()
         repo.hide()
+    }
+
+    private fun wake() {
+        desk.dark = false
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) repo.show(seen = false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
