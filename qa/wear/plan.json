@@ -62,7 +62,12 @@
   },
   {
    "size": 454,
-   "part": "tour-a",
+   "part": "work-c4",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "tour-b",
    "os": "w6"
   },
   {
@@ -78,6 +83,11 @@
   {
    "size": 454,
    "part": "work-c3",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "work-c4",
    "os": "w5"
   }
  ],

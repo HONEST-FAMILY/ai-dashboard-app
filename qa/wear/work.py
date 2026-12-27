@@ -284,6 +284,21 @@ def moves():
     shot(P + "23_no_phone")
 
 
+def web_order():
+    begin()
+    open_row(C)
+    button("먼저 하기")
+    until(lambda: item(3)["position"] == 0, 20, 0.5)
+    to_top()
+    was = rows()[:1]
+    for n, i in enumerate((1, 2, 4, 3)):
+        ctl(work={"id": i, "set": {"position": n}})
+    home()
+    time.sleep(13)
+    open_work()
+    check(P + "웹에서 순서를 바꾸면 그대로 따름", was == [C] and until(lambda: rows()[:2] == [A, B], 12, 1), [was, rows()])
+
+
 def side():
     begin()
     bottom("밀린 일")
@@ -331,6 +346,31 @@ def hand_over():
     time.sleep(1)
     shot(P + "30_handed")
     check(P + "고른 프로젝트로 AI가 시작", until(lambda: item(3)["project_id"] == 12 and item(3)["ai"], 15, 0.5), posts("order"))
+
+
+def kept_words():
+    begin()
+    open_row(C)
+    button("AI에게 시키기")
+    time.sleep(1.2)
+    button("말로 덧붙이기")
+    write("check", "hand")
+    check(P + "프로젝트가 없는 일은 말한 뒤에 물어봄", wait_text("어느 프로젝트"), texts())
+    home()
+    time.sleep(2)
+    open_work()
+    time.sleep(1.5)
+    check(P + "손목을 내렸다 열어도 고르던 화면", find("어느 프로젝트"), texts())
+    home()
+    time.sleep(3)
+    shell(f"am kill {PKG}")
+    time.sleep(1)
+    gone = not shell(f"pidof {PKG}").strip()
+    open_work()
+    time.sleep(3)
+    check(P + "앱이 꺼졌다 켜져도 고르던 화면", gone and find("어느 프로젝트"), [gone, texts()])
+    button("동네 카페 앱")
+    check(P + "고르면 말한 것이 그대로 감", until(lambda: [(p["text"].lower(), p["project_id"]) for p in posts("order")] == [("check", 12)], 20, 0.5), posts("order"))
 
 
 def add():
@@ -588,6 +628,41 @@ def told_or_off():
     check("알림을 끄면 알리지 않음", not notice_of(E), notices())
 
 
+def refused():
+    begin()
+    home()
+    time.sleep(2)
+    ctl(work={"drop": 5})
+    info("없어진 일을 완료", tell("DONE", "--el item 5")[-200:])
+    found = until(lambda: next((n for n in notices() if n["title"] == "안 됐어요"), None), 25, 2)
+    check("닫아 둔 채 거절되면 알림으로 알려 줌", found and E in found["text"], notices())
+    open_work()
+    check("열면 까닭이 보임", wait_text("지워졌거나", 10), texts())
+    check("열면 그 알림은 정리됨", not notices(), notices())
+
+
+def dim():
+    dream(True)
+    begin()
+    sleep_key()
+    time.sleep(4)
+    shot("57_dim")
+    check("어두워져도 업무가 떠 있음", awake() != "Awake" and top() == "WatchActivity", [awake(), top()])
+    if api() >= 36:
+        ctl(work={"id": 5, "end": "done"})
+        tell("LOOK")
+        found = until(lambda: notice_of(E), 30, 2)
+        check("어두운 채로 끝나도 알림이 남음", found and found["channel"] == "work_ended", notices())
+        time.sleep(6)
+        shot("57_dim_ended")
+    wake_key()
+    time.sleep(2)
+    shot("57_awake")
+    want = E if api() >= 36 else A
+    check("밝아지면 목록이 돌아옴", until(lambda: rows()[:1] == [want], 12, 1) and awake() == "Awake", [awake(), top(), rows(), texts()[:6]])
+    dream(False)
+
+
 def night():
     clock_to("2:10")
     begin()
@@ -631,6 +706,26 @@ def offline():
     check("순서대로 한 번씩", [p["type"] for p in posts()] == ["done", "place"], posts())
 
 
+def put_back():
+    begin()
+    flight(True)
+    ring(A)
+    time.sleep(8)
+    sent = box()
+    bottom("끝낸 일")
+    press_row("끝낸 일")
+    time.sleep(1.2)
+    press(A)
+    time.sleep(1)
+    kept = box() or []
+    check("보내 본 완료를 되돌리면 되돌리기도 적어 둠", [o["type"] for o in kept] == ["done", "undo"] and kept[0].get("tried"), [sent, kept])
+    back_swipe()
+    to_top()
+    check("인터넷이 없어도 목록에 그대로 돌아옴", rows()[:1] == [A], rows())
+    flight(False)
+    check("인터넷이 되면 할 일로 남음", until(lambda: [p["type"] for p in posts()] == ["done", "undo"], 60, 1) and not item(1)["done"], [posts(), item(1)])
+
+
 def lost():
     begin()
     ctl(fault="lost", faultPath="work", faultCount=1)
@@ -662,15 +757,16 @@ info("설치", install())
 shell(f"settings put system font_scale {SCALE}")
 PARTS = {
     "a1": (first, look, back_and_forth, undo),
-    "a2": (again, moves, side, hand_over, add),
+    "a2": (again, moves, web_order, side, hand_over, kept_words, add),
     "a3": (states, due, empty),
     "a4": (trouble, tile, icons),
     "b1": (first, look, back_and_forth, undo),
     "b2": (moves, side, hand_over),
     "b3": (states, due, empty, trouble, tile),
-    "c1": (answer_from_notice, told_or_off, killed),
-    "c2": (offline, lost, night),
+    "c1": (answer_from_notice, told_or_off, refused, killed),
+    "c2": (offline, put_back, lost, night),
     "c3": (closed,),
+    "c4": (dim,),
 }
 for part in PARTS[PART]:
     step(part)

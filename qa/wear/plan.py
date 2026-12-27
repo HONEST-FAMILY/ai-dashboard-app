@@ -2,12 +2,13 @@ import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = ["tour-a", "tour-b", "timer", "offline", "life"]
-WORK = [(454, "a1"), (454, "a2"), (454, "a3"), (454, "a4"), (384, "b1"), (384, "b2"), (384, "b3"), (454, "b1"), (454, "b3"), (454, "c1"), (384, "c2"), (454, "c3")]
+WORK = [(454, "a1"), (454, "a2"), (454, "a3"), (454, "a4"), (384, "b1"), (384, "b2"), (384, "b3"), (454, "b1"), (454, "b3"), (454, "c1"), (384, "c2"), (454, "c3"), (454, "c4")]
 WATCH = [{"size": size, "part": "work-" + part, "os": "w6"} for size, part in WORK]
 WATCH += [{"size": size, "part": part, "os": "w6"} for size in (454, 384) for part in PARTS]
 WATCH += [
     {"size": 384, "part": "work-a1", "os": "w5"},
     {"size": 454, "part": "work-c3", "os": "w5"},
+    {"size": 384, "part": "work-c4", "os": "w5"},
     {"size": 384, "part": "tour-a", "os": "w5"},
     {"size": 454, "part": "timer", "os": "w5"},
     {"size": 454, "part": "life", "os": "w5"},
