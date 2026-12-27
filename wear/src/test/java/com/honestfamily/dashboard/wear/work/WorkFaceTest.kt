@@ -13,7 +13,7 @@ class WorkFaceTest {
     fun showsTheFirstThingToDo() {
         val done = listOf(DoneItem(9, "끝", null, at(9)))
         assertEquals(
-            TileFace("업무 남은 3개", "일 2", "다 됐어요", 0.25f, big = false),
+            TileFace("업무 남은 3개", "일 2", "AI가 다 했어요", 0.25f, big = false),
             face(board(work(1), work(2, ai = ended(at(13))), work(3, ai = working(at(13))), done = done)),
         )
         assertEquals(TileFace("업무 남은 1개", "일 1", "가나다", 0f, big = false), face(board(work(1))))

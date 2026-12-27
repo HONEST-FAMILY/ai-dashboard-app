@@ -4,10 +4,11 @@ import com.honestfamily.dashboard.wear.workout.Day
 
 enum class Tone { PLAIN, GOOD, WARN, BAD, BLUE, FAINT }
 
-data class Status(val text: String, val tone: Tone)
+data class Status(val text: String, val tone: Tone, val shorter: List<String> = emptyList())
 
 object WorkText {
     private const val MINUTE = 60_000L
+    private const val JUST = "방금 시작"
 
     fun ago(ms: Long): String {
         val minutes = (ms / MINUTE).coerceAtLeast(0)
@@ -22,7 +23,7 @@ object WorkText {
     fun span(ms: Long): String {
         val minutes = (ms / MINUTE).coerceAtLeast(0)
         return when {
-            minutes < 1 -> "방금 시작"
+            minutes < 1 -> JUST
             minutes < 60 -> "${minutes}분째"
             minutes % 60 == 0L -> "${minutes / 60}시간째"
             else -> "${minutes / 60}시간 ${minutes % 60}분째"
@@ -46,18 +47,26 @@ object WorkText {
     }
 
     fun ended(ai: Ai): Status = when (ai.state) {
-        Ai.DONE -> Status("다 됐어요", Tone.GOOD)
-        Ai.PART -> Status("덜 끝났대요", Tone.WARN)
-        Ai.ASK -> Status("물어봐요", Tone.WARN)
-        Ai.STUCK -> Status("시작 못 했어요", Tone.BAD)
-        else -> Status("멈췄어요", Tone.BAD)
+        Ai.DONE -> byAi("다 했어요", Tone.GOOD)
+        Ai.PART -> byAi("덜 끝냈어요", Tone.WARN)
+        Ai.ASK -> byAi("물어봐요", Tone.WARN)
+        Ai.STUCK -> byAi("시작 못 했어요", Tone.BAD)
+        else -> byAi("멈췄어요", Tone.BAD)
     }
+
+    private fun byAi(what: String, tone: Tone) = Status("AI가 $what", tone, listOf(what))
+
+    private fun Status.with(more: String) = copy(text = "$text · $more", shorter = listOf(text) + shorter)
 
     fun working(ai: Ai, now: Long): Status = when (ai.state) {
         Ai.SENT -> Status("맡기는 중", Tone.BLUE)
-        Ai.WAIT -> Status("순서 기다리는 중", Tone.BLUE)
-        Ai.BOOK -> Status(ai.from?.let { booked(it, now) } ?: "예약해 뒀어요", Tone.FAINT)
-        else -> Status(ai.from?.let { span(now - it) } ?: "하는 중", Tone.BLUE)
+        Ai.WAIT -> Status("순서 기다리는 중", Tone.BLUE, listOf("기다리는 중"))
+        Ai.BOOK -> ai.from?.let { booked(it, now) }?.let { Status("$it 시작 예정", Tone.FAINT, listOf(it)) } ?: Status("예약해 뒀어요", Tone.FAINT)
+        else -> when (val time = ai.from?.let { span(now - it) }) {
+            null -> Status("하는 중", Tone.BLUE)
+            JUST -> Status("방금 시작했어요", Tone.BLUE, listOf(JUST))
+            else -> Status("$time 하는 중", Tone.BLUE, listOf(time))
+        }
     }
 
     fun brief(item: WorkItem, now: Long, fresh: Boolean): String? = when {
@@ -72,7 +81,7 @@ object WorkText {
         if (ai?.busy == true) return working(ai, now)
         if (Lineup.due(item, WorkDay.minute(now)) && item.date <= WorkDay.of(now)) return dueNow(item, now)
         if (ai != null && ai.open && fresh) {
-            return ended(ai).let { s -> ai.until?.let { s.copy(text = "${s.text} · ${ago(now - it)}") } ?: s }
+            return ended(ai).let { s -> ai.until?.let { s.with(ago(now - it)) } ?: s }
         }
         if (item.closed) return Status("이슈는 끝났어요", Tone.FAINT)
         if (ai != null && ai.open) return ended(ai).let { if (ai.state == Ai.DONE) Status("AI 끝남", Tone.FAINT) else it }
@@ -84,18 +93,23 @@ object WorkText {
         return listOfNotNull(hours, item.project)
     }
 
-    fun day(item: WorkItem, today: String): String? = if (item.lastDay == today || item.date == today) null else Day.near(if (item.lastDay < today) item.lastDay else item.date, today)
+    fun day(item: WorkItem, today: String): String? = if (item.lastDay == today || item.date == today) null else near(if (item.lastDay < today) item.lastDay else item.date, today)
+
+    private fun near(date: String, today: String): String = Day.near(date, today).substringBefore(' ')
 
     private fun dueNow(item: WorkItem, now: Long): Status {
         val start = item.start ?: return Status("지금", Tone.WARN)
         val left = start - WorkDay.minute(now)
-        return if (left > 0) Status("${left}분 뒤 · ${clock(start)}", Tone.WARN) else Status("지금 · ${hours(item)}", Tone.WARN)
+        if (left > 0) return Status("${left}분 뒤", Tone.WARN).with(clock(start))
+        val from = Status("지금", Tone.WARN).with(clock(start))
+        val all = hours(item) ?: return from
+        return if (all == clock(start)) from else Status("지금 · $all", Tone.WARN, listOf(from.text) + from.shorter)
     }
 
     private fun booked(from: Long, now: Long): String {
         val minute = WorkDay.minute(from)
         val day = WorkDay.of(from)
         val today = WorkDay.of(now)
-        return if (day == today) "${clock(minute)}에 시작" else "${Day.near(day, today)}에 시작"
+        return if (day == today) clock(minute) else near(day, today)
     }
 }

@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -74,7 +74,9 @@ import com.honestfamily.dashboard.wear.workout.ui.LEAVE_MS
 import com.honestfamily.dashboard.wear.workout.ui.MenuCard
 import com.honestfamily.dashboard.wear.workout.ui.Say
 import com.honestfamily.dashboard.wear.workout.ui.Title
+import com.honestfamily.dashboard.wear.workout.ui.drift
 import com.honestfamily.dashboard.wear.workout.ui.fits
+import com.honestfamily.dashboard.wear.workout.ui.fixed
 import com.honestfamily.dashboard.wear.workout.ui.slab
 import com.honestfamily.dashboard.wear.workout.ui.u
 import com.honestfamily.dashboard.wear.workout.ui.words
@@ -172,12 +174,15 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "head") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().transformedHeight(this, spec)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().transformedHeight(this, spec).drift(SurfaceTransformation(spec))) {
                     Head("업무", line.left, line.share)
                     if (link.offline || ready.now - link.fetchedAt > OLD_MS) {
                         Say("${WorkText.ago(ready.now - link.fetchedAt)} 내용이에요", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 2.dp), lines = 1)
                     }
                 }
+            }
+            if (link.signedOut) {
+                item(key = "link") { MenuCard(R.drawable.ic_phone, "다시 연결하기", "폰과 연결이 풀렸어요", spec, moves.connect) }
             }
             items(rows.list, key = { it.id }) { item ->
                 WorkRow(
@@ -200,16 +205,16 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                             else -> "오늘 할 일이 없어요"
                         },
                         words(17.sp, FontWeight.Bold),
-                        Modifier.padding(vertical = 12.dp).transformedHeight(this, spec),
+                        Modifier.padding(vertical = 12.dp).transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
                     )
                 }
             }
             if (line.busy.isNotEmpty()) {
                 item(key = "busy") {
                     Say(
-                        "AI가 하는 중",
+                        "AI에게 맡긴 일 ${line.busy.size}개",
                         words(12.5.sp, FontWeight.Bold, Ink.BlueText),
-                        Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 1.dp).transformedHeight(this, spec),
+                        Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 1.dp).transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
                     )
                 }
                 items(line.busy, key = { it.id }) { item ->
@@ -228,10 +233,8 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                 item(key = "finished") { MenuCard(R.drawable.ic_list, "끝낸 일 ${line.done.size}개", null, spec, moves.finished) }
             }
             item(key = "options") { MenuCard(R.drawable.ic_gear, "설정", null, spec, moves.options) }
-            if (link.signedOut) {
-                item(key = "link") { MenuCard(R.drawable.ic_undo, "다시 연결하기", "연결이 풀렸어요", spec, moves.connect) }
-            } else if (link.waiting && link.offline) {
-                item(key = "link") {
+            if (link.waiting && link.offline && !link.signedOut) {
+                item(key = "unsent") {
                     Say(
                         "못 보낸 것이 있어요\n인터넷이 되면 저절로 보내요",
                         words(12.sp, FontWeight.Normal, Ink.Faint),
@@ -259,9 +262,12 @@ fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "head") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).transformedHeight(this, spec)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
+                ) {
                     Say(title, words(17.sp, FontWeight.Bold, Ink.White))
-                    Say(if (rows.list.isEmpty()) "남은 게 없어요" else text, words(12.5.sp, FontWeight.Normal, Ink.Sub), Modifier.padding(horizontal = u(12)))
+                    Say(if (rows.list.isEmpty()) "남은 게 없어요" else text, words(13.5.sp, FontWeight.Normal, Ink.Sub, line = 1.34f), Modifier.padding(horizontal = u(9)))
                 }
             }
             items(rows.list, key = { it.id }) { item ->
@@ -343,7 +349,7 @@ private fun TransformingLazyColumnItemScope.WorkRow(
                     scaleX = squeeze
                     scaleY = squeeze
                 },
-            ) { if (busy) DotsMark() else CheckMark(first, tick.value, if (first) ground else Color(0xFF12161C)) }
+            ) { if (busy) AiMark() else CheckMark(first, tick.value, if (first) ground else Color(0xFF12161C)) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Title(item.title, words(16.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = if (first) 3 else 2)
@@ -380,7 +386,7 @@ private fun TransformingLazyColumnItemScope.BusyRow(item: WorkItem, status: Stat
             .heightIn(min = 52.dp)
             .padding(start = 12.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        DotsMark(item.ai?.state == Ai.BOOK)
+        AiMark(item.ai?.state == Ai.BOOK)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Title(item.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = 2)
@@ -395,22 +401,23 @@ private fun SubLine(status: Status?, parts: List<String>, soft: Color?) {
     val plain = words(13.sp, FontWeight.Medium, soft ?: Ink.Sub, TextAlign.Start, 1.28f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
-        val tail = remember(status?.text, parts, width, plain) {
-            val head = status?.text ?: parts.first()
+        val (head, tail) = remember(status, parts, width, plain) {
+            val fit = { text: String -> fits(measurer, text, plain.copy(fontWeight = FontWeight.Bold), width, 1) }
+            val head = status?.let { s -> (listOf(s.text) + s.shorter).let { all -> all.firstOrNull(fit) ?: all.last() } } ?: parts.first()
             var line = head
             for (part in if (status == null) parts.drop(1) else parts) {
                 val next = "$line · $part"
-                if (!fits(measurer, next, plain.copy(fontWeight = FontWeight.Bold), width, 1)) break
+                if (!fit(next)) break
                 line = next
             }
-            line.removePrefix(head)
+            head to line.removePrefix(head)
         }
         Text(
             text = buildAnnotatedString {
                 if (status == null) {
-                    append(parts.first())
+                    append(head)
                 } else {
-                    withStyle(SpanStyle(color = soft ?: Hue.text(status.tone), fontWeight = FontWeight.Bold)) { append(status.text) }
+                    withStyle(SpanStyle(color = soft ?: Hue.text(status.tone), fontWeight = FontWeight.Bold)) { append(head) }
                 }
                 append(tail)
             },
@@ -423,14 +430,11 @@ private fun SubLine(status: Status?, parts: List<String>, soft: Color?) {
 }
 
 @Composable
-private fun DotsMark(resting: Boolean = false) {
-    val ground = if (resting) Ink.Track else Ink.BlueDeep
-    val dot = if (resting) Ink.Faint else Ink.BlueText
-    Canvas(Modifier.size(27.dp)) {
-        drawCircle(ground)
-        val gap = size.width * 0.21f
-        for (i in -1..1) drawCircle(dot, radius = size.width * 0.068f, center = Offset(center.x + gap * i, center.y))
-    }
+private fun AiMark(resting: Boolean = false) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(27.dp).clip(CircleShape).background(if (resting) Ink.Track else Ink.BlueDeep),
+    ) { Say("AI", words(fixed(12.dp), FontWeight.Bold, if (resting) Ink.Sub else Ink.BlueText, line = 1f), lines = 1) }
 }
 
 private const val OLD_MS = 5L * 60 * 1000
