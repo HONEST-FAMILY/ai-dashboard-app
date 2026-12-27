@@ -250,7 +250,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                             ReadPage(
                                 sheet = sheet,
                                 status = item?.let { WorkText.status(it, ready.now, it.id in ready.lineup.fresh) },
-                                reading = Reading(full, sheet.rev == null || full?.rev == sheet.rev, texts.failed, ready.now),
+                                reading = Reading(full, sheet.rev == null || full?.rev == sheet.rev, texts.failed, link.offline, ready.now),
                                 reportFirst = spot.report,
                                 moves = ReadMoves(
                                     load = { repo.read(spot.id) },

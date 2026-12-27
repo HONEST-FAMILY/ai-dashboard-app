@@ -76,7 +76,8 @@ class StretchRepo private constructor(private val app: Context) {
 
     private fun jump(to: (Course, Long) -> Long) = change { run, course ->
         val now = Now.moment(app)
-        run.go(now).jump(to(course, run.elapsed(now)), now).also { ticker.go(it, course, StretchTicker.Cue.JUMP) }
+        val target = to(course, run.elapsed(now))
+        run.go(now).jump(target, now).also { ticker.go(it, course, StretchTicker.Cue.JUMP, target) }
     }
 
     private fun change(by: (StretchRun, Course) -> StretchRun) {

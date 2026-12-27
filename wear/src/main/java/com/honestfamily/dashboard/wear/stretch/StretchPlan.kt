@@ -15,7 +15,9 @@ data class Mark(val at: Long, val move: Int, val beat: Int, val clip: String?) {
     val opens: Boolean get() = beat < 0
 }
 
-data class Scene(val move: Move, val index: Int, val next: Move?, val now: String?, val left: Long, val share: Float)
+data class Scene(val move: Move, val index: Int, val next: Move?, val now: String?, val left: Long, val share: Float) {
+    val beside: String? get() = move.side?.takeIf { now?.contains(it) != true }
+}
 
 data class Course(val key: String, val name: String, val about: String, val moves: List<Move>) {
     val starts: List<Long> = moves.runningFold(LEAD_MS) { at, move -> at + move.ms }

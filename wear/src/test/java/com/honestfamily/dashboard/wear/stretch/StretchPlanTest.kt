@@ -50,6 +50,22 @@ class StretchPlanTest {
     }
 
     @Test
+    fun keepsTheSideInSightWhenTheWordsChange() {
+        val one = Course("s", "옆", "", listOf(Move("런지", "왼발 뒤로", "lunge", 20_000, listOf(Beat(5_000, "두 팔 위로", "sky")))))
+        assertNull(one.scene(lead + 1_000)!!.beside)
+        assertEquals("왼발 뒤로", one.scene(lead + 6_000)!!.beside)
+        assertNull(course.scene(lead + 14_000)!!.beside)
+    }
+
+    @Test
+    fun aJumpIsAlwaysAnnounced() {
+        course.marks.filter { it.opens }.drop(1).forEach { mark ->
+            val target = course.forward(mark.at - 1)
+            assertEquals(mark, course.after(target - 1))
+        }
+    }
+
+    @Test
     fun everyMarkComesOnceInOrder() {
         var passed = 0L
         val seen = ArrayList<Long>()

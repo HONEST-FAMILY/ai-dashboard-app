@@ -44,7 +44,7 @@ import com.honestfamily.dashboard.wear.workout.ui.rememberCalm
 import com.honestfamily.dashboard.wear.workout.ui.u
 import com.honestfamily.dashboard.wear.workout.ui.words
 
-class Reading(val full: FullText?, val fresh: Boolean, val failed: Boolean, val now: Long)
+class Reading(val full: FullText?, val fresh: Boolean, val failed: Boolean, val offline: Boolean, val now: Long)
 
 class ReadMoves(val load: () -> Unit, val steps: List<Step>, val act: (Step) -> Unit, val phone: (() -> Unit)?, val putBack: (() -> Unit)?)
 
@@ -61,6 +61,12 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
     val body = remember(full?.body, sheet.note, full == null) { TextLine.of(if (full == null) sheet.note else full.body) }
     val report = remember(full?.report) { TextLine.of(full?.report) }
     val waiting = !reading.fresh
+    val kept = when {
+        full == null -> if (waiting && reading.failed) "지금은 앞부분만 보여요" else null
+        reading.offline -> "인터넷이 없어 받아 둔 글이에요"
+        waiting && reading.failed -> "전에 받아 둔 글이에요"
+        else -> null
+    }
     LaunchedEffect(Unit) { moves.load() }
     Page(veil = true) { spec ->
         item(key = "head") {
@@ -68,6 +74,7 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
                 ProjectLine(sheet.project, tint(sheet.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)), lines = 3)
                 Say(sheet.title, words(15.sp, FontWeight.Bold, Ink.White, line = 1.2f), Modifier.padding(horizontal = u(7)), lines = 3)
                 if (status != null) Say(status.text, words(13.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
+                if (kept != null) Say(kept, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
         }
         val texts: () -> Unit = { section("body", "본문", Ink.Amber, body, reportFirst && report.isNotEmpty()) }
@@ -79,7 +86,8 @@ fun ReadPage(sheet: Sheet, status: Status?, reading: Reading, reportFirst: Boole
         texts()
         if (!reportFirst) reports()
         val word = when {
-            waiting && reading.failed -> "지금은 전부 못 불러왔어요\n인터넷이 되면 다시 불러와요"
+            waiting && reading.failed && full == null -> "지금은 전부 못 불러왔어요\n인터넷이 되면 다시 불러와요"
+            waiting && reading.failed -> null
             waiting -> "불러오는 중"
             body.isEmpty() && report.isEmpty() -> "적어 둔 내용이 없어요"
             full?.cut == true -> "여기까지만 보여요\n나머지는 폰에서 볼 수 있어요"

@@ -219,7 +219,7 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit, read: (DoneI
 fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit) {
     Page { spec ->
         head("설정", spec)
-        toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set)
+        toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set = set)
         body("버전 ${BuildConfig.VERSION_NAME}", spec, Ink.Faint, "version")
     }
 }
