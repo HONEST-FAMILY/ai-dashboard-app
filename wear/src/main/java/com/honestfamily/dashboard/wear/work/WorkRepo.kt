@@ -140,11 +140,11 @@ class WorkRepo private constructor(private val app: Context) {
         act(WorkOp.PLACE, id, word, date = date, first = first) { saved, op -> saved.placed(op, WorkDay.of(op.at)) }
 
     fun order(id: Long, text: String?, project: Long? = null): Boolean =
-        act(WorkOp.ORDER, id, "맡겼어요", text = text, project = project) { saved, op -> saved.ordered(op) }
+        act(WorkOp.ORDER, id, if (text == null) "AI에게 맡겼어요" else "AI에게: $text", text = text, project = project) { saved, op -> saved.ordered(op) }
 
     fun add(text: String) {
         val now = System.currentTimeMillis()
-        put(WorkOp(newKey(), now, WorkOp.ADD, -now, WorkDay.of(now), text = text), "넣었어요") { saved, op -> saved.added(op) }
+        put(WorkOp(newKey(), now, WorkOp.ADD, -now, WorkDay.of(now), text = text), "추가: $text") { saved, op -> saved.added(op) }
     }
 
     fun reopen(id: Long) {

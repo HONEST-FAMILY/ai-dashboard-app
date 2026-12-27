@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.wear.work.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,9 +31,9 @@ import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.BuildConfig
 import com.honestfamily.dashboard.wear.R
-import com.honestfamily.dashboard.wear.work.Ai
 import com.honestfamily.dashboard.wear.work.DoneItem
 import com.honestfamily.dashboard.wear.work.Project
+import com.honestfamily.dashboard.wear.work.Step
 import com.honestfamily.dashboard.wear.work.WorkHome
 import com.honestfamily.dashboard.wear.work.WorkItem
 import com.honestfamily.dashboard.wear.work.WorkOptions
@@ -42,7 +46,8 @@ import com.honestfamily.dashboard.wear.workout.ui.Page
 import com.honestfamily.dashboard.wear.workout.ui.Say
 import com.honestfamily.dashboard.wear.workout.ui.Title
 import com.honestfamily.dashboard.wear.workout.ui.body
-import com.honestfamily.dashboard.wear.workout.ui.choice
+import com.honestfamily.dashboard.wear.workout.ui.drift
+import com.honestfamily.dashboard.wear.workout.ui.fits
 import com.honestfamily.dashboard.wear.workout.ui.head
 import com.honestfamily.dashboard.wear.workout.ui.rememberCalm
 import com.honestfamily.dashboard.wear.workout.ui.slab
@@ -69,13 +74,18 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
     val ai = item.ai
     val status = WorkText.status(item, ready.now, item.id in line.fresh)
     val top = listOfNotNull(item.project, WorkText.day(item, line.today), WorkText.hours(item)).joinToString(" · ")
+    val here = item.date <= line.today && item.lastDay >= line.today
+    val steps = Step.of(item, here)
     val tap = { act: () -> Unit -> { if (calm()) act() } }
     Page { spec ->
         item(key = "head") {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = u(7)).transformedHeight(this, spec)) {
-                if (top.isNotEmpty()) Say(top, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(10)), lines = 1)
-                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), lines = 7)
-                if (status != null) Say(status.text, words(13.5.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(top = 2.dp, bottom = 2.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().transformedHeight(this, spec).drift(SurfaceTransformation(spec)),
+            ) {
+                if (top.isNotEmpty()) Say(top, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(17)), lines = 1)
+                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = if (top.isEmpty()) u(16) else u(7)), lines = 7)
+                if (status != null) Say(status.text, words(13.5.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
         }
         if (ai != null && !ai.busy && (ai.summary != null || ai.todo.isNotEmpty())) {
@@ -87,44 +97,28 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 }
             }
         } else if (item.note != null && item.note != item.title) {
-            card("note", spec) { Say(item.note, words(13.5.sp, FontWeight.Normal, Ink.Sub, TextAlign.Start, 1.36f), lines = 12) }
+            card("note", spec) {
+                Say("메모", words(12.5.sp, FontWeight.Bold, Ink.Faint, TextAlign.Start))
+                Say(item.note, words(13.5.sp, FontWeight.Normal, Ink.Sub, TextAlign.Start, 1.36f), lines = 12)
+            }
         }
-        when {
-            ai?.busy == true -> {
-                button("말로 더 시키기", R.drawable.ic_mic, Ink.BlueCard, Ink.White, spec, tap(moves.speak))
-                button("완료", R.drawable.ic_check, Ink.Card, Ink.Main, spec, tap(moves.done))
+        steps.forEachIndexed { at, step ->
+            val act = when (step) {
+                Step.DONE -> moves.done
+                Step.TODAY -> moves.today
+                Step.HAND -> moves.hand
+                Step.SPEAK, Step.ANSWER, Step.MORE -> moves.speak
+                Step.GO_ON, Step.AGAIN -> ({ moves.order(step.words!!) })
             }
-            ai?.open == true && ai.state == Ai.DONE -> {
-                button("완료", R.drawable.ic_check, Ink.BlueCard, Ink.White, spec, tap(moves.done))
-                button("말로 시키기", R.drawable.ic_mic, Ink.Card, Ink.Main, spec, tap(moves.speak))
-                button(GO_ON, R.drawable.ic_play, Ink.Card, Ink.Main, spec, tap { moves.order(GO_ON) })
-            }
-            ai?.open == true && ai.state == Ai.ASK -> {
-                button("말로 답하기", R.drawable.ic_mic, Ink.BlueCard, Ink.White, spec, tap(moves.speak))
-                button("완료", R.drawable.ic_check, Ink.Card, Ink.Main, spec, tap(moves.done))
-            }
-            ai?.open == true -> {
-                button(GO_ON, R.drawable.ic_play, Ink.BlueCard, Ink.White, spec, tap { moves.order(GO_ON) })
-                button("말로 시키기", R.drawable.ic_mic, Ink.Card, Ink.Main, spec, tap(moves.speak))
-                button("완료", R.drawable.ic_check, Ink.Card, Ink.Main, spec, tap(moves.done))
-            }
-            else -> {
-                button("완료", R.drawable.ic_check, Ink.BlueCard, Ink.White, spec, tap(moves.done))
-                if (item.issue != null) {
-                    button("말로 시키기", R.drawable.ic_mic, Ink.Card, Ink.Main, spec, tap(moves.speak))
-                } else {
-                    button("AI에게 시키기", R.drawable.ic_mic, Ink.Card, Ink.Main, spec, tap(moves.hand))
-                }
-            }
+            button(step.label, icon(step), if (at == 0) Ink.BlueCard else Ink.Card, if (at == 0) Ink.White else Ink.Main, spec, tap(act))
         }
         item(key = "gap") { Spacer(Modifier.height(3.dp)) }
-        val here = item.date <= line.today && item.lastDay >= line.today
         if (ai?.busy != true) {
-            item(key = "first") { MenuCard(R.drawable.ic_up, "먼저 하기", null, spec, tap(moves.first)) }
+            if (line.mine.firstOrNull()?.id != item.id) item(key = "first") { MenuCard(R.drawable.ic_up, "먼저 하기", null, spec, tap(moves.first)) }
             if (here) {
                 item(key = "last") { MenuCard(R.drawable.ic_down, "나중에 하기", null, spec, tap(moves.last)) }
-            } else {
-                item(key = "today") { MenuCard(R.drawable.ic_down, "오늘 할 일에 넣기", null, spec, tap(moves.today)) }
+            } else if (Step.TODAY !in steps) {
+                item(key = "today") { MenuCard(icon(Step.TODAY), Step.TODAY.label, null, spec, tap(moves.today)) }
             }
         }
         if (item.date <= line.today) {
@@ -151,7 +145,7 @@ fun HandPage(item: WorkItem, go: () -> Unit, speak: () -> Unit) {
 fun PickPage(projects: List<Project>, pick: (Project) -> Unit) {
     val calm = rememberCalm(CALM_MS)
     Page { spec ->
-        head("어느 프로젝트 일인가요?", spec)
+        head("어느 프로젝트\n일인가요?", spec)
         if (projects.isEmpty()) body("폰에서 프로젝트를 먼저 정해 주세요", spec)
         items(projects, key = { it.id }) { project ->
             Row(
@@ -200,7 +194,7 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit) {
 fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit) {
     Page { spec ->
         head("설정", spec)
-        toggle("AI가 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set)
+        toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set)
         body("버전 ${BuildConfig.VERSION_NAME}", spec, Ink.Faint, "version")
     }
 }
@@ -217,22 +211,37 @@ private fun TransformingLazyColumnScope.card(key: String, spec: TransformationSp
 }
 
 private fun TransformingLazyColumnScope.button(label: String, icon: Int, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .transformedHeight(this, spec)
             .slab(ground, RoundedCornerShape(50), SurfaceTransformation(spec))
             .clickable(role = Role.Button, onClick = tap)
             .fillMaxWidth(0.94f)
             .heightIn(min = u(42).coerceAtLeast(44.dp))
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Mark(icon, ink, 20.dp)
-        Spacer(Modifier.width(7.dp))
-        Say(label, words(16.sp, FontWeight.Bold, ink), lines = 1)
+        val style = words(16.sp, FontWeight.Bold, ink)
+        val measurer = rememberTextMeasurer()
+        val room = constraints.maxWidth - with(LocalDensity.current) { (MARK + SPACE).roundToPx() }
+        val marked = remember(label, style, room) { fits(measurer, label, style, room, 1) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (marked) {
+                Mark(icon, ink, MARK)
+                Spacer(Modifier.width(SPACE))
+            }
+            Say(label, style, lines = 2)
+        }
     }
 }
 
+private fun icon(step: Step): Int = when (step) {
+    Step.DONE -> R.drawable.ic_check
+    Step.SPEAK, Step.ANSWER, Step.MORE, Step.HAND -> R.drawable.ic_mic
+    Step.GO_ON, Step.AGAIN -> R.drawable.ic_play
+    Step.TODAY -> R.drawable.ic_plus
+}
+
+private val MARK = 20.dp
+private val SPACE = 7.dp
 private const val CALM_MS = 420L
-const val GO_ON = "마저 해"

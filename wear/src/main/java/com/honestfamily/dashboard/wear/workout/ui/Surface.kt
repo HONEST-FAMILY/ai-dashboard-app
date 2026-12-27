@@ -14,6 +14,11 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.wear.compose.material3.SurfaceTransformation
 
 @Composable
+fun Modifier.drift(morph: SurfaceTransformation): Modifier = this
+    .graphicsLayer { with(morph) { applyContainerTransformation() } }
+    .graphicsLayer { with(morph) { applyContentTransformation() } }
+
+@Composable
 fun Modifier.slab(color: Color, shape: Shape, morph: SurfaceTransformation): Modifier {
     val shown by animateColorAsState(color, tween(200), label = "slab")
     val painter = remember(morph, shown, shape) { morph.createContainerPainter(ColorPainter(shown), shape) }

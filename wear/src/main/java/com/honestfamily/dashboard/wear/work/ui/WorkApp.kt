@@ -224,8 +224,8 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         nav.home()
                         repo.order(spot.id, spot.text, project.id)
                     }
-                    Spot.Late -> SidePage("밀린 일", "누르면 오늘로 옮길 수 있어요", ready!!.lineup.late, ready, desk.left, finish, open)
-                    Spot.Tomorrow -> SidePage("내일 할 일", "누르면 오늘로 당길 수 있어요", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
+                    Spot.Late -> SidePage("밀린 일", "일을 누르면 오늘로 옮길 수 있어요", ready!!.lineup.late, ready, desk.left, finish, open)
+                    Spot.Tomorrow -> SidePage("내일 할 일", "일을 누르면 오늘로 옮길 수 있어요", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
                     Spot.Finished -> FinishedPage(ready!!.lineup.done) { repo.reopen(it.id) }
                     Spot.Options -> WorkOptionsPage(options, hands.allowed()) { on ->
                         repo.prefs.set(options.copy(notice = on))
@@ -260,7 +260,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                 }
             }
             note?.let { text ->
-                Box(Modifier.fillMaxSize()) { MessagePage("안 됐어요", text, "알겠어요", onAction = repo::clearNote) }
+                Box(Modifier.fillMaxSize().background(Ink.Ground)) { MessagePage("안 됐어요", text, "알겠어요", onAction = repo::clearNote) }
             }
         }
     }
@@ -281,7 +281,7 @@ private fun Main(repo: WorkRepo, home: WorkHome, list: @Composable (WorkHome.Rea
         is WorkHome.Trouble -> if (home.offline) {
             MessagePage("인터넷이 안 돼요", "폰이나 와이파이가 연결됐는지 봐\u00A0주세요", "다시 시도", home.busy) { repo.retry() }
         } else {
-            MessagePage("업무를 못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
+            MessagePage("업무를\n못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
         }
         is WorkHome.Ready -> list(home)
     }
@@ -317,7 +317,7 @@ private fun BoxScope.PillLayer(pill: Pill?, undo: () -> Unit, close: () -> Unit,
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
             if (now.key != null) {
-                Say(now.text, words(12.sp, FontWeight.Medium, Ink.Sub), lines = 1)
+                Say(now.text, words(12.sp, FontWeight.Medium, Ink.Sub), lines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Mark(R.drawable.ic_undo, Ink.BlueText, 16.dp)
                     Spacer(Modifier.width(4.dp))

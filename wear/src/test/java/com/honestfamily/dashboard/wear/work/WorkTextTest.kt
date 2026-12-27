@@ -9,6 +9,8 @@ class WorkTextTest {
 
     private fun status(item: WorkItem, fresh: Boolean = true, at: Long = now) = WorkText.status(item, at, fresh)
 
+    private fun said(tone: Tone, vararg texts: String) = Status(texts.first(), tone, texts.drop(1))
+
     @Test
     fun saysHowLongAgo() {
         assertEquals("방금", WorkText.ago(20_000))
@@ -39,14 +41,17 @@ class WorkTextTest {
     @Test
     fun tellsTheStateOfTheRow() {
         assertNull(status(work(1)))
-        assertEquals(Status("다 됐어요 · 12분 전", Tone.GOOD), status(work(1, ai = ended(at(13, 48)))))
+        assertEquals(said(Tone.GOOD, "AI가 다 했어요 · 12분 전", "AI가 다 했어요", "다 했어요"), status(work(1, ai = ended(at(13, 48)))))
         assertEquals(Status("AI 끝남", Tone.FAINT), status(work(1, ai = ended(at(13, 48))), fresh = false))
-        assertEquals(Status("덜 끝났대요 · 방금", Tone.WARN), status(work(1, ai = ended(now, state = Ai.PART))))
-        assertEquals(Status("멈췄어요 · 1시간 전", Tone.BAD), status(work(1, ai = ended(at(13), state = Ai.FAIL))))
-        assertEquals(Status("30분째", Tone.BLUE), status(work(1, ai = working(at(13, 30)))))
-        assertEquals(Status("순서 기다리는 중", Tone.BLUE), status(work(1, ai = Ai(Ai.WAIT, 3, from = now))))
-        assertEquals(Status("오후 6:00에 시작", Tone.FAINT), status(work(1, ai = Ai(Ai.BOOK, from = at(18)))))
-        assertEquals(Status("내일 1/7(목)에 시작", Tone.FAINT), status(work(1, ai = Ai(Ai.BOOK, from = at(9, 0, 7)))))
+        assertEquals(said(Tone.WARN, "AI가 덜 끝냈어요 · 방금", "AI가 덜 끝냈어요", "덜 끝냈어요"), status(work(1, ai = ended(now, state = Ai.PART))))
+        assertEquals(said(Tone.BAD, "AI가 멈췄어요 · 1시간 전", "AI가 멈췄어요", "멈췄어요"), status(work(1, ai = ended(at(13), state = Ai.FAIL))))
+        assertEquals("AI가 시작 못 했어요", WorkText.ended(Ai(Ai.STUCK)).text)
+        assertEquals(said(Tone.BLUE, "30분째 하는 중", "30분째"), status(work(1, ai = working(at(13, 30)))))
+        assertEquals(said(Tone.BLUE, "방금 시작했어요", "방금 시작"), status(work(1, ai = working(now - 9_000))))
+        assertEquals(said(Tone.BLUE, "순서 기다리는 중", "기다리는 중"), status(work(1, ai = Ai(Ai.WAIT, 3, from = now))))
+        assertEquals(said(Tone.FAINT, "오후 6:00 시작 예정", "오후 6:00"), status(work(1, ai = Ai(Ai.BOOK, from = at(18)))))
+        assertEquals(said(Tone.FAINT, "내일 시작 예정", "내일"), status(work(1, ai = Ai(Ai.BOOK, from = at(9, 0, 7)))))
+        assertEquals(said(Tone.FAINT, "1/9(토) 시작 예정", "1/9(토)"), status(work(1, ai = Ai(Ai.BOOK, from = at(9, 0, 9)))))
         assertEquals(Status("이슈는 끝났어요", Tone.FAINT), status(work(1, closed = true)))
         assertNull(status(work(1, ai = ended(at(13), open = false))))
     }
@@ -54,8 +59,9 @@ class WorkTextTest {
     @Test
     fun tellsWhenItIsTime() {
         val item = work(1, start = 900, end = 960)
-        assertEquals(Status("8분 뒤 · 오후 3:00", Tone.WARN), status(item, at = at(14, 52)))
-        assertEquals(Status("지금 · 오후 3:00~4:00", Tone.WARN), status(item, at = at(15, 10)))
+        assertEquals(said(Tone.WARN, "8분 뒤 · 오후 3:00", "8분 뒤"), status(item, at = at(14, 52)))
+        assertEquals(said(Tone.WARN, "지금 · 오후 3:00~4:00", "지금 · 오후 3:00", "지금"), status(item, at = at(15, 10)))
+        assertEquals(said(Tone.WARN, "지금 · 오후 3:00", "지금"), status(work(1, start = 900), at = at(15, 10)))
         assertNull(status(item, at = at(13)))
         assertEquals(listOf("오후 3:00~4:00", "가나다"), WorkText.parts(item, at(13), true))
         assertEquals(listOf("가나다"), WorkText.parts(item, at(15, 10), true))
@@ -65,7 +71,8 @@ class WorkTextTest {
     fun namesOtherDaysOnly() {
         assertNull(WorkText.day(work(1), TODAY))
         assertNull(WorkText.day(work(1, "2027-01-04", until = TODAY), TODAY))
-        assertEquals("어제 1/5(화)", WorkText.day(work(1, YESTERDAY), TODAY))
-        assertEquals("내일 1/7(목)", WorkText.day(work(1, TOMORROW), TODAY))
+        assertEquals("어제", WorkText.day(work(1, YESTERDAY), TODAY))
+        assertEquals("내일", WorkText.day(work(1, TOMORROW), TODAY))
+        assertEquals("1/2(토)", WorkText.day(work(1, "2027-01-02"), TODAY))
     }
 }
