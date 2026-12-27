@@ -13,6 +13,8 @@ data class StretchRun(val id: Long, val course: String, val wallStart: Long, val
 
     fun hold(now: Moment): StretchRun = if (held) this else copy(heldAt = elapsed(now), heldSince = now.wall)
 
+    fun forgotten(now: Moment): Boolean = heldSince != null && now.wall - heldSince > HOLD_MS
+
     fun go(now: Moment): StretchRun = if (heldAt == null) this else at(heldAt, now)
 
     fun jump(elapsed: Long, now: Moment): StretchRun = if (held) copy(heldAt = elapsed) else at(elapsed, now)
@@ -30,6 +32,8 @@ data class StretchRun(val id: Long, val course: String, val wallStart: Long, val
         .put("heldSince", heldSince ?: JSONObject.NULL)
 
     companion object {
+        const val HOLD_MS = 30L * 60 * 1000
+
         fun start(course: String, now: Moment): StretchRun = StretchRun(now.wall, course, now.wall, now.up, now.boot)
 
         fun of(json: JSONObject?): StretchRun? {

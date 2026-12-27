@@ -34,7 +34,7 @@ class StretchService : Service() {
                     leave()
                 } else if (run.held) {
                     StretchNotices.update(this@StretchService, StretchNotices.of(this@StretchService, run, course))
-                    delay(StretchRepo.HOLD_MS)
+                    delay(StretchRun.HOLD_MS)
                     repo.stop()
                 } else {
                     while (true) {

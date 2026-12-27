@@ -31,7 +31,15 @@ class StretchPlanTest {
             course.marks.map { it.at to it.clip },
         )
         assertEquals(listOf(true, true, false, false, true, true), course.marks.map { it.opens })
-        assertEquals(setOf("shake", "twist", "right", "lunge"), course.clips)
+        assertEquals(setOf("shake", "twist", "right", "lunge"), course.clips())
+    }
+
+    @Test
+    fun whatComesNextIsLoadedFirst() {
+        assertEquals(listOf("shake", "twist", "right", "lunge"), course.clips(0).toList())
+        assertEquals(listOf("right", "lunge", "shake", "twist"), course.clips(lead + 10_000).toList())
+        assertEquals(listOf("twist", "right", "lunge", "shake"), course.clips(lead + 10_000 - 1).toList())
+        assertEquals(course.clips(), course.clips(course.total))
     }
 
     @Test
@@ -113,6 +121,17 @@ class StretchPlanTest {
     }
 
     @Test
+    fun aForgottenPauseIsLetGo() {
+        val run = StretchRun.start("t", at(100))
+        val held = run.hold(at(5_000))
+        assertFalse(run.forgotten(at(9_000_000)))
+        assertFalse(held.forgotten(at(5_000 + StretchRun.HOLD_MS)))
+        assertTrue(held.forgotten(at(5_001 + StretchRun.HOLD_MS)))
+        assertTrue(held.forgotten(Moment(1_000_000 + 5_001 + StretchRun.HOLD_MS, 10, 2)))
+        assertFalse(held.go(at(6_000)).forgotten(at(9_000_000)))
+    }
+
+    @Test
     fun survivesARestartOfTheWatch() {
         val run = StretchRun.start("t", at(100))
         assertEquals(7_000, run.elapsed(Moment(1_000_000 + 7_100, 30, 2)))
@@ -126,7 +145,7 @@ class StretchPlanTest {
         val courses = Course.list(JSONObject(File(folder, "plan.json").readText()))
         assertEquals(listOf("full" to 600_000L, "light" to 300_000L), courses.map { it.key to it.length })
         for (one in courses) {
-            for (clip in one.clips + "hello" + "bye") assertTrue(clip, File(folder, "$clip.ogg").length() > 500)
+            for (clip in one.clips() + "hello" + "bye") assertTrue(clip, File(folder, "$clip.ogg").length() > 500)
             for (move in one.moves) {
                 assertTrue(move.name, move.ms >= 4_000)
                 assertTrue(move.name, move.beats.zipWithNext().all { (a, b) -> b.at - a.at >= 2_000 })

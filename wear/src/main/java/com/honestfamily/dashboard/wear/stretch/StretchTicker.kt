@@ -30,19 +30,28 @@ class StretchTicker(private val app: Context, private val voice: StretchVoice, p
     enum class Cue { START, JUMP, RESUME, RESTORE }
 
     fun go(next: StretchRun, plan: Course, cue: Cue, from: Long? = null) {
-        awake.acquire((plan.total - next.elapsed(Now.moment(app))).coerceAtLeast(0) + SPARE_MS)
+        stayAwake(next, plan)
         handler.post {
             clear()
+            stayAwake(next, plan)
             run = next
             course = plan
             val elapsed = next.elapsed(Now.moment(app))
             passed = if (from != null) from - 1 else elapsed
-            voice.open(plan.clips + listOf(HELLO, BYE))
+            val now = when (cue) {
+                Cue.START -> HELLO
+                Cue.RESUME -> plan.said(elapsed)
+                else -> null
+            }
+            voice.open(setOfNotNull(now) + plan.clips(passed) + listOf(HELLO, BYE))
             if (cue == Cue.START) handler.postDelayed(hello, HELLO_MS)
-            if (cue == Cue.RESUME && (plan.after(elapsed)?.at ?: 0) - elapsed > NEAR_MS) say(plan.said(elapsed))
+            if (cue == Cue.RESUME && (plan.after(elapsed)?.at ?: 0) - elapsed > NEAR_MS) say(now)
             schedule()
         }
     }
+
+    private fun stayAwake(next: StretchRun, plan: Course) =
+        awake.acquire((plan.total - next.elapsed(Now.moment(app))).coerceAtLeast(0) + SPARE_MS)
 
     fun stop() {
         handler.post {
