@@ -50,6 +50,7 @@ class WorkRepo private constructor(private val app: Context) {
     private var looking: Job? = null
     private var pillJob: Job? = null
     private var before: WorkSaved? = null
+    private var held: String? = null
     private var waitingNews: Pill? = null
     private var tileFace: TileFace? = null
     private var tileJob: Job? = null
@@ -98,9 +99,9 @@ class WorkRepo private constructor(private val app: Context) {
 
     suspend fun awaitReady() = ready.await()
 
-    fun show() {
+    fun show(seen: Boolean = true) {
         visible = true
-        WorkNotices.clear(app)
+        if (seen) WorkNotices.clear(app)
         looking?.cancel()
         looking = scope.launch {
             ready.await()
@@ -110,6 +111,7 @@ class WorkRepo private constructor(private val app: Context) {
             if (old(OPEN_MS) || homeState.value !is WorkHome.Ready) kick(true) else if (!saved.box.empty) kick(false)
             while (isActive) {
                 delay(LOOK_MS)
+                WorkNotices.clear(app)
                 publish()
                 if (old(if (moving) BUSY_MS else CALM_MS)) kick(true)
             }
@@ -139,8 +141,11 @@ class WorkRepo private constructor(private val app: Context) {
     fun place(id: Long, date: String, first: Boolean, word: String): Boolean =
         act(WorkOp.PLACE, id, word, date = date, first = first) { saved, op -> saved.placed(op, WorkDay.of(op.at)) }
 
-    fun order(id: Long, text: String?, project: Long? = null): Boolean =
-        act(WorkOp.ORDER, id, if (text == null) "AI에게 맡겼어요" else "AI에게: $text", text = text, project = project) { saved, op -> saved.ordered(op) }
+    fun order(id: Long, text: String?, project: Long? = null): Boolean {
+        val ok = act(WorkOp.ORDER, id, if (text == null) "AI에게 맡겼어요" else "AI에게: $text", text = text, project = project) { saved, op -> saved.ordered(op) }
+        if (!ok) complain(id, name(id), GONE)
+        return ok
+    }
 
     fun add(text: String) {
         val now = System.currentTimeMillis()
@@ -155,22 +160,26 @@ class WorkRepo private constructor(private val app: Context) {
         kick(false)
     }
 
-    fun takeBack() {
-        val key = pillState.value?.key ?: return
+    fun takeBack(key: String) {
+        if (key != held) return
         before?.let { old -> saved.takenBack(key, old)?.let { update(it) } }
         clearPill()
-        kick(false)
     }
 
     fun clearPill() {
-        val old = pillState.value ?: return
         pillJob?.cancel()
         pillState.value = null
-        if (old.key != null) before = null
+        letGo()
+    }
+
+    private fun letGo() {
+        val sends = held != null
+        held = null
+        before = null
         val news = waitingNews
         waitingNews = null
         if (news != null && visible) tell(news)
-        if (old.key != null) kick(false)
+        if (sends) kick(false)
     }
 
     fun tellUser(text: String) {
@@ -222,9 +231,13 @@ class WorkRepo private constructor(private val app: Context) {
 
     private fun put(op: WorkOp, word: String, keep: (WorkSaved, WorkOp) -> WorkSaved) {
         val old = saved
+        val news = waitingNews
+        waitingNews = null
         clearPill()
         if (visible) {
             before = old
+            held = op.key
+            waitingNews = news
             tell(Pill(word, key = op.key))
         }
         update(keep(saved, op))
@@ -236,7 +249,9 @@ class WorkRepo private constructor(private val app: Context) {
         pillState.value = next.copy(until = System.currentTimeMillis() + PILL_MS)
         pillJob = scope.launch {
             delay(PILL_MS)
-            clearPill()
+            pillState.value = null
+            delay(LEAVE_MS)
+            letGo()
         }
     }
 
@@ -356,11 +371,12 @@ class WorkRepo private constructor(private val app: Context) {
     private suspend fun flush(key: String): Boolean {
         while (true) {
             val op = saved.box.head ?: return true
-            if (visible && pillState.value?.key == op.key) return true
-            saved = saved.copy(box = saved.box.start(op.key))
-            val ok = send(op, key)
-            saved = saved.copy(box = saved.box.rest())
-            if (!ok) return false
+            if (op.key == held) return true
+            if (!op.tried) {
+                saved = saved.copy(box = saved.box.tried(op.key))
+                disk.save(saved)
+            }
+            if (!send(op, key)) return false
         }
     }
 
@@ -375,11 +391,20 @@ class WorkRepo private constructor(private val app: Context) {
             return true
         }
         if (refused(reply.code)) {
+            val title = op.text.takeIf { op.type == WorkOp.ADD } ?: name(op.id)
             update(saved.copy(box = saved.box.sent(op.key)))
-            if (visible) noteState.value = reply.message ?: "서버가 받지 않았어요. 폰에서 해 주세요."
+            complain(op.id, title, reply.message ?: "서버가 받지 않았어요. 폰에서 해 주세요.")
             return load(key)
         }
         return failed(reply.code, key)
+    }
+
+    private fun name(id: Long): String =
+        saved.board?.items?.find { it.id == id }?.title ?: saved.view?.done?.find { it.id == id }?.title ?: "업무"
+
+    private fun complain(id: Long, title: String, why: String) {
+        noteState.value = why
+        if (!visible) WorkNotices.lost(app, id, title, why, WorkNews.quiet(System.currentTimeMillis(), saved.lastAct))
     }
 
     private fun refused(code: Int): Boolean = code == 400 || code == 403 || code == 404 || code == 409 || code == 413 || code == 422
@@ -399,8 +424,11 @@ class WorkRepo private constructor(private val app: Context) {
         fetching = true
         publish()
         val at = System.currentTimeMillis()
-        val reply = withContext(Dispatchers.IO) { WatchApi.get(PATH, key) }
-        fetching = false
+        val reply = try {
+            withContext(Dispatchers.IO) { WatchApi.get(PATH, key) }
+        } finally {
+            fetching = false
+        }
         if (!reply.ok) return failed(reply.code, key)
         if (!keep(reply.data!!, at)) {
             trouble = Trouble.SERVER
@@ -429,7 +457,7 @@ class WorkRepo private constructor(private val app: Context) {
     }
 
     private fun news(next: Pill) {
-        if (pillState.value?.key != null) waitingNews = next else tell(next)
+        if (held != null) waitingNews = next else tell(next)
     }
 
     private fun later() {
@@ -473,6 +501,7 @@ class WorkRepo private constructor(private val app: Context) {
     companion object {
         private const val PATH = "/work/today"
         private const val STARTED = "AI가 시작"
+        private const val GONE = "지워졌거나 이미 끝낸 일이에요."
         private const val OPEN_MS = 12_000L
         private const val BUSY_MS = 20_000L
         private const val CALM_MS = 60_000L
@@ -480,6 +509,7 @@ class WorkRepo private constructor(private val app: Context) {
         private const val RETRY_MS = 25_000L
         private const val TILE_MS = 1_500L
         const val PILL_MS = 4_500L
+        private const val LEAVE_MS = 400L
 
         @SuppressLint("StaticFieldLeak")
         @Volatile

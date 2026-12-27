@@ -14,6 +14,7 @@ import com.honestfamily.dashboard.wear.workout.Notices
 
 object WorkNotices {
     private const val TAG = "work"
+    private const val LOST = "work_lost"
     private const val LOUD = "work_ended"
     private const val CALM = "work_quiet"
     private const val MANY = 3
@@ -50,7 +51,26 @@ object WorkNotices {
         context.getSystemService(NotificationManager::class.java).cancel(TAG, number(id))
     }
 
-    fun clear(context: Context) = keep(context, emptySet())
+    fun clear(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.tag == TAG || it.tag == LOST }.forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    fun lost(context: Context, id: Long, title: String, why: String, quiet: Boolean) {
+        if (!allowed(context)) return
+        channels(context)
+        val notice = NotificationCompat.Builder(context, if (quiet) CALM else LOUD)
+            .setSmallIcon(R.drawable.work_mark)
+            .setContentTitle("안 됐어요")
+            .setContentText(title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\n$why"))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open(context, 0))
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(LOST, number(id), notice)
+    }
 
     fun keep(context: Context, ids: Set<Long>) {
         val manager = context.getSystemService(NotificationManager::class.java)

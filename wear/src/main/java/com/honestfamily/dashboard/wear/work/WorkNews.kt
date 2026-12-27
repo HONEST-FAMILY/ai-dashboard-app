@@ -17,6 +17,7 @@ object WorkNews {
         return board.items
             .filter { item -> mark(item)?.let { it !in heard } == true }
             .filter { now - (it.ai?.until ?: 0) < NEW_MS }
+            .sortedWith(compareBy<WorkItem> { if (it.date > board.day) 2 else if (it.lastDay < board.day) 1 else 0 }.thenByDescending { it.date })
             .distinctBy { it.issue }
             .sortedByDescending { it.ai?.until }
     }

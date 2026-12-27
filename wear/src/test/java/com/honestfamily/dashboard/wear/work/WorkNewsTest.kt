@@ -45,7 +45,9 @@ class WorkNewsTest {
     fun oneIssueOnTwoDaysIsToldOnce() {
         val ai = ended(at(13, 50))
         val b = board(work(1, YESTERDAY, ai = ai, issue = 7), work(2, ai = ai, issue = 7))
-        assertEquals(1, WorkNews.of(b, emptySet(), now).size)
+        assertEquals(listOf(2L), ids(WorkNews.of(b, emptySet(), now)))
+        val rest = board(work(1, YESTERDAY, ai = ai, issue = 7), work(3, TOMORROW, ai = ai, issue = 7), work(4, "2027-01-02", ai = ai, issue = 7))
+        assertEquals(listOf(1L), ids(WorkNews.of(rest, emptySet(), now)))
     }
 
     @Test

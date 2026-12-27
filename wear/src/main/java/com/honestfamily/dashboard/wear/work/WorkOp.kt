@@ -16,6 +16,7 @@ data class WorkOp(
     val first: Boolean = false,
     val text: String? = null,
     val project: Long? = null,
+    val tried: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("key", key)
@@ -46,31 +47,29 @@ data class WorkOp(
                 first = json.flag("first"),
                 text = json.text("text"),
                 project = json.long("project_id"),
+                tried = json.flag("tried"),
             )
         }
     }
 }
 
-data class WorkBox(val ops: List<WorkOp> = emptyList(), val sending: String? = null) {
+data class WorkBox(val ops: List<WorkOp> = emptyList()) {
     val head: WorkOp? get() = ops.firstOrNull()
 
     val empty: Boolean get() = ops.isEmpty()
 
     fun add(op: WorkOp): WorkBox = copy(ops = ops + op)
 
-    fun start(key: String): WorkBox = copy(sending = key)
+    fun tried(key: String): WorkBox = copy(ops = ops.map { if (it.key == key) it.copy(tried = true) else it })
 
-    fun rest(): WorkBox = copy(sending = null)
+    fun sent(key: String): WorkBox = copy(ops = ops.filterNot { it.key == key })
 
-    fun sent(key: String): WorkBox = copy(ops = ops.filterNot { it.key == key }, sending = null)
-
-    fun without(key: String): WorkBox? =
-        if (key == sending || ops.none { it.key == key }) null else copy(ops = ops.filterNot { it.key == key })
+    fun without(key: String): WorkBox? = if (ops.none { it.key == key && !it.tried }) null else sent(key)
 
     fun unsentFinish(id: Long): String? =
-        ops.lastOrNull { it.id == id }?.takeIf { it.type == WorkOp.DONE && it.key != sending }?.key
+        ops.lastOrNull { it.id == id }?.takeIf { it.type == WorkOp.DONE && !it.tried }?.key
 
-    fun toJson(): JSONArray = JSONArray(ops.map { it.toJson() })
+    fun toJson(): JSONArray = JSONArray(ops.map { it.toJson().put("tried", it.tried) })
 
     companion object {
         fun of(json: JSONArray?): WorkBox = WorkBox(json.objects().mapNotNull { WorkOp.of(it) })
@@ -83,12 +82,13 @@ fun WorkBoard.with(op: WorkOp): WorkBoard = when (op.type) {
     WorkOp.DONE -> items.find { it.id == op.id }?.let { item ->
         copy(
             items = items - item,
-            done = listOf(DoneItem(item.id, item.title, item.project, op.at)) + done.filterNot { it.id == item.id },
+            done = listOf(DoneItem(item.id, item.title, item.project, op.at, item)) + done.filterNot { it.id == item.id },
         )
     } ?: this
     WorkOp.UNDO -> done.find { it.id == op.id }?.let { old ->
         copy(
-            items = items.filterNot { it.id == old.id } + WorkItem(old.id, old.title, old.project, date = op.date ?: day, position = spot(op.date ?: day, false)),
+            items = items.filterNot { it.id == old.id } +
+                (old.was ?: WorkItem(old.id, old.title, old.project, date = op.date ?: day, position = spot(op.date ?: day, false))),
             done = done - old,
         )
     } ?: this

@@ -33,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,8 @@ import com.honestfamily.dashboard.wear.workout.ui.WorkoutTheme
 import com.honestfamily.dashboard.wear.workout.ui.u
 import com.honestfamily.dashboard.wear.workout.ui.words
 import kotlinx.coroutines.delay
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 sealed interface Spot {
     data object Main : Spot
@@ -80,6 +85,11 @@ class Desk {
     var left by mutableStateOf<Long?>(null)
     var lifted by mutableStateOf<Long?>(null)
     var near by mutableStateOf(true)
+    var dark by mutableStateOf(false)
+    var minute by mutableStateOf(0)
+        private set
+    var time by mutableStateOf("")
+        private set
     private var quietUntil = 0L
 
     val hushed: Boolean get() = SystemClock.elapsedRealtime() < quietUntil
@@ -88,9 +98,15 @@ class Desk {
         quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + ms)
     }
 
+    fun tick() {
+        val now = LocalTime.now()
+        minute = now.minute
+        time = now.format(DateTimeFormatter.ofPattern("H:mm"))
+    }
+
     fun spoken(repo: WorkRepo, id: Long, text: String) {
-        val item = repo.item(id) ?: return
-        if (item.issue == null && item.projectId == null) {
+        val item = repo.item(id)
+        if (item != null && item.issue == null && item.projectId == null) {
             nav.open(Spot.Pick(id, text))
         } else {
             nav.home()
@@ -139,7 +155,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
     val open: (WorkItem) -> Unit = { item -> if (!desk.hushed && !item.waiting) nav.open(Spot.Item(item.id)) }
 
     WorkoutTheme {
-        AppScaffold(containerColor = Ink.Ground, timeText = { TimeText() }) {
+        AppScaffold(containerColor = Ink.Ground, timeText = { if (!desk.dark) TimeText() }) {
             Stage(nav, forget = true) { spot ->
                 if (spot != Spot.Main && spot != Spot.Connect && ready == null) return@Stage
                 when (spot) {
@@ -229,7 +245,12 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                     }
                     Spot.Late -> SidePage("밀린 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.late, ready, desk.left, finish, open)
                     Spot.Tomorrow -> SidePage("내일 할 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
-                    Spot.Finished -> FinishedPage(ready!!.lineup.done) { repo.reopen(it.id) }
+                    Spot.Finished -> FinishedPage(ready!!.lineup.done) {
+                        if (!desk.hushed) {
+                            desk.hush()
+                            repo.reopen(it.id)
+                        }
+                    }
                     Spot.Options -> WorkOptionsPage(options, hands.allowed()) { on ->
                         repo.prefs.set(options.copy(notice = on))
                         repo.arm()
@@ -253,6 +274,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                     }
                 }
             }
+            Box(Modifier.fillMaxSize().veil())
             val shown = pill?.item != null && nav.top == Spot.Main && desk.near
             LaunchedEffect(shown) { if (shown) repo.clearPill() }
             Box(Modifier.fillMaxSize()) {
@@ -267,8 +289,15 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
             note?.let { text ->
                 Box(Modifier.fillMaxSize().background(Ink.Ground)) { MessagePage("안 됐어요", text, "알겠어요", onAction = repo::clearNote) }
             }
+            if (desk.dark) WorkDim(home, desk.minute, desk.time)
         }
     }
+}
+
+private fun Modifier.veil(): Modifier = drawWithCache {
+    val end = size.height * 0.115f
+    val fade = Brush.verticalGradient(0f to Ink.Ground, 0.55f to Ink.Ground.copy(alpha = 0.92f), 1f to Ink.Ground.copy(alpha = 0f), endY = end)
+    onDrawBehind { drawRect(fade, size = Size(size.width, end)) }
 }
 
 @Composable
@@ -293,7 +322,7 @@ private fun Main(repo: WorkRepo, home: WorkHome, list: @Composable (WorkHome.Rea
 }
 
 @Composable
-private fun BoxScope.PillLayer(pill: Pill?, undo: () -> Unit, close: () -> Unit, open: (Long) -> Unit) {
+private fun BoxScope.PillLayer(pill: Pill?, undo: (String) -> Unit, close: () -> Unit, open: (Long) -> Unit) {
     var last by remember { mutableStateOf<Pill?>(null) }
     if (pill != null) last = pill
     AnimatedVisibility(
@@ -307,7 +336,7 @@ private fun BoxScope.PillLayer(pill: Pill?, undo: () -> Unit, close: () -> Unit,
 }
 
 @Composable
-private fun PillCard(now: Pill, undo: () -> Unit, close: () -> Unit, open: (Long) -> Unit) {
+private fun PillCard(now: Pill, undo: (String) -> Unit, close: () -> Unit, open: (Long) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -317,7 +346,7 @@ private fun PillCard(now: Pill, undo: () -> Unit, close: () -> Unit, open: (Long
             .border(1.dp, Ink.Faint.copy(alpha = 0.45f), shape)
             .clickable(role = Role.Button) {
                 when {
-                    now.key != null -> undo()
+                    now.key != null -> undo(now.key)
                     now.item != null -> open(now.item)
                     else -> close()
                 }

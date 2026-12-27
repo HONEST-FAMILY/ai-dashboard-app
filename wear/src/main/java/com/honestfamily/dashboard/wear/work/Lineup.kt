@@ -55,6 +55,18 @@ data class Lineup(
             )
         }
 
+        fun held(board: WorkBoard, pins: Map<Long, Long>, later: Map<Long, Long>, now: Long): Map<Long, Long> {
+            val today = WorkDay.of(now)
+            val own = pins.filterValues { it >= WorkDay.start(now) }
+            val top = board.items
+                .filter { it.id in own || (it.date == today && it.start == null && it.ai?.busy != true && !fresh(it, later, now)) }
+                .sortedWith(order)
+                .takeWhile { it.id in own }
+                .map { it.id }
+                .toSet()
+            return own.filterKeys { it in top }
+        }
+
         fun fresh(item: WorkItem, later: Map<Long, Long>, now: Long): Boolean {
             val ai = item.ai ?: return false
             val until = ai.until ?: return false

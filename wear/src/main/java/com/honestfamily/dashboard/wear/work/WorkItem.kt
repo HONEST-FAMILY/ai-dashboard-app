@@ -117,7 +117,7 @@ data class WorkItem(
     }
 }
 
-data class DoneItem(val id: Long, val title: String, val project: String?, val at: Long) {
+data class DoneItem(val id: Long, val title: String, val project: String?, val at: Long, val was: WorkItem? = null) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("project", project ?: JSONObject.NULL).put("at", at)
 
     companion object {
