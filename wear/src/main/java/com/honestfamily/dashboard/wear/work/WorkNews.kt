@@ -16,7 +16,7 @@ object WorkNews {
         if (heard == null) return emptyList()
         return board.items
             .filter { item -> mark(item)?.let { it !in heard } == true }
-            .filter { it.ai?.told != true && now - (it.ai?.until ?: 0) < NEW_MS }
+            .filter { now - (it.ai?.until ?: 0) < NEW_MS }
             .distinctBy { it.issue }
             .sortedByDescending { it.ai?.until }
     }

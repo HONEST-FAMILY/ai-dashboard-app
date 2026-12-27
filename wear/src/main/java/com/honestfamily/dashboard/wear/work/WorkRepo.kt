@@ -419,7 +419,7 @@ class WorkRepo private constructor(private val app: Context) {
         val news = ended.filter { item -> saved.view?.items?.any { it.id == item.id && it.ai?.busy != true } == true }
         if (news.isEmpty() || !prefs.options.value.notice) return true
         if (visible) {
-            WorkBuzz.news(app)
+            if (news.any { it.ai?.told != true }) WorkBuzz.news(app)
             val first = news.first()
             news(Pill("${WorkText.ended(first.ai!!).text}\n${first.title}", item = first.id))
         } else {

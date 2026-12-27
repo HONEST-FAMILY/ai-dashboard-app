@@ -30,8 +30,8 @@ object WorkNotices {
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(CALM, "AI가 끝냈을 때(밤)", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "새벽에는 진동 없이 남겨 둡니다"
+            NotificationChannel(CALM, "AI가 끝냈을 때(조용히)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "새벽이거나 슬랙으로 이미 알린 것은 진동 없이 남겨 둡니다"
                 setShowBadge(false)
             },
         )
@@ -43,7 +43,7 @@ object WorkNotices {
         if (!allowed(context)) return
         channels(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet)) }
+        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet || it.ai?.told == true)) }
     }
 
     fun clear(context: Context, id: Long) {
