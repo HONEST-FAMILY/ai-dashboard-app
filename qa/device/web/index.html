@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>probe</title>
+<body style="margin:0;font:20px sans-serif;text-align:center">
+<button id="go" style="width:100%;height:45vh;font-size:40px">start audio</button>
+<button id="wake" style="width:100%;height:20vh;font-size:30px">wake lock</button>
+<p id="t">0</p>
+<script>
+const say=(x)=>fetch('/said?'+encodeURIComponent(x)).catch(()=>{});
+const a=new Audio('/beep.m4a');a.preload='auto';
+for(const e of ['play','pause','ended','stalled','error','waiting'])a.addEventListener(e,()=>say(e+' '+a.currentTime.toFixed(1)));
+document.addEventListener('visibilitychange',()=>say('visibility '+document.visibilityState));
+go.onclick=()=>{a.play().then(()=>say('playing')).catch(e=>say('refused '+e.name));
+ if(navigator.mediaSession){navigator.mediaSession.metadata=new MediaMetadata({title:'probe'});say('has mediaSession')}else say('no mediaSession')};
+wake.onclick=()=>{if(!navigator.wakeLock)return say('no wakeLock');navigator.wakeLock.request('screen').then(l=>{say('wakeLock ok');l.addEventListener('release',()=>say('wakeLock released'))}).catch(e=>say('wakeLock '+e.name+' '+e.message))};
+setInterval(()=>{t.textContent=a.currentTime.toFixed(0)},500);
+setInterval(()=>{if(!a.paused)say('at '+a.currentTime.toFixed(1))},5000);
+say('open '+navigator.userAgent);
+</script></body></html>
