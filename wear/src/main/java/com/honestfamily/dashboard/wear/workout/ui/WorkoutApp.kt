@@ -35,7 +35,7 @@ const val SWIM_SLOT = "weekend_swim"
 
 @Stable
 class Face {
-    val nav = Nav()
+    val nav = Nav<Place>(Place.Main)
     var ambient by mutableStateOf(false)
     var minute by mutableIntStateOf(0)
     var time by mutableStateOf("")

@@ -176,7 +176,7 @@ fun Parts(parts: List<String>, style: TextStyle, modifier: Modifier = Modifier) 
 private fun spot(style: TextStyle): Alignment =
     if (style.textAlign == TextAlign.Center) Alignment.TopCenter else Alignment.TopStart
 
-private fun fits(measurer: TextMeasurer, text: String, style: TextStyle, width: Int, lines: Int): Boolean {
+internal fun fits(measurer: TextMeasurer, text: String, style: TextStyle, width: Int, lines: Int): Boolean {
     val result = measurer.measure(text, style, maxLines = lines, constraints = Constraints(maxWidth = width), softWrap = lines > 1)
     return !result.hasVisualOverflow
 }

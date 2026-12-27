@@ -31,16 +31,16 @@ sealed interface Place {
 }
 
 @Stable
-class Nav {
-    private val stack = mutableStateListOf<Place>(Place.Main)
+class Nav<T : Any>(private val base: T) {
+    private val stack = mutableStateListOf(base)
     var forward = false
         private set
 
-    val top: Place get() = stack.last()
+    val top: T get() = stack.last()
 
-    val under: Place? get() = stack.getOrNull(stack.size - 2)
+    val under: T? get() = stack.getOrNull(stack.size - 2)
 
-    fun open(place: Place) {
+    fun open(place: T) {
         if (top == place) return
         forward = true
         if (place in stack) stack.remove(place)
@@ -54,8 +54,8 @@ class Nav {
         return true
     }
 
-    fun close(place: Place) {
-        if (place == Place.Main || place !in stack) return
+    fun close(place: T) {
+        if (place == base || place !in stack) return
         forward = false
         stack.remove(place)
     }
@@ -68,7 +68,7 @@ class Nav {
 }
 
 @Composable
-fun Stage(nav: Nav, show: @Composable (Place) -> Unit) {
+fun <T : Any> Stage(nav: Nav<T>, show: @Composable (T) -> Unit) {
     val swipe = rememberSwipeToDismissBoxState()
     val holder = rememberSaveableStateHolder()
     val top = nav.top
