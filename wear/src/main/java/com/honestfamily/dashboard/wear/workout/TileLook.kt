@@ -35,14 +35,15 @@ class TileLook(private val context: Context, private val screen: Class<*>) {
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .addContent(words(face.top, 13f, Ink.BlueText, LayoutElementBuilders.FONT_WEIGHT_MEDIUM, 1))
             .addContent(gap(2 * unit))
-            .addContent(words(face.title, if (face.big) 22f else 18f, Ink.White, LayoutElementBuilders.FONT_WEIGHT_BOLD, 2))
+        if (face.name.isNotEmpty()) column.addContent(words(face.name, 14f, Ink.Amber, LayoutElementBuilders.FONT_WEIGHT_BOLD, 1))
+        column.addContent(words(face.title, if (face.big) 22f else 18f, Ink.White, LayoutElementBuilders.FONT_WEIGHT_BOLD, 2))
         if (face.line.isNotEmpty()) {
             column.addContent(gap(2 * unit))
-                .addContent(words(face.line, if (face.big) 16f else 14f, Ink.Sub, LayoutElementBuilders.FONT_WEIGHT_MEDIUM, 2))
+                .addContent(words(face.line, if (face.big) 16f else 14f, Ink.Sub, LayoutElementBuilders.FONT_WEIGHT_MEDIUM, if (face.name.isEmpty()) 2 else 1))
         }
         column.addContent(gap(9 * unit)).addContent(pill(face.button, unit))
 
-        val spoken = listOf(face.top, face.title, face.line, face.button).filter { it.isNotEmpty() }.joinToString(", ")
+        val spoken = listOf(face.top, face.name, face.title, face.line, face.button).filter { it.isNotEmpty() }.joinToString(", ")
         val root = Box.Builder()
             .setWidth(expand())
             .setHeight(expand())

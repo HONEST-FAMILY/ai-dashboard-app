@@ -10,8 +10,23 @@ const val YESTERDAY = "2027-01-05"
 fun at(hour: Int, minute: Int = 0, day: Int = 6): Long =
     LocalDateTime.of(2027, 1, day, hour, minute).atZone(ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()
 
-fun work(id: Long, date: String = TODAY, position: Int = id.toInt(), ai: Ai? = null, issue: Long? = ai?.let { id + 1000 }, start: Int? = null, end: Int? = null, until: String? = null, closed: Boolean = false, project: String? = "가나다"): WorkItem =
-    WorkItem(id, "일 $id", project, project?.let { 1 }, date, until, start, end, position, null, issue, closed, ai)
+fun work(id: Long, date: String = TODAY, position: Int = id.toInt(), ai: Ai? = null, issue: Long? = ai?.let { id + 1000 }, start: Int? = null, end: Int? = null, until: String? = null, closed: Boolean = false, project: String? = "가나다", rev: String? = null): WorkItem =
+    WorkItem(
+        id = id,
+        title = "일 $id",
+        project = project,
+        projectId = project?.let { 1 },
+        color = project?.let { "#2563EB" },
+        date = date,
+        until = until,
+        start = start,
+        end = end,
+        position = position,
+        rev = rev,
+        issue = issue,
+        closed = closed,
+        ai = ai,
+    )
 
 fun ended(until: Long, run: Long = until / 1000, state: String = Ai.DONE, open: Boolean = true, told: Boolean = false): Ai =
     Ai(state, run, until = until, open = open, told = told, summary = "끝냈습니다")

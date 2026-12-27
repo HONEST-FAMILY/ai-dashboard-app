@@ -24,6 +24,7 @@ fun WorkDim(home: WorkHome, minute: Int, time: String) = Dimmed(minute) {
     val line = (home as? WorkHome.Ready)?.lineup
     val first = line?.mine?.firstOrNull()
     if (first != null) {
+        if (first.project != null) Say(first.project, words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)
         Say(first.title, words(wide(15f), FontWeight.Normal, Dim), lines = 2)
         val brief = WorkText.brief(first, home.now, first.id in line.fresh)
         if (brief != null) Say(brief, words(wide(12.4f), FontWeight.Normal, Dimmer), lines = 1)

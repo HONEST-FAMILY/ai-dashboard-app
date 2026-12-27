@@ -63,8 +63,16 @@ class WorkTextTest {
         assertEquals(said(Tone.WARN, "지금 · 오후 3:00~4:00", "지금 · 오후 3:00", "지금"), status(item, at = at(15, 10)))
         assertEquals(said(Tone.WARN, "지금 · 오후 3:00", "지금"), status(work(1, start = 900), at = at(15, 10)))
         assertNull(status(item, at = at(13)))
-        assertEquals(listOf("오후 3:00~4:00", "가나다"), WorkText.parts(item, at(13)))
-        assertEquals(listOf("가나다"), WorkText.parts(item, at(15, 10)))
+        assertEquals("오후 3:00~4:00", WorkText.later(item, at(13)))
+        assertNull(WorkText.later(item, at(15, 10)))
+        assertNull(WorkText.later(work(1), at(13)))
+    }
+
+    @Test
+    fun putsTheProjectBeforeTheTitle() {
+        assertEquals("가나다 · 중간점검", WorkText.named("가나다", "중간점검"))
+        assertEquals("가나다 시안 보기", WorkText.named("가나다", "가나다 시안 보기"))
+        assertEquals("중간점검", WorkText.named(null, "중간점검"))
     }
 
     @Test

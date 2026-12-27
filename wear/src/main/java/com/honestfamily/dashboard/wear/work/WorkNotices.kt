@@ -86,7 +86,7 @@ object WorkNotices {
         val text = listOfNotNull(status, ai?.summary).joinToString("\n")
         return NotificationCompat.Builder(context, if (quiet) CALM else LOUD)
             .setSmallIcon(R.drawable.work_mark)
-            .setContentTitle(item.title)
+            .setContentTitle(WorkText.named(item.project, item.title))
             .setContentText(status)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
