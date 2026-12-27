@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.concurrent.futures.await
 import androidx.lifecycle.lifecycleScope
+import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
 import androidx.wear.remote.interactions.RemoteActivityHelper
@@ -47,12 +48,31 @@ class WatchActivity : ComponentActivity() {
         repo.arm()
     }
 
+    private val ambient = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+        override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+            desk.tick()
+            desk.dark = true
+            repo.hide()
+        }
+
+        override fun onUpdateAmbient() {
+            desk.tick()
+            repo.settle()
+        }
+
+        override fun onExitAmbient() {
+            desk.dark = false
+            repo.show(seen = false)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speaking = savedInstanceState?.getLong(SPEAKING) ?: 0
         repo = WorkRepo.get(this)
         WorkNotices.channels(this)
         lifecycleScope.launch(Dispatchers.IO) { WatchVersion.tell(applicationContext) }
+        lifecycle.addObserver(AmbientLifecycleObserver(this, ambient))
         setContent {
             WorkApp(
                 repo = repo,
@@ -67,7 +87,7 @@ class WatchActivity : ComponentActivity() {
                 ),
             )
         }
-        if (savedInstanceState == null) openItem(intent)
+        if (savedInstanceState == null) openItem(intent) else pickAgain(savedInstanceState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -78,6 +98,7 @@ class WatchActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        desk.dark = false
         repo.show()
     }
 
@@ -89,11 +110,20 @@ class WatchActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putLong(SPEAKING, speaking)
+        (desk.nav.top as? Spot.Pick)?.let {
+            outState.putLong(PICKING, it.id)
+            outState.putString(WORDS, it.text)
+        }
+    }
+
+    private fun pickAgain(state: Bundle) {
+        val id = state.getLong(PICKING)
+        if (id != 0L) desk.nav.open(Spot.Pick(id, state.getString(WORDS)))
     }
 
     private fun openItem(intent: Intent) {
         val id = intent.getLongExtra(WorkReceiver.ITEM, 0)
-        desk.nav.home()
+        if (desk.nav.top !is Spot.Pick) desk.nav.home()
         if (id != 0L) desk.nav.open(Spot.Item(id))
     }
 
@@ -143,5 +173,7 @@ class WatchActivity : ComponentActivity() {
     private companion object {
         const val INPUT = "text"
         const val SPEAKING = "speaking"
+        const val PICKING = "picking"
+        const val WORDS = "words"
     }
 }

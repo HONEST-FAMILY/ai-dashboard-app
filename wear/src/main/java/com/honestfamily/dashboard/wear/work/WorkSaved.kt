@@ -43,11 +43,10 @@ data class WorkSaved(
 
     fun received(fresh: WorkBoard, at: Long): WorkSaved {
         val ids = fresh.items.map { it.id }.toSet()
-        val start = WorkDay.start(at)
         return copy(
             board = fresh,
             fetchedAt = at,
-            pins = pins.filter { it.key in ids && it.value >= start },
+            pins = Lineup.held(fresh.with(box.ops), pins, later, at),
             later = later.filterKeys { it in ids },
         )
     }

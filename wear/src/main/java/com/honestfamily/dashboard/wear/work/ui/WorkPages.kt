@@ -118,7 +118,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 item(key = "today") { MenuCard(icon(Step.TODAY), Step.TODAY.label, null, spec, tap(moves.today)) }
             }
         }
-        if (item.date <= line.today) {
+        if (item.lastDay <= line.today) {
             item(key = "tomorrow") { MenuCard(R.drawable.ic_right, "내일로 미루기", null, spec, tap(moves.tomorrow)) }
         }
         if (item.issue != null && Step.PHONE !in steps) {

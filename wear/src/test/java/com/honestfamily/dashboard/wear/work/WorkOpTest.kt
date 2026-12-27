@@ -17,7 +17,7 @@ class WorkOpTest {
     fun finishingMovesTheRowToTheFinishedList() {
         val b = board(work(1), work(2)).with(op(WorkOp.DONE, 1))
         assertEquals(listOf(2L), b.items.map { it.id })
-        assertEquals(DoneItem(1, "일 1", "가나다", now), b.done.single())
+        assertEquals(DoneItem(1, "일 1", "가나다", now, work(1)), b.done.single())
         assertEquals(b, b.with(op(WorkOp.DONE, 1)))
     }
 
@@ -78,10 +78,41 @@ class WorkOpTest {
         assertTrue(s.box.empty)
         assertEquals(2, s.view!!.items.size)
         s = s.done(op(WorkOp.DONE, 1))
-        s = s.copy(box = s.box.start("done1"))
+        s = s.copy(box = s.box.tried("done1"))
         s = s.undone(op(WorkOp.UNDO, 1))
         assertEquals(listOf(WorkOp.DONE, WorkOp.UNDO), s.box.ops.map { it.type })
         assertEquals(setOf(1L, 2L), s.view!!.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aFinishThatMayHaveArrivedIsUndoneOnTheServerToo() {
+        val item = work(1, YESTERDAY, position = 4, ai = ended(at(13)))
+        var s = WorkSaved(board(item, work(2)), now).done(op(WorkOp.DONE, 1))
+        s = s.copy(box = s.box.tried("done1"))
+        s = WorkSaved.of(org.json.JSONObject(s.toJson().toString()), s.board, s.fetchedAt)
+        assertNull(s.box.unsentFinish(1))
+        assertNull(s.takenBack("done1", s))
+        s = s.undone(op(WorkOp.UNDO, 1))
+        assertEquals(listOf(WorkOp.DONE, WorkOp.UNDO), s.box.ops.map { it.type })
+        assertEquals(item, s.view!!.items.single { it.id == 1L })
+        assertTrue(s.view!!.done.isEmpty())
+    }
+
+    @Test
+    fun aPinGivesWayWhenTheWebChangesTheOrder() {
+        fun pinned(vararg ids: Long) = ids.fold(WorkSaved(board(work(1), work(2), work(3)), now)) { s, id ->
+            s.placed(op(WorkOp.PLACE, id, TODAY, true, key = "p$id"), TODAY)
+        }
+        fun after(s: WorkSaved, vararg items: WorkItem) = s.copy(box = WorkBox()).received(board(*items), now).pins.keys
+        assertEquals(setOf(3L), after(pinned(3), work(3, position = 0), work(1, position = 1), work(2, position = 2)))
+        assertEquals(setOf(2L, 3L), after(pinned(2, 3), work(3, position = 0), work(2, position = 1), work(1, position = 2)))
+        assertEquals(emptySet<Long>(), after(pinned(3), work(1, position = 0), work(2, position = 1), work(3, position = 2)))
+        assertEquals(setOf(3L), after(pinned(2, 3), work(3, position = 0), work(1, position = 1), work(2, position = 2)))
+        val busy = work(1, position = 0, ai = working(at(13)))
+        val back = work(1, position = 0, ai = ended(at(13)))
+        val timed = work(1, position = 0, start = 1000)
+        listOf(busy, back, timed).forEach { assertEquals(setOf(3L), after(pinned(3), it, work(3, position = 1), work(2, position = 2))) }
+        assertEquals(setOf(3L), pinned(3).received(board(work(1), work(2), work(3)), now).pins.keys)
     }
 
     @Test
