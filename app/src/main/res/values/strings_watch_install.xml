@@ -5,7 +5,7 @@
     <string name="watch_install_step">%1$d / 5</string>
     <string name="watch_install_picture">워치 화면 그림</string>
 
-    <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련과 업무가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
+    <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련, 스트레칭, 업무가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
     <string name="watch_install_home_button">시작하기</string>
     <string name="watch_install_paired_text">숫자는 이미 맞춰 두었어요. 이어서 설치만 하면 돼요.</string>
     <string name="watch_install_paired_button">이어서 설치</string>
