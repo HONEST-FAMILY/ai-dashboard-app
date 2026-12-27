@@ -54,18 +54,22 @@ class WorkRepo private constructor(private val app: Context) {
     private var waitingNews: Pill? = null
     private var tileFace: TileFace? = null
     private var tileJob: Job? = null
+    private var reading: Job? = null
+    private val wanted = mutableSetOf<Long>()
 
     private val homeState = MutableStateFlow<WorkHome>(WorkHome.Loading)
     private val linkState = MutableStateFlow(WorkLink())
     private val pillState = MutableStateFlow<Pill?>(null)
     private val lostState = MutableStateFlow<List<Lost>>(emptyList())
     private val pairState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
+    private val textState = MutableStateFlow(WorkTexts())
 
     val home: StateFlow<WorkHome> get() = homeState
     val link: StateFlow<WorkLink> get() = linkState
     val pill: StateFlow<Pill?> get() = pillState
     val lost: StateFlow<List<Lost>> get() = lostState
     val pairCode: StateFlow<Pair<String?, Boolean>> get() = pairState
+    val texts: StateFlow<WorkTexts> get() = textState
 
     var visible = false
         private set
@@ -90,6 +94,7 @@ class WorkRepo private constructor(private val app: Context) {
         WatchStore.prefs(app).registerOnSharedPreferenceChangeListener(onToken)
         scope.launch {
             saved = withContext(Dispatchers.IO) { disk.load() }
+            textState.value = withContext(Dispatchers.IO) { disk.texts() }
             loaded = true
             publish()
             watchNetwork()
@@ -135,6 +140,11 @@ class WorkRepo private constructor(private val app: Context) {
     }
 
     fun item(id: Long): WorkItem? = (homeState.value as? WorkHome.Ready)?.lineup?.item(id)
+
+    fun read(id: Long) {
+        wanted += id
+        fill()
+    }
 
     fun done(id: Long): Boolean = act(WorkOp.DONE, id, "완료했어요") { saved, op -> saved.done(op) }
 
@@ -333,6 +343,7 @@ class WorkRepo private constructor(private val app: Context) {
     private suspend fun pass(fetch: Boolean): Boolean {
         val ok = travel(fetch)
         publish()
+        if (ok) fill()
         if (!ok && !signedOut) {
             if (!saved.box.empty) WorkSend.send(app)
             later()
@@ -400,8 +411,32 @@ class WorkRepo private constructor(private val app: Context) {
         return failed(reply.code, key)
     }
 
+    private fun fill() {
+        if (reading?.isActive == true) return
+        reading = scope.launch {
+            ready.await()
+            val asked = mutableSetOf<Long>()
+            while (true) {
+                val board = saved.board ?: break
+                val ids = textState.value.missing(board, wanted).filter { it !in asked }.take(WorkTexts.MOST)
+                val key = token ?: WatchStore.token(app)
+                if (ids.isEmpty() || key == null || signedOut) break
+                asked += ids
+                val reply = withContext(Dispatchers.IO) { WatchApi.get(TEXTS + ids.joinToString("&") { "ids[]=$it" }, key) }
+                if (!reply.ok) {
+                    textState.value = textState.value.copy(failed = true)
+                    break
+                }
+                textState.value = textState.value.with(WorkTexts.list(reply.data), saved.board ?: board)
+                disk.texts(textState.value)
+            }
+        }
+    }
+
     private fun name(id: Long): String =
-        saved.board?.items?.find { it.id == id }?.title ?: saved.view?.done?.find { it.id == id }?.title ?: "업무"
+        saved.board?.items?.find { it.id == id }?.let { WorkText.named(it.project, it.title) }
+            ?: saved.view?.done?.find { it.id == id }?.let { WorkText.named(it.project, it.title) }
+            ?: "업무"
 
     private fun complain(id: Long, title: String, why: String) {
         lostState.value = lostState.value.filter { it.title != title } + Lost(title, why)
@@ -450,7 +485,7 @@ class WorkRepo private constructor(private val app: Context) {
         if (visible) {
             if (news.any { it.ai?.told != true }) WorkBuzz.news(app)
             val first = news.first()
-            news(Pill("${WorkText.ended(first.ai!!).text}\n${first.title}", item = first.id))
+            news(Pill("${WorkText.ended(first.ai!!).text}\n${WorkText.named(first.project, first.title)}", item = first.id))
         } else {
             WorkNotices.ended(app, news, WorkNews.quiet(at, saved.lastAct))
         }
@@ -501,6 +536,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     companion object {
         private const val PATH = "/work/today"
+        private const val TEXTS = "$PATH/texts?"
         private const val STARTED = "AI가 시작"
         private const val GONE = "지워졌거나 이미 끝낸 일이에요."
         private const val OPEN_MS = 12_000L
