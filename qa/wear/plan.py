@@ -4,6 +4,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = ["tour-a", "tour-b", "timer", "offline", "life"]
 WORK = [(454, "a1"), (454, "a2"), (454, "a3"), (454, "a4"), (454, "a5"), (384, "b5"), (480, "a5"), (384, "b1"), (384, "b2"), (384, "b3"), (454, "b1"), (454, "b3"), (454, "c1"), (384, "c2"), (454, "c3"), (454, "c4"), (480, "a1"), (480, "a4")]
 WATCH = [{"size": size, "part": "work-" + part, "os": "w6"} for size, part in WORK]
+STRETCH = [(480, "a1"), (480, "a2"), (454, "a1"), (454, "a3"), (480, "a4"), (454, "a5"), (384, "b1"), (384, "b2")]
+WATCH += [{"size": size, "part": "stretch-" + part, "os": "w6"} for size, part in STRETCH]
+WATCH += [{"size": 384, "part": "stretch-a1", "os": "w5"}, {"size": 454, "part": "stretch-a5", "os": "w5"}, {"size": 454, "part": "stretch-a1", "os": "w4"}, {"size": 454, "part": "stretch-a3", "os": "w3"}]
 WATCH += [{"size": size, "part": part, "os": "w6"} for size in (454, 384) for part in PARTS]
 WATCH += [
     {"size": 384, "part": "work-a1", "os": "w5"},

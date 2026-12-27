@@ -11,6 +11,7 @@ const PROJECTS = [
   { id: 12, name: '동네 카페 앱', color: '#CA8A04' },
   { id: 13, name: '우리 회사 홈페이지', color: '#2563EB' },
   { id: 14, name: '수영 강습 예약 (겨울 특강반)', color: '#059669' },
+  { id: 15, name: '어린이 수영 교실 예약 누리집 새로 만들기', color: '#9333EA', hidden: true },
 ]
 const BODIES = {
   1: '# 만들 것\n- 신상품 세 가지의 상세페이지 시안\n- 첫 화면에는 사진을 크게\n가격은 아직 정하지 않았으니 비워 둡니다. 색은 가을 느낌이 나는 따뜻한 색으로 하고 글자는 지금보다 크게 해 주세요.\n시안이 나오면 사장님께 먼저 보여 드리기',
@@ -80,7 +81,7 @@ export function makeWork(now) {
       acted_at: S.acted,
       items: open.map(({ done, ...i }) => ({ ...i, note: plain(body(i)), project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, rev: rev(i) })),
       done: S.items.filter((i) => i.done).sort((a, b) => b.done - a.done).map((i) => ({ id: i.id, title: i.title, project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, at: i.done, rev: rev(i) })),
-      projects: PROJECTS.map(({ id, name }) => ({ id, name })),
+      projects: PROJECTS.filter((p) => !p.hidden).map(({ id, name }) => ({ id, name })),
     }
   }
 

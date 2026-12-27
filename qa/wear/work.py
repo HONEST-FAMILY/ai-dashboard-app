@@ -126,7 +126,7 @@ def asked():
 
 def leave(name, sign="남은"):
     back_swipe()
-    check(P + f"{name}에서 오른쪽으로 밀면 돌아감", find(sign), texts())
+    check(P + f"{name}에서 오른쪽으로 밀면 돌아감", find(sign) if sign else rows(), texts())
 
 
 def write(word, name):
@@ -309,9 +309,19 @@ def reading():
     seen = texts()
     check(P + "줄을 꾹 누르면 프로젝트와 제목과 본문", "본문" in seen and "우리 회사 홈페이지" in seen and any("홈페이지 첫 화면에" in t for t in seen), seen)
     seen = walk("61_read", 14)
-    check(P + "본문이 끝까지 다 보임", all(any(w in t for t in seen) for w in ("고를 사진", "대표 사진 먼저 정하기", "3.", "허락을 받은 것만", "새로 찍을 때는", "여기가 본문의 마지막 줄")), seen)
+    check(P + "본문이 끝까지 다 보임", all(any(w in t for t in seen) for w in ("고를 사진", "대표 사진 먼저 정하기", "3.", "허락을 받은 것만", "새로 찍을 때는", "여기가 본문의 마지막 줄", "사진 1장은 폰에서")), seen)
     check(P + "본문 아래에 완료와 말로 시키기와 폰에서 보기", all(t in seen for t in ("완료", "말로 시키기", "폰에서 보기")), seen)
-    leave("본문")
+    leave("본문", None)
+    ctl(work={"id": 4, "set": {"project_id": 15}})
+    open_work()
+    LONG = "어린이 수영 교실 예약 누리집 새로 만들기"
+    got = until(lambda: scroll_to(D, 3) and any(LONG in t for t in texts()), 25, 1)
+    shot(P + "62_long_name")
+    check(P + "긴 프로젝트 이름도 안 잘림", got, texts())
+    hold(D)
+    shot(P + "62_long_page")
+    check(P + "본문 화면에서도 안 잘림", any(LONG in t for t in texts()), texts())
+    back_swipe()
     to_top()
     hold(A, side=0.1)
     ring_node = find(A + " 완료")
@@ -332,7 +342,8 @@ def reading():
     check(P + "적어 둔 것이 없으면 없다고 나옴", any("적어 둔 내용이 없어요" in t for t in seen), seen)
     button("완료")
     time.sleep(1)
-    check(P + "본문 화면에서 완료하면 목록으로", find("남은") and until(lambda: item(3)["done"], 15, 0.5), [texts(), posts()])
+    seen = rows()
+    check(P + "본문 화면에서 완료하면 목록으로", seen and C not in seen and until(lambda: item(3)["done"], 15, 0.5), [seen, posts()])
     time.sleep(5)
     bottom("끝낸 일")
     press_row("끝낸 일")
@@ -358,13 +369,6 @@ def reports():
     time.sleep(1.2)
     seen = texts()
     check(P + "본문 전부 보기는 본문부터", "본문" in seen, seen)
-    begin()
-    until(asked, 10, 0.5)
-    time.sleep(1.5)
-    flight(True)
-    hold(D)
-    seen = walk("66_offline", 14)
-    check(P + "인터넷이 없어도 본문 전부", any("여기가 본문의 마지막 줄" in t for t in seen), seen)
     begin(start=False)
     ctl(fault="500", faultPath="texts")
     open_work()
@@ -381,6 +385,13 @@ def reports():
     was = len(asked())
     ctl(work={"id": 4, "set": {"note": "바뀐 글"}})
     info("본문을 받아 간 횟수", [was, asked()[-2:]])
+    begin()
+    until(asked, 10, 0.5)
+    time.sleep(1.5)
+    flight(True)
+    hold(D)
+    seen = walk("66_offline", 14)
+    check(P + "인터넷이 없어도 본문 전부", any("여기가 본문의 마지막 줄" in t for t in seen), seen)
 
 
 def web_order():

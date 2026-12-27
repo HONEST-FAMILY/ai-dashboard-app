@@ -79,7 +79,44 @@ def work_too():
     time.sleep(1.5)
 
 
+def work_body():
+    n = scroll_to("홈페이지 첫 화면에")
+    if n:
+        poke(*middle(n), 900)
+    time.sleep(1.5)
+    shot("r08_body")
+    seen = texts()
+    check("줄인 앱에서도 꾹 누르면 본문", any("고를 사진" in t for t in seen) and any("우리 회사 홈페이지" in t for t in seen), seen)
+    back_swipe()
+
+
+def stretch_too():
+    volume(9)
+    home()
+    rec = Recorder()
+    began = time.time()
+    shell(f"am start -W -n {PKG}/com.honestfamily.dashboard.wear.StretchActivity --es course light")
+    check("줄인 앱에서도 스트레칭이 바로 시작", wait_text("손발 털기", 12), texts())
+    check("5초 뒤 첫 동작과 남은 시간", wait_text("남은 시간", 12), texts())
+    check("9초 뒤 다음 동작", until(lambda: any("어깨 돌리기" == t for t in texts()), 14, 0.5), texts())
+    shot("r09_stretch")
+    info("시작하고 두 번째 동작까지", round(time.time() - began, 1))
+    x = rec.stop("r09_stretch")
+    n = int(RATE * 0.05)
+    loudness = np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1))
+    on = np.where(loudness > max(60.0, float(np.max(loudness)) * 0.05))[0]
+    runs = 1 + int(np.sum(np.diff(on) > 20)) if len(on) else 0
+    check("줄인 앱에서도 안내 소리", float(np.max(loudness)) > 400 and runs >= 2, [round(float(np.max(loudness))), runs])
+    tap(96, 60)
+    time.sleep(0.6)
+    press("끝내기")
+    time.sleep(1.5)
+    check("끝내면 첫 화면", find("10분") and find("5분"), texts())
+
+
 step(whole)
 step(work_too)
+step(work_body)
+step(stretch_too)
 step(twice)
 finish()
