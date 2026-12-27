@@ -154,7 +154,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
     val rows = rememberRows(line.mine, left, line.busy)
-    val top = line.mine.firstOrNull()?.id
+    val top = if (link.signedOut) LOST else line.mine.firstOrNull()?.id
     var seenTop by rememberSaveable { mutableStateOf(top) }
     LaunchedEffect(top) {
         if (top == seenTop) return@LaunchedEffect
@@ -439,3 +439,4 @@ private fun AiMark(resting: Boolean = false) {
 
 private const val OLD_MS = 5L * 60 * 1000
 private const val NEAR = 3
+private const val LOST = 0L
