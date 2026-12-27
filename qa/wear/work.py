@@ -95,14 +95,14 @@ def button(text, tries=9):
 
 
 def walk(name=None, turns=9):
-    out, still = [], 0
+    out, last = [], None
     for i in range(turns):
-        got = texts()
-        new = [t for t in got if t not in out]
-        still = 0 if new else still + 1
-        if still > 1:
+        seen = nodes()
+        mark = [(label(n), n["bounds"]) for n in seen if label(n)]
+        if mark == last:
             break
-        out += new
+        last = mark
+        out += [t for t, _ in mark if t not in out]
         if name:
             shot(f"{P}{name}_{i + 1}")
         swipe(96, 140, 96, 62, 400)
@@ -130,6 +130,7 @@ def write(word, name):
 def first():
     begin(token=None, asked=False, grant=False, wait=1)
     check(P + "로그인 전이면 연결 코드", wait_text("K7M3QX"), texts())
+    shot(P + "00_code")
     ctl(linked=True)
     if api() >= 33:
         check(P + "폰에서 코드를 넣으면 저절로 넘어가 알림을 물어봄", wait_text("알림을 켤까요", 20), texts())
@@ -160,7 +161,7 @@ def look():
         time.sleep(0.9)
         shot(P + f"04_scroll{i}")
     to_top()
-    check(P + "AI가 하는 일은 아래에 따로", scroll_to("AI가 하는 중", 14) and scroll_to(E), texts())
+    check(P + "AI가 하는 일은 아래에 따로", scroll_to("AI에게 맡긴 일 1개", 14) and scroll_to(E), texts())
     seen = texts()
     check(P + "AI 줄에 걸린 시간", any("18분째" in t or "19분째" in t for t in seen), seen)
     n = bottom("밀린 일")
@@ -173,7 +174,7 @@ def look():
     press_row("설정")
     time.sleep(1)
     shot(P + "06_options")
-    check(P + "설정에 알림 스위치와 버전", find("AI가 끝나면 알리기") and find("버전"), texts())
+    check(P + "설정에 알림 스위치와 버전", find("AI 일이 끝나면 알리기") and find("버전"), texts())
     leave("설정", "설정")
 
 
@@ -204,7 +205,7 @@ def back_and_forth():
     check(P + "AI가 끝내면 저절로 맨 위로", until(lambda: rows()[:1] == [A], 45, 1), rows())
     shot(P + "13_ai_ended")
     seen = texts()
-    check(P + "다 됐다고 적힘", any("다 됐어요" in t for t in seen), seen)
+    check(P + "AI가 다 했다고 적힘", any("AI가 다 했어요" in t for t in seen), seen)
     check(P + "올라온 일이 가려지지 않고 맨 위부터 보임", any("남은 5개" in t for t in seen), seen)
     raw, after = buzzes()
     check(P + "그때 진동", after and after[-1:] != before[-1:] and "ignored" not in after[-1][1], [before[-1:], after[-1:]])
@@ -212,10 +213,11 @@ def back_and_forth():
     open_row(A)
     shot(P + "14_review")
     seen = texts()
-    check(P + "다시 연 일은 맨 위부터 보임", "꽃집 쇼핑몰" in seen and any("다 됐어요" in t for t in seen), seen)
-    seen = walk("15_review", 7)
+    check(P + "다시 연 일은 맨 위부터 보임", "꽃집 쇼핑몰" in seen and any("AI가 다 했어요" in t for t in seen), seen)
+    seen = walk("15_review", 11)
     check(P + "AI 보고 요약이 보임", any("첫 화면 사진 세 장" in t for t in seen), seen)
-    check(P + "완료, 말로 시키기, 마저 해", all(t in seen for t in ("완료", "말로 시키기", "마저 해")), seen)
+    check(P + "완료, 말로 시키기, 마저 시키기", all(t in seen for t in ("완료", "말로 시키기", "마저 시키기")), seen)
+    check(P + "이미 맨 위인 일에는 먼저 하기가 없음", "먼저 하기" not in seen and "나중에 하기" in seen, seen)
     to_top()
     button("완료")
     time.sleep(1)
@@ -241,10 +243,10 @@ def undo():
 def again():
     begin("states")
     open_row(B)
-    button("마저 해")
+    button("마저 시키기")
     time.sleep(1)
     shot(P + "21_go_on")
-    check(P + "마저 해를 누르면 바로 맡겨짐", until(lambda: any(p["text"] == "마저 해" and p["id"] == 2 for p in posts("order")), 15, 0.5), posts())
+    check(P + "마저 시키기를 누르면 바로 맡겨짐", until(lambda: any(p["text"] == "마저 해" and p["id"] == 2 for p in posts("order")), 15, 0.5), posts())
 
 
 def moves():
@@ -285,7 +287,7 @@ def side():
     check(P + "밀린 일 목록", any("강습 시간표" in t for t in seen) and any("어제" in t for t in seen), seen)
     open_row("강습 시간표 바꾸기")
     shot(P + "25_late_page")
-    check(P + "밀린 일은 오늘로 옮길 수 있음", button("오늘 할 일에 넣기"), texts())
+    check(P + "밀린 일은 오늘로 옮길 수 있음", button("오늘로 옮기기"), texts())
     check(P + "서버에서도 오늘", until(lambda: item(21)["date"] == day(), 15, 0.5), item(21)["date"])
     bottom("내일 할 일")
     press_row("내일 할 일")
@@ -342,8 +344,9 @@ def states():
     check(P + "방금 끝난 일이 새것부터 위로", seen[:2] == ["로고 파일 정리", A], seen)
     info("상태 화면", walk("33_states", 11))
     pages = {
-        "34_part": (B, ("마저 해", "말로 시키기", "완료")),
-        "35_fail": (D, ("마저 해", "말로 시키기", "완료")),
+        "34_part": (B, ("말로 답하기", "마저 시키기", "완료")),
+        "35_fail": (D, ("마저 시키기", "말로 시키기", "완료")),
+        "39_stuck": ("로고 파일 정리", ("다시 시키기", "말로 시키기", "완료")),
         "36_ask": ("강습 시간표 바꾸기", ("말로 답하기", "완료")),
         "37_closed": ("이벤트 배너 올리기", ("완료", "말로 시키기")),
         "38_booked": ("예약 페이지 색 바꾸기", ("말로 더 시키기", "완료")),
@@ -351,8 +354,19 @@ def states():
     for name, (text, wanted) in pages.items():
         begin("states")
         if check(P + f"{text} 열기", open_row(text, 24), texts()):
-            seen = walk(name, 8)
+            seen = walk(name, 11)
             check(P + f"{text}의 단추", all(t in seen for t in wanted), seen)
+
+
+def due():
+    begin("soon")
+    shot(P + "39_due")
+    seen = nodes()
+    said = [label(n) for n in seen if label(n)]
+    check(P + "시간이 다 된 일정이 맨 위로", rows(seen)[:1] == ["팀 회의"] and any("8분 뒤" in t or "7분 뒤" in t for t in said), [rows(seen), said])
+    open_row("팀 회의")
+    shot(P + "39_due_page")
+    check(P + "약속도 완료할 수 있음", "완료" in walk(), texts())
 
 
 def empty():
@@ -389,8 +403,10 @@ def trouble():
     shot(P + "44_signed_out")
     seen = texts()
     check(P + "연결이 풀려도 목록은 보임", any("남은" in t for t in seen), seen)
-    check(P + "다시 연결하기가 생김", bottom("다시 연결하기"), texts())
-    shot(P + "44_signed_out_menu")
+    check(P + "맨 위에 다시 연결하기가 보임", find("다시 연결하기"), seen)
+    press("다시 연결하기")
+    check(P + "누르면 연결 코드", wait_text("K7M3QX", 15), texts())
+    shot(P + "44_signed_out_code")
 
 
 def tile():
@@ -465,7 +481,7 @@ def closed():
     ctl(work={"id": 5, "end": "done"})
     found = until(lambda: notice_of(E), 700, 5)
     took = round(time.time() - since)
-    check("닫아 둬도 AI가 끝내면 스스로 알림", found and "다 됐어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
+    check("닫아 둬도 AI가 끝내면 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
     raw, felt = buzzes()
     info("진동", felt[-2:])
     time.sleep(1)
@@ -498,7 +514,7 @@ def answer_from_notice():
     ctl(work={"id": 5, "end": "part", "more": {"summary": "오류 두 개 중 하나를 고쳤습니다."}})
     info("확인 시킴", tell("LOOK")[-200:])
     found = until(lambda: notice_of(E), 30, 2)
-    check("덜 끝난 것은 그렇게 알림", found and "덜 끝났대요" in found["text"], [found, notices()])
+    check("덜 끝난 것은 그렇게 알림", found and "덜 끝냈어요" in found["text"], [found, notices()])
     tell("LOOK")
     time.sleep(3)
     check("같은 끝남을 두 번 알리지 않음", len([n for n in notices() if E in n["title"]]) == 1, notices())
@@ -618,11 +634,11 @@ shell(f"settings put system font_scale {SCALE}")
 PARTS = {
     "a1": (first, look, back_and_forth, undo),
     "a2": (again, moves, side, hand_over, add),
-    "a3": (states, empty),
+    "a3": (states, due, empty),
     "a4": (trouble, tile, icons),
     "b1": (first, look, back_and_forth, undo),
     "b2": (moves, side, hand_over),
-    "b3": (states, empty, trouble, tile),
+    "b3": (states, due, empty, trouble, tile),
     "c1": (answer_from_notice, told_or_off, killed),
     "c2": (offline, lost, night),
     "c3": (closed,),

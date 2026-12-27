@@ -40,16 +40,20 @@ export function makeWork(now) {
       item(22, '사무실 정수기 필터 주문', null, { date: addDay(d, -3) }),
       item(31, '쿠폰 문자 문구 정하기', 11, { date: addDay(d, 1), issue: 531 }),
     ]
+    if (name === 'soon') {
+      const minute = seoul(now()).getUTCHours() * 60 + seoul(now()).getUTCMinutes() + 8
+      Object.assign(S.items.find((i) => i.id === 6), { start: minute, end: minute + 60 })
+    }
     if (name === 'states') {
       const by = Object.fromEntries(S.items.map((i) => [i.id, i]))
       by[1].ai = ended(12)
       by[2].ai = ended(40, { state: 'part', summary: '자막 12개 중 9개를 고쳤습니다. 나머지 3개는 원본 음성이 잘 안 들려 비워 뒀습니다.', todo: ['비워 둔 자막 3개의 뜻 알려 주기'] })
-      by[4].ai = ended(95, { state: 'fail', summary: null })
+      by[4].ai = ended(95, { state: 'fail', summary: '너무 오래 걸려서 멈췄어요.' })
       by[5].ai = working(0, 'wait')
       by[21].ai = ended(150, { state: 'ask', summary: null, run: 990 })
       S.items.push(item(7, '예약 페이지 색 바꾸기', 12, { issue: 507, ai: { ...working(0, 'book'), run: null, from: now() + 5 * HOUR } }))
       S.items.push(item(8, '이벤트 배너 올리기', 11, { issue: 508, closed: true }))
-      S.items.push(item(9, '로고 파일 정리', 12, { issue: 509, ai: { state: 'stuck', run: null, from: null, until: now() - 3 * MIN, open: true, told: false, summary: null, todo: [] } }))
+      S.items.push(item(9, '로고 파일 정리', 12, { issue: 509, ai: { state: 'stuck', run: null, from: null, until: now() - 3 * MIN, open: true, told: false, summary: '개발기 서버가 등록되지 않았습니다. 프로젝트 설정에서 먼저 등록해 주세요.', todo: [] } }))
     }
   }
 
@@ -75,7 +79,7 @@ export function makeWork(now) {
     if (S.keys[body.key]) return [200, { ...board(), said: null }]
     let said = null
     const it = S.items.find((i) => i.id === body.id)
-    if (body.type !== 'add' && !it) return [404, null, '지워졌거나 다른 사람에게 넘긴 일정이에요.']
+    if (body.type !== 'add' && !it) return [404, null, '지워졌거나 다른 사람에게 넘긴 일이에요.']
     if (body.type === 'done') it.done = body.at
     else if (body.type === 'undo') it.done = null
     else if (body.type === 'place') {

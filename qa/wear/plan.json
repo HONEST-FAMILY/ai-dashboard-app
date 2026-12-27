@@ -52,12 +52,12 @@
   },
   {
    "size": 454,
-   "part": "timer",
+   "part": "tour-a",
    "os": "w6"
   },
   {
-   "size": 384,
-   "part": "tour-b",
+   "size": 454,
+   "part": "life",
    "os": "w6"
   },
   {
@@ -67,7 +67,7 @@
   },
   {
    "size": 454,
-   "part": "work-c1",
+   "part": "work-c3",
    "os": "w5"
   }
  ],

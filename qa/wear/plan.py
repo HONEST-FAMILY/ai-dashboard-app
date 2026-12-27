@@ -7,7 +7,7 @@ WATCH = [{"size": size, "part": "work-" + part, "os": "w6"} for size, part in WO
 WATCH += [{"size": size, "part": part, "os": "w6"} for size in (454, 384) for part in PARTS]
 WATCH += [
     {"size": 384, "part": "work-a1", "os": "w5"},
-    {"size": 454, "part": "work-c1", "os": "w5"},
+    {"size": 454, "part": "work-c3", "os": "w5"},
     {"size": 384, "part": "tour-a", "os": "w5"},
     {"size": 454, "part": "timer", "os": "w5"},
     {"size": 454, "part": "life", "os": "w5"},
