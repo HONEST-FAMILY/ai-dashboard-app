@@ -65,6 +65,43 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".StretchActivity"
+            android:configChanges="fontScale|keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="true"
+            android:icon="@mipmap/stretch_icon"
+            android:label="@string/stretch_name"
+            android:launchMode="singleTask"
+            android:roundIcon="@mipmap/stretch_icon"
+            android:taskAffinity="com.honestfamily.dashboard.stretch"
+            android:theme="@style/StretchTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".stretch.StretchService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
+        <service
+            android:name=".stretch.StretchTile"
+            android:description="@string/stretch_tile"
+            android:exported="true"
+            android:icon="@drawable/stretch_mark"
+            android:label="@string/stretch_name"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/stretch_tile_preview" />
+        </service>
+
         <service
             android:name=".workout.WorkoutService"
             android:exported="false"
