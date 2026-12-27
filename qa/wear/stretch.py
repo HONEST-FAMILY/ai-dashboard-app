@@ -362,6 +362,8 @@ def killed():
     time.sleep(2)
     seen = texts()
     check("완전히 껐다 켜도 이어짐", any("남은 시간" in t for t in seen), seen)
+    s = keeper()
+    check("껐다 켜도 뒤에서 도는 서비스가 다시 붙음", s["up"] and s["front"], s)
     m = marked(3, 25)
     off = m and round(m["when"] - start - m["at"] / 1000, 2)
     check("껐다 켠 뒤에도 같은 때", m and abs(off) <= 0.4, [m, off])
@@ -392,14 +394,21 @@ def quiet():
     check("말로 안내를 끄면 소리가 없음", peak < 60, round(peak))
     raw, rows = buzzes()
     check("그래도 진동은 옴", len(rows) > before, [before, len(rows), [r[1][:160] for r in rows[-2:]]])
-    begin(options={"sound": True, "vibration": False})
-    before = len(buzzes()[1])
-    rec = Recorder()
-    press("5분", False)
-    marked(1, 25)
-    time.sleep(1.5)
-    x = rec.stop("q2_on")
-    peak = float(np.max(np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1)))) if len(x) > n else 0
+    for _ in range(4):
+        begin(options={"sound": True, "vibration": False})
+        before = len(buzzes()[1])
+        rec = Recorder()
+        press("5분", False)
+        marked(1, 25)
+        time.sleep(1.5)
+        x = rec.stop("q2_on")
+        peak = float(np.max(np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1)))) if len(x) > n else 0
+        broken = shell("logcat -d | grep -c 'pcm_writei failed'").strip()
+        if peak > 400 or broken in ("", "0"):
+            break
+        info("가상 워치 소리 장치가 멎어 다시", broken)
+        stop()
+        time.sleep(8)
     check("진동을 꺼도 말은 나옴", peak > 400, round(peak))
     check("진동을 끄면 진동이 없음", len(buzzes()[1]) == before, [before, len(buzzes()[1])])
     volume(0)

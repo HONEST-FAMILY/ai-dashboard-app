@@ -376,7 +376,9 @@ def reports():
     time.sleep(3)
     hold(D)
     shot(P + "67_failed")
-    seen = walk(None, 9)
+    first = texts()
+    check(P + "본문을 못 받으면 첫 화면에 알려 줌", any("지금은 앞부분만 보여요" in t for t in first), first)
+    seen = walk(None, 14)
     check(P + "본문을 못 받으면 앞부분과 안내", any("여름 사진은 빼고" in t for t in seen) and any("전부 못 불러왔어요" in t for t in seen), seen)
     ctl(fault="none")
     back_swipe()
@@ -393,6 +395,9 @@ def reports():
     hold(D)
     seen = walk("66_offline", 14)
     check(P + "인터넷이 없어도 본문 전부", any("여기가 본문의 마지막 줄" in t for t in seen), seen)
+    to_top()
+    check(P + "받아 둔 글이라고 알려 줌", wait_text("받아 둔 글이에요", 70), texts())
+    shot(P + "66_kept")
 
 
 def web_order():
