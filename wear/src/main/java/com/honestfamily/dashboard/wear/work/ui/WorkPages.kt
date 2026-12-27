@@ -77,7 +77,7 @@ fun LostPage(lost: List<Lost>, close: () -> Unit) {
                     one.title,
                     words(14.sp, FontWeight.Bold, Ink.Main),
                     Modifier.fillMaxWidth().padding(horizontal = u(7)).padding(top = 3.dp).transformedHeight(this, spec),
-                    lines = 2,
+                    lines = 1,
                 )
             }
             body(one.why, spec, key = "why$at")
