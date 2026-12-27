@@ -30,14 +30,14 @@ class WorkNewsTest {
     }
 
     @Test
-    fun oldAnsweredOrAlreadyToldEndsAreSilent() {
+    fun oldOrAnsweredEndsAreNotTold() {
         val b = board(
             work(1, ai = ended(at(10, 30))),
             work(2, ai = ended(at(13, 50), open = false)),
             work(3, ai = ended(at(13, 50), told = true)),
             work(4, ai = Ai(Ai.STUCK, null, until = at(13, 59), open = true)),
         )
-        assertEquals(listOf(4L), ids(WorkNews.of(b, emptySet(), now)))
+        assertEquals(listOf(4L, 3L), ids(WorkNews.of(b, emptySet(), now)))
         assertTrue(WorkNews.heard(b, emptySet()).contains(-at(13, 59)))
     }
 
