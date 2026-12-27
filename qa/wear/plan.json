@@ -6,13 +6,28 @@
    "os": "w6"
   },
   {
+   "size": 480,
+   "part": "stretch-a2",
+   "os": "w6"
+  },
+  {
    "size": 454,
    "part": "stretch-a1",
    "os": "w6"
   },
   {
+   "size": 454,
+   "part": "stretch-a3",
+   "os": "w6"
+  },
+  {
    "size": 384,
    "part": "stretch-b1",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "stretch-b2",
    "os": "w6"
   },
   {

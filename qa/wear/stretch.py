@@ -119,7 +119,7 @@ def numbers():
 
 def flow():
     n = find("5분", False)
-    began = time.time()
+    began = now()
     poke(*middle(n))
     time.sleep(0.8)
     shot(P + "05_ready")
@@ -140,7 +140,7 @@ def flow():
     seen = [label(n) for n in nodes() if label(n)]
     check(P + "화면을 누르면 이전, 멈추기, 다음, 끝내기", all(any(w in t for t in seen) for w in ("이전 동작", "멈추기", "다음 동작", "끝내기")), seen)
     move = seen_marks()[-1]["move"]
-    began = time.time()
+    began = now()
     control("next")
     m = marked(move + 1, 5)
     check(P + "다음 동작으로 바로 넘어감", m and m["late"] < 300 and m["when"] - began < 6, [m, move])
@@ -200,21 +200,18 @@ def shapes():
     marked(0, 12)
     at = 0
     for move, wait in want.items():
+        if at < move:
+            tap(96, 60)
+            time.sleep(0.4)
         while at < move:
-            if not find("다음 동작"):
-                tap(96, 60)
-                time.sleep(0.4)
-            n = find("다음 동작")
-            if n:
-                poke(*middle(n))
-                time.sleep(0.35)
-            got = seen_marks()
-            at = got[-1]["move"] if got else at
-        time.sleep(max(0.4, wait))
-        until(lambda: not find("끝내기"), 7, 0.4)
+            tap(*KNOBS["next"])
+            time.sleep(0.45)
+            at = seen_marks()[-1]["move"]
+        tap(96, 60)
+        time.sleep(max(0.4, wait - 0.6))
         shot(P + f"10_{move:02d}")
-        seen = texts()
-        check(P + f"{plan[move]['name']} 화면", any(plan[move]["name"] in t for t in seen), seen)
+        last = seen_marks()[-1]
+        check(P + f"{plan[move]['name']} 화면", last["move"] == move, last)
 
 
 def whole(key, name, dark, record):
@@ -239,11 +236,11 @@ def whole(key, name, dark, record):
         info("다시 어두워짐", awake())
         shot(name + "_dim")
     got, last = [], start + want[-1][0] / 1000
-    while time.time() - gap * 0 < last + 1 and len(got) < len(want):
+    while now() < last + 1 and len(got) < len(want):
         for m in seen_marks():
             if m["at"] not in [g["at"] for g in got]:
                 got.append(m)
-        time.sleep(min(10, max(0.5, last - time.time())))
+        time.sleep(min(10, max(0.5, last - now())))
     until(lambda: any(m["at"] == want[-1][0] for m in seen_marks()), 15, 0.5)
     for m in seen_marks():
         if m["at"] not in [g["at"] for g in got]:
@@ -274,9 +271,10 @@ def hear(name, rec, x, got):
     n = int(RATE * 0.05)
     loudness = np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1))
     floor = max(60.0, float(np.max(loudness)) * 0.02)
+    ahead = now() - time.time()
     said, quiet, gaps = 0, [], []
     for m in got:
-        a = int((m["when"] - rec.first) / 0.05)
+        a = int((m["when"] - ahead - rec.first) / 0.05)
         part = loudness[max(0, a - 2): a + 26]
         on = np.where(part > floor)[0]
         if len(on) >= 3:
