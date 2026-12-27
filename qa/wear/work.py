@@ -4,7 +4,8 @@ WORK = PKG + "/com.honestfamily.dashboard.wear.WatchActivity"
 WTILE = PKG + "/com.honestfamily.dashboard.wear.work.WorkTile"
 RECEIVER = PKG + "/com.honestfamily.dashboard.wear.work.WorkReceiver"
 LOOK = "com.honestfamily.dashboard.work.LOOK"
-P = sys.argv[1] if len(sys.argv) > 1 else "a"
+PART = sys.argv[1] if len(sys.argv) > 1 else "a1"
+P = PART[0]
 SCALE = {"a": 1.0, "b": 1.24}.get(P, 1.0)
 A = "가을 신상품 상세페이지 시안 만들기"
 B = "소개 영상 자막 고치기"
@@ -593,10 +594,17 @@ check("부팅", boot_wait(), shell("getprop ro.build.version.release") + " · " 
 info("설치", install())
 shell(f"settings put system font_scale {SCALE}")
 PARTS = {
-    "a": (first, look, back_and_forth, undo, again, moves, side, hand_over, add, states, empty, trouble, tile, icons),
-    "b": (first, look, back_and_forth, undo, moves, side, hand_over, states, empty, trouble, tile),
-    "c": (answer_from_notice, told_or_off, offline, lost, killed, night, closed),
+    "a1": (first, look, back_and_forth, undo),
+    "a2": (again, moves, side, hand_over, add),
+    "a3": (states, empty),
+    "a4": (trouble, tile, icons),
+    "b1": (first, look, back_and_forth, undo),
+    "b2": (moves, side, hand_over),
+    "b3": (states, empty, trouble, tile),
+    "c1": (answer_from_notice, told_or_off, killed),
+    "c2": (offline, lost, night),
+    "c3": (closed,),
 }
-for part in PARTS[P]:
+for part in PARTS[PART]:
     step(part)
 finish()

@@ -2,44 +2,40 @@
  "watch": [
   {
    "size": 454,
-   "part": "work-a",
+   "part": "tour-a",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "work-b",
+   "part": "timer",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "work-c",
+   "part": "life",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "work-a",
+   "part": "tour-b",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "work-b",
+   "part": "offline",
    "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "work-c",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-a",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "work-c",
-   "os": "w5"
   }
  ],
- "release": []
+ "release": [
+  {
+   "size": 454,
+   "part": "release",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "release",
+   "os": "w6"
+  }
+ ]
 }
