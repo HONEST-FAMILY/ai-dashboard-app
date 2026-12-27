@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,11 +147,19 @@ private fun rememberRows(rows: List<WorkItem>, left: Long?, moved: List<WorkItem
 }
 
 @Composable
-fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, moves: WorkMoves) {
+fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, moves: WorkMoves) {
     val line = ready.lineup
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
     val rows = rememberRows(line.mine, left, line.busy)
+    val top = line.mine.firstOrNull()?.id
+    var seenTop by rememberSaveable { mutableStateOf(top) }
+    LaunchedEffect(top) {
+        if (top == seenTop) return@LaunchedEffect
+        seenTop = top
+        if (rows.gone != null) delay(LEAVE_MS)
+        if (top == lifted || scroll.anchorItemIndex <= NEAR) scroll.animateScrollToItem(0)
+    }
 
     ScreenScaffold(
         scrollState = scroll,
@@ -425,3 +434,4 @@ private fun DotsMark(resting: Boolean = false) {
 }
 
 private const val OLD_MS = 5L * 60 * 1000
+private const val NEAR = 3

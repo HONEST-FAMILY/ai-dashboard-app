@@ -77,6 +77,7 @@ sealed interface Spot {
 class Desk {
     val nav = Nav<Spot>(Spot.Main)
     var left by mutableStateOf<Long?>(null)
+    var lifted by mutableStateOf<Long?>(null)
     private var quietUntil = 0L
 
     val hushed: Boolean get() = SystemClock.elapsedRealtime() < quietUntil
@@ -137,7 +138,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
 
     WorkoutTheme {
         AppScaffold(containerColor = Ink.Ground, timeText = { TimeText() }) {
-            Stage(nav) { spot ->
+            Stage(nav, forget = true) { spot ->
                 if (spot != Spot.Main && spot != Spot.Connect && ready == null) return@Stage
                 when (spot) {
                     Spot.Main -> Main(repo, home) { now ->
@@ -145,6 +146,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                             ready = now,
                             link = link,
                             left = desk.left,
+                            lifted = desk.lifted,
                             moves = remember(repo, desk, hands) {
                                 WorkMoves(
                                     done = finish,
@@ -170,6 +172,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         } else {
                             val place = { date: String, first: Boolean, word: String ->
                                 nav.home()
+                                desk.lifted = item.id.takeIf { first }
                                 repo.place(item.id, date, first, word)
                                 Unit
                             }
