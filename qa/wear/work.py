@@ -715,7 +715,9 @@ def put_back():
     bottom("끝낸 일")
     press_row("끝낸 일")
     time.sleep(1.2)
-    press(A)
+    shot("58_finished_offline")
+    info("끝낸 일 화면", texts())
+    press("가을 신상품")
     time.sleep(1)
     kept = box() or []
     check("보내 본 완료를 되돌리면 되돌리기도 적어 둠", [o["type"] for o in kept] == ["done", "undo"] and kept[0].get("tried"), [sent, kept])
