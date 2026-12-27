@@ -65,14 +65,14 @@ class FullTextTest {
 
     @Test
     fun breaksLongTextAtSentenceEnds() {
-        val sentence = "가".repeat(80) + "다."
+        val sentence = "가".repeat(36) + "다."
         val lines = TextLine.of("- $sentence $sentence $sentence")
-        assertEquals(listOf(165, 82), lines.map { it.text.length })
+        assertEquals(listOf(77, 38), lines.map { it.text.length })
         assertEquals(listOf("•", ""), lines.map { it.mark })
         assertTrue(lines.all { it.kind == Kind.ITEM })
         val wall = "나".repeat(900)
         assertEquals(wall, TextLine.of(wall).joinToString("") { it.text })
-        assertTrue(TextLine.of(wall).all { it.text.length <= 330 })
+        assertTrue(TextLine.of(wall).all { it.text.length <= 160 })
         val spaced = List(200) { "말${it}" }.joinToString(" ")
         assertEquals(spaced, TextLine.of(spaced).joinToString(" ") { it.text })
     }
