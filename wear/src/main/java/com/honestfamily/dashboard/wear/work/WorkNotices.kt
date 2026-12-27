@@ -51,9 +51,11 @@ object WorkNotices {
         context.getSystemService(NotificationManager::class.java).cancel(TAG, number(id))
     }
 
-    fun clear(context: Context) {
+    fun clear(context: Context) = keep(context, emptySet())
+
+    fun clearLost(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications.filter { it.tag == TAG || it.tag == LOST }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { it.tag == LOST }.forEach { manager.cancel(LOST, it.id) }
     }
 
     fun lost(context: Context, id: Long, title: String, why: String, quiet: Boolean) {

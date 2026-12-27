@@ -188,6 +188,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     fun clearNote() {
         noteState.value = null
+        WorkNotices.clearLost(app)
     }
 
     fun retry() {

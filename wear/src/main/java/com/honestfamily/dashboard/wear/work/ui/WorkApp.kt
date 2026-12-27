@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -98,6 +99,11 @@ class Desk {
         quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + ms)
     }
 
+    fun home() {
+        val pick = nav.places.firstOrNull { it is Spot.Pick }
+        if (pick == null) nav.home() else while (nav.top != pick) nav.back()
+    }
+
     fun tick() {
         val now = LocalTime.now()
         minute = now.minute
@@ -109,7 +115,7 @@ class Desk {
         if (item != null && item.issue == null && item.projectId == null) {
             nav.open(Spot.Pick(id, text))
         } else {
-            nav.home()
+            home()
             repo.order(id, text)
         }
     }
@@ -190,7 +196,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                             LaunchedEffect(spot) { nav.close(spot) }
                         } else {
                             val place = { date: String, first: Boolean, word: String ->
-                                nav.home()
+                                desk.home()
                                 desk.lifted = item.id.takeIf { first }
                                 repo.place(item.id, date, first, word)
                                 Unit
@@ -208,7 +214,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                     speak = { hands.speak(item.id) },
                                     hand = { nav.open(Spot.Hand(item.id)) },
                                     order = {
-                                        nav.home()
+                                        desk.home()
                                         repo.order(item.id, it)
                                     },
                                     first = { place(today, true, "맨 위로 갔어요") },
@@ -231,7 +237,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                     if (item.projectId == null) {
                                         nav.open(Spot.Pick(item.id, null))
                                     } else {
-                                        nav.home()
+                                        desk.home()
                                         repo.order(item.id, null)
                                     }
                                 },
@@ -281,7 +287,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                 PillLayer(pill.takeUnless { shown }, undo = repo::takeBack, close = repo::clearPill) { id ->
                     repo.clearPill()
                     if (repo.item(id) != null) {
-                        nav.home()
+                        desk.home()
                         nav.open(Spot.Item(id))
                     }
                 }
@@ -289,14 +295,30 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
             note?.let { text ->
                 Box(Modifier.fillMaxSize().background(Ink.Ground)) { MessagePage("안 됐어요", text, "알겠어요", onAction = repo::clearNote) }
             }
-            if (desk.dark) WorkDim(home, desk.minute, desk.time)
+            var shield by remember { mutableStateOf(false) }
+            LaunchedEffect(desk.dark) {
+                if (!desk.dark) delay(WAKE_MS)
+                shield = desk.dark
+            }
+            if (desk.dark || shield) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { if (desk.dark) WorkDim(home, desk.minute, desk.time) }
+            }
         }
     }
 }
 
+private const val WAKE_MS = 450L
+
 private fun Modifier.veil(): Modifier = drawWithCache {
-    val end = size.height * 0.115f
-    val fade = Brush.verticalGradient(0f to Ink.Ground, 0.55f to Ink.Ground.copy(alpha = 0.92f), 1f to Ink.Ground.copy(alpha = 0f), endY = end)
+    val end = size.height * 0.125f
+    val fade = Brush.verticalGradient(
+        0f to Ink.Ground,
+        0.4f to Ink.Ground.copy(alpha = 0.94f),
+        0.7f to Ink.Ground.copy(alpha = 0.55f),
+        0.88f to Ink.Ground.copy(alpha = 0.17f),
+        1f to Ink.Ground.copy(alpha = 0f),
+        endY = end,
+    )
     onDrawBehind { drawRect(fade, size = Size(size.width, end)) }
 }
 
