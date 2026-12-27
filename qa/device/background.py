@@ -44,10 +44,30 @@ def mine():
     return [n for n in notices() if n["channel"] == "stretch_run"]
 
 
+def edge(node):
+    at = [int(v) for v in re.findall(r"\d+", node.get("bounds"))]
+    y = (at[1] + at[3]) // 2
+    return y, y + 420
+
+
 def press_notice(word):
-    shell("cmd statusbar expand-notifications")
-    time.sleep(2.5)
-    n = center(word)
+    n = None
+    for _ in range(4):
+        shell("cmd statusbar expand-notifications")
+        time.sleep(2.5)
+        n = center(word)
+        if n:
+            break
+        info("단추가 접혀 있음", [t for t in texts() if t][:14])
+        head = next((x for x in nodes() if (x.get("text") or "").replace("멈춤 · ", "").startswith("move ")), None)
+        if head:
+            shell("input swipe 540 {0} 540 {1} 350".format(*edge(head)))
+            time.sleep(1.5)
+            n = center(word)
+            if n:
+                break
+        shell("cmd statusbar collapse")
+        time.sleep(1.5)
     shot("shade_" + ("toggle" if word != "끝내기" else "end"))
     done = tap(n) if n else False
     time.sleep(1)

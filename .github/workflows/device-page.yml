@@ -20,6 +20,7 @@ jobs:
       matrix:
         api: ['37.0', '36']
         mode: [guide]
+        turn: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -62,6 +63,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: page-${{ matrix.api }}-${{ matrix.mode }}
+          name: page-${{ matrix.api }}-${{ matrix.mode }}-${{ matrix.turn }}
           path: out
           retention-days: 3
