@@ -312,11 +312,24 @@ def whole(key, name, dark, record):
     dream(False)
 
 
-def hear(name, rec, x, got):
+def loud(x):
     n = int(RATE * 0.05)
-    loudness = np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1))
-    floor = max(60.0, float(np.max(loudness)) * 0.02)
+    level = np.sqrt(np.mean(x[: len(x) // n * n].reshape(-1, n) ** 2, axis=1))
+    return level, max(60.0, float(np.max(level, initial=0)) * 0.02)
+
+
+def spoken(rec, x, when, within=2.0):
+    level, floor = loud(x)
+    a = int((when - (now() - time.time()) - rec.first) / 0.05)
+    on = np.where(level[max(0, a): a + int(within / 0.05)] > floor)[0]
+    return round(int(on[0]) * 0.05, 2) if len(on) >= 3 else None
+
+
+def hear(name, rec, x, got):
+    loudness, floor = loud(x)
     ahead = now() - time.time()
+    hello = spoken(rec, x, got[0]["when"] - got[0]["at"] / 1000 + 0.5, 4.2)
+    check(name + " 누르면 인사말부터 들림", hello is not None and hello < 1.2, hello)
     said, quiet, gaps = 0, [], []
     for m in got:
         a = int((m["when"] - ahead - rec.first) / 0.05)
@@ -420,6 +433,47 @@ def quiet():
     volume(9)
 
 
+def rested():
+    volume(9)
+    for _ in range(4):
+        begin(extra="--es course full")
+        plan = PLAN[0]["moves"]
+        go_to(plan, 20)
+        control("toggle")
+        time.sleep(11)
+        rec = Recorder()
+        time.sleep(1.5)
+        on = control("toggle")
+        time.sleep(3)
+        control("toggle")
+        time.sleep(11)
+        was, m = jumped("next")
+        time.sleep(3)
+        x = rec.stop("r1_rested")
+        broken = shell("logcat -d | grep -c 'pcm_writei failed'").strip()
+        if broken in ("", "0"):
+            break
+        info("가상 워치 소리 장치가 멎어 다시", broken)
+        stop()
+        time.sleep(8)
+    again, after = spoken(rec, x, on), m and spoken(rec, x, m["when"])
+    check("한참 멈췄다가 이어서 하면 하던 동작을 다시 말해 줌", again is not None and again < 1.6, again)
+    check("한참 멈췄다가 다음을 누르면 그 동작을 말해 줌", after is not None and after < 1.2, [after, was, m])
+    stop()
+
+
+def recents():
+    begin()
+    shell(f"am start -W -f 0x10100000 -n {ACTS} --es course light")
+    time.sleep(3)
+    check("최근 앱에서 다시 열면 저절로 시작하지 않음", find("10분") and not keeper()["up"], [texts(), keeper()])
+    home()
+    time.sleep(1)
+    open_stretch("--es course light")
+    check("타일에서처럼 열면 바로 시작", marked(0, 12), texts())
+    stop()
+
+
 def tile():
     begin()
     home()
@@ -497,7 +551,8 @@ PARTS = {
     "b2": (shapes,),
     "a3": (light,),
     "a4": (full,),
-    "a5": (killed, quiet, tile, icons, listen),
+    "a5": (killed, quiet, tile, icons, listen, recents),
+    "a6": (rested,),
 }
 for part in PARTS[PART]:
     step(part, part not in (light, full))
