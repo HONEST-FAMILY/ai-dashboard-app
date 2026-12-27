@@ -1,0 +1,602 @@
+from lib import *
+
+WORK = PKG + "/com.honestfamily.dashboard.wear.WatchActivity"
+WTILE = PKG + "/com.honestfamily.dashboard.wear.work.WorkTile"
+RECEIVER = PKG + "/com.honestfamily.dashboard.wear.work.WorkReceiver"
+LOOK = "com.honestfamily.dashboard.work.LOOK"
+P = sys.argv[1] if len(sys.argv) > 1 else "a"
+SCALE = {"a": 1.0, "b": 1.24}.get(P, 1.0)
+A = "가을 신상품 상세페이지 시안 만들기"
+B = "소개 영상 자막 고치기"
+C = "세금계산서 두 장 발행"
+D = "홈페이지 첫 화면에"
+E = "회원가입 화면 오류 고치기"
+
+
+def board():
+    return json.load(urllib.request.urlopen(MOCK + "/ctl/work", timeout=20))
+
+
+def item(n):
+    return next((i for i in board()["items"] if i["id"] == n), None)
+
+
+def posts(kind=None):
+    return [r["body"] for r in mlog() if r["m"] == "POST" and "/work/" in r["p"] and (kind is None or r["body"]["type"] == kind)]
+
+
+def open_work(extra=""):
+    return shell(f"am start -W -n {WORK} {extra}")
+
+
+def begin(scenario="day", token="mock-token-1", asked=True, grant=True, start=True, wait=3.0):
+    if flying:
+        flight(False)
+    stop()
+    shell(f"pm clear {PKG}")
+    if api() >= 33:
+        shell(f"pm {'grant' if grant else 'revoke'} {PKG} android.permission.POST_NOTIFICATIONS")
+    ctl(reset="strength", fault="none", work={"reset": scenario})
+    if token:
+        put_file("shared_prefs/hf_wear.xml", xml_prefs({"token": token}))
+    put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": asked}))
+    if start:
+        open_work()
+        time.sleep(wait)
+
+
+def box():
+    try:
+        return json.loads(read_file("files/work/saved.json")).get("ops")
+    except ValueError:
+        return None
+
+
+def rows(seen=None):
+    out = []
+    for n in nodes() if seen is None else seen:
+        said = label(n)
+        if said.endswith(" 완료") and n.get("clickable") == "true":
+            out.append((middle(n)[1], said[:-3]))
+    return [t for _, t in sorted(out)]
+
+
+def ring(text):
+    n = scroll_to(text + " 완료")
+    if n:
+        poke(*middle(n))
+    return bool(n)
+
+
+def open_row(text, tries=14):
+    n = scroll_to(text, tries)
+    if not n:
+        return False
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n["bounds"]))
+    poke(x1 + (x2 - x1) * 0.62, (y1 + y2) // 2)
+    time.sleep(1.2)
+    return True
+
+
+def button(text, tries=9):
+    last = None
+    for _ in range(tries):
+        n = find(text, False)
+        if n:
+            y, h = middle(n)[1], size()[1]
+            if h * 0.2 < y < h * 0.82 or y == last:
+                poke(*middle(n))
+                return True
+            last = y
+        swipe(96, 130, 96, 75, 350)
+        time.sleep(0.9)
+    return False
+
+
+def walk(name=None, turns=5):
+    out = []
+    for i in range(turns):
+        got = texts()
+        fresh_ = [t for t in got if t not in out]
+        if i and not fresh_:
+            break
+        out += fresh_
+        if name:
+            shot(f"{P}{name}_{i + 1}")
+        swipe(96, 140, 96, 62, 400)
+        time.sleep(0.9)
+    return out
+
+
+def leave(name, sign="남은"):
+    back_swipe()
+    check(P + f"{name}에서 오른쪽으로 밀면 돌아감", find(sign), texts())
+
+
+def write(word, name):
+    time.sleep(3)
+    shot(P + f"_input_{name}")
+    info("입력 창", [top(), texts()[:12]])
+    info("자판을 연 횟수", keyboard())
+    tap_keys(word)
+    time.sleep(2)
+    shot(P + f"_typed_{name}")
+    tap(159, 56)
+    time.sleep(1.5)
+
+
+def first():
+    begin(token=None, asked=False, grant=False, wait=1)
+    check(P + "로그인 전이면 연결 코드", wait_text("K7M3QX"), texts())
+    ctl(linked=True)
+    if api() >= 33:
+        check(P + "폰에서 코드를 넣으면 저절로 넘어가 알림을 물어봄", wait_text("알림을 켤까요", 20), texts())
+        time.sleep(1)
+        shot(P + "01_ask")
+        seen = texts()
+        check(P + "알림 물음에 켜기와 나중에가 보임", "켜기" in seen and "나중에" in seen, seen)
+        press_row("나중에")
+    check(P + "그다음은 목록", wait_text("남은 6개", 20), texts())
+    time.sleep(1)
+    shot(P + "02_list")
+    seen = nodes()
+    check(P + "첫 줄은 오늘 첫 일", rows(seen)[:1] == [A], [rows(seen), [label(n) for n in seen if label(n)]])
+
+
+def look():
+    begin()
+    shot(P + "03_top")
+    a = texts()
+    said = rotary(3)
+    time.sleep(0.8)
+    if said != NO_BEZEL:
+        check(P + "테두리를 돌리면 목록이 움직임", a != texts(), said)
+    rotary(-9)
+    time.sleep(0.8)
+    for i in range(1, 6):
+        swipe(96, 140, 96, 62, 400)
+        time.sleep(0.9)
+        shot(P + f"04_scroll{i}")
+    to_top()
+    check(P + "AI가 하는 일은 아래에 따로", scroll_to("AI가 하는 중", 14) and scroll_to(E), texts())
+    seen = texts()
+    check(P + "AI 줄에 걸린 시간", any("18분째" in t or "19분째" in t for t in seen), seen)
+    n = bottom("밀린 일")
+    check(P + "밀린 일 2개", n and "2개" in label(n), n and label(n))
+    n = bottom("내일 할 일")
+    check(P + "내일 할 일 1개", n and "1개" in label(n), n and label(n))
+    bottom("설정")
+    time.sleep(0.5)
+    shot(P + "05_menu")
+    press_row("설정")
+    time.sleep(1)
+    shot(P + "06_options")
+    check(P + "설정에 알림 스위치와 버전", find("AI가 끝나면 알리기") and find("버전"), texts())
+    leave("설정", "설정")
+
+
+def back_and_forth():
+    begin()
+    open_row(A)
+    shot(P + "10_page")
+    seen = texts()
+    check(P + "일을 누르면 완료와 말로 시키기", all(t in seen for t in ("완료", "말로 시키기")), seen)
+    button("말로 시키기")
+    write("draft", "order")
+    shot(P + "11_ordered")
+    seen = nodes()
+    check(P + "맡긴 일은 내 차례에서 빠지고 다음 일이 맨 위", rows(seen)[:1] == [B] and A not in rows(seen), rows(seen))
+    until(lambda: posts("order"), 20, 0.5)
+    got = posts("order")
+    check(P + "말한 그대로 AI에게 감", len(got) == 1 and got[0]["id"] == 1 and got[0]["text"].lower() == "draft", got)
+    to_top()
+    ring(B)
+    time.sleep(0.5)
+    shot(P + "12_done_pill")
+    seen = nodes()
+    check(P + "완료하면 다음 일이 맨 위", rows(seen)[:1] == [C], rows(seen))
+    check(P + "되돌리기가 잠깐 보임", find("되돌리기", all_nodes=seen), [label(n) for n in seen if label(n)])
+    check(P + "잠시 뒤 서버에도 완료", until(lambda: item(2)["done"], 15, 0.5), posts("done"))
+    raw, before = buzzes()
+    ctl(work={"id": 1, "end": "done"})
+    check(P + "AI가 끝내면 저절로 맨 위로", until(lambda: rows()[:1] == [A], 45, 1), rows())
+    shot(P + "13_ai_ended")
+    seen = texts()
+    check(P + "다 됐다고 적힘", any("다 됐어요" in t for t in seen), seen)
+    raw, after = buzzes()
+    check(P + "그때 진동", after and after[-1:] != before[-1:], [before[-1:], after[-1:]])
+    time.sleep(5)
+    open_row(A)
+    shot(P + "14_review")
+    seen = walk("15_review", 4)
+    check(P + "AI 보고 요약이 보임", any("첫 화면 사진 세 장" in t for t in seen), seen)
+    check(P + "완료, 말로 시키기, 마저 해", all(t in seen for t in ("완료", "말로 시키기", "마저 해")), seen)
+    to_top()
+    button("완료")
+    time.sleep(1)
+    shot(P + "16_reviewed")
+    check(P + "검수하고 완료하면 목록으로", rows()[:1] == [C], rows())
+    check(P + "완료가 서버에 감", until(lambda: item(1)["done"], 15, 0.5), posts("done"))
+    sent = posts()
+    check(P + "보낸 것은 모두 한 번씩", len({p["key"] for p in sent}) == len(sent) == 3, [(p["type"], p["id"]) for p in sent])
+
+
+def undo():
+    begin()
+    ring(A)
+    time.sleep(0.6)
+    press("되돌리기")
+    time.sleep(1)
+    shot(P + "20_undone")
+    check(P + "되돌리면 제자리로", rows()[:1] == [A], rows())
+    time.sleep(6)
+    check(P + "되돌린 완료는 서버에 안 감", not posts() and not item(1)["done"], posts())
+
+
+def again():
+    begin("states")
+    open_row(B)
+    button("마저 해")
+    time.sleep(1)
+    shot(P + "21_go_on")
+    check(P + "마저 해를 누르면 바로 맡겨짐", until(lambda: any(p["text"] == "마저 해" and p["id"] == 2 for p in posts("order")), 15, 0.5), posts())
+
+
+def moves():
+    begin()
+    open_row(C)
+    shot(P + "22_plain_page")
+    button("먼저 하기")
+    time.sleep(1.2)
+    shot(P + "23_first")
+    to_top()
+    check(P + "먼저 하기 → 맨 위", rows()[:2] == [C, A], rows())
+    check(P + "서버 순서도 바뀜", until(lambda: item(3)["position"] == 0, 15, 0.5), posts("place"))
+    open_row(C)
+    button("나중에 하기")
+    time.sleep(1.2)
+    to_top()
+    check(P + "나중에 하기 → 다음 일이 맨 위", rows()[:1] == [A] and C not in rows()[:2], rows())
+    open_row(A)
+    button("내일로 미루기")
+    time.sleep(1.2)
+    to_top()
+    check(P + "내일로 미루면 오늘 목록에서 빠짐", rows()[:1] == [B], rows())
+    check(P + "서버에서도 내일", until(lambda: item(1)["date"] == day(1), 15, 0.5), [item(1)["date"], day(1)])
+    open_row(B)
+    button("폰에서 보기")
+    check(P + "폰이 없으면 없다고 알려 줌", wait_text("폰이 연결돼 있지 않아요", 12), texts())
+    shot(P + "23_no_phone")
+
+
+def side():
+    begin()
+    bottom("밀린 일")
+    press_row("밀린 일")
+    time.sleep(1.2)
+    shot(P + "24_late")
+    seen = texts()
+    check(P + "밀린 일 목록", any("강습 시간표" in t for t in seen) and any("어제" in t for t in seen), seen)
+    open_row("강습 시간표 바꾸기")
+    shot(P + "25_late_page")
+    check(P + "밀린 일은 오늘로 옮길 수 있음", button("오늘 할 일에 넣기"), texts())
+    check(P + "서버에서도 오늘", until(lambda: item(21)["date"] == day(), 15, 0.5), item(21)["date"])
+    bottom("내일 할 일")
+    press_row("내일 할 일")
+    time.sleep(1.2)
+    shot(P + "26_tomorrow")
+    check(P + "내일 할 일 목록", find("쿠폰 문자"), texts())
+    leave("내일 할 일", "내일 할 일 1개")
+    to_top()
+    ring(A)
+    time.sleep(6)
+    bottom("끝낸 일")
+    press_row("끝낸 일")
+    time.sleep(1.2)
+    shot(P + "27_finished")
+    check(P + "끝낸 일 목록", find(A), texts())
+    press(A)
+    check(P + "끝낸 일을 누르면 다시 할 일로", until(lambda: not item(1)["done"], 15, 0.5), posts("undo"))
+    back_swipe()
+    to_top()
+    check(P + "목록에도 다시 보임", scroll_to(A + " 완료", 14), rows())
+
+
+def hand_over():
+    begin()
+    open_row(C)
+    button("AI에게 시키기")
+    time.sleep(1.2)
+    shot(P + "28_hand")
+    button("이대로 시키기")
+    time.sleep(1.2)
+    shot(P + "29_pick")
+    check(P + "프로젝트를 물어봄", find("어느 프로젝트"), texts())
+    button("동네 카페 앱")
+    time.sleep(1)
+    shot(P + "30_handed")
+    check(P + "고른 프로젝트로 AI가 시작", until(lambda: item(3)["project_id"] == 12 and item(3)["ai"], 15, 0.5), posts("order"))
+
+
+def add():
+    begin()
+    bottom("말로 추가")
+    press_row("말로 추가")
+    write("milk", "add")
+    shot(P + "31_added")
+    check(P + "말로 추가하면 오늘 할 일에 생김", until(lambda: any(i["title"].lower() == "milk" for i in board()["items"]), 20, 0.5), posts("add"))
+    to_top()
+    check(P + "워치 목록에도", scroll_to("ilk 완료", 14), rows())
+
+
+def states():
+    begin("states")
+    shot(P + "32_states")
+    seen = rows()
+    check(P + "방금 끝난 일이 새것부터 위로", seen[:2] == ["로고 파일 정리", A], seen)
+    info("상태 화면", walk("33_states", 8))
+    pages = {
+        "34_part": (B, ("마저 해", "말로 시키기", "완료")),
+        "35_fail": (D, ("마저 해", "말로 시키기", "완료")),
+        "36_ask": ("강습 시간표 바꾸기", ("말로 답하기", "완료")),
+        "37_closed": ("이벤트 배너 올리기", ("완료", "말로 시키기")),
+        "38_booked": ("예약 페이지 색 바꾸기", ("말로 더 시키기", "완료")),
+    }
+    for name, (text, wanted) in pages.items():
+        begin("states")
+        if check(P + f"{text} 열기", open_row(text, 24), texts()):
+            seen = walk(name, 4)
+            check(P + f"{text}의 단추", all(t in seen for t in wanted), seen)
+
+
+def empty():
+    begin("empty")
+    shot(P + "40_empty")
+    check(P + "할 일이 없을 때", find("오늘 할 일이 없어요"), texts())
+    begin("one")
+    ring("택배 보내기")
+    time.sleep(6)
+    shot(P + "41_all_done")
+    check(P + "다 했을 때", find("다 했어요"), texts())
+
+
+def trouble():
+    begin(start=False)
+    ctl(fault="500")
+    open_work()
+    time.sleep(3)
+    shot(P + "42_server_error")
+    check(P + "서버가 안 될 때 안내", find("업무를 못 불러왔어요"), texts())
+    ctl(fault="none")
+    press("다시 시도")
+    check(P + "다시 시도하면 목록", wait_text("남은 6개"), texts())
+    ctl(work={"drop": 1})
+    ring(A)
+    check(P + "지워진 일정을 완료하면 안내", wait_text("지워졌거나", 14), texts())
+    shot(P + "43_gone")
+    press("알겠어요")
+    time.sleep(1.2)
+    check(P + "안내 뒤 목록은 서버와 같음", rows()[:1] == [B], rows())
+    ctl(revoke=True)
+    ring(B)
+    time.sleep(8)
+    shot(P + "44_signed_out")
+    seen = texts()
+    check(P + "연결이 풀려도 목록은 보임", any("남은" in t for t in seen), seen)
+    check(P + "다시 연결하기가 생김", bottom("다시 연결하기"), texts())
+    shot(P + "44_signed_out_menu")
+
+
+def tile():
+    begin("states")
+    home()
+    time.sleep(1)
+    said = shell(f"am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile --ecn component {WTILE}")
+    info("타일 넣기", said[-160:])
+    time.sleep(3)
+    shell("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0")
+    time.sleep(4)
+    shot(P + "45_tile")
+    seen = texts()
+    check(P + "타일에 지금 할 일과 남은 개수", any("남은" in t for t in seen) and any("로고 파일" in t for t in seen), seen)
+    tap(96, 96)
+    time.sleep(2.5)
+    check(P + "타일을 누르면 업무가 열림", top() == "WatchActivity" and find("남은"), [top(), texts()[:5]])
+
+
+def icons():
+    home()
+    time.sleep(1)
+    info("앱 목록에 나오는 것", shell(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}"))
+    home()
+    time.sleep(2)
+    shot(P + "46_launcher")
+    front()
+    time.sleep(3)
+    shot(P + "47_workout")
+    check(P + "체력훈련은 그대로 열림", top() == "WorkoutActivity", [top(), texts()[:5]])
+    open_work()
+    time.sleep(1.5)
+    check(P + "업무로 바로 옮겨 감", top() == "WatchActivity", top())
+    shell("input keyevent 187")
+    time.sleep(2.5)
+    shot(P + "48_recent")
+    info("최근 앱", texts())
+
+
+def notice_of(text):
+    return next((n for n in notices() if text in n["title"]), None)
+
+
+def tell(action, extra=""):
+    return shell(f"run-as {PKG} am broadcast -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
+
+
+def alarm():
+    raw = shell("dumpsys alarm", 60)
+    m = re.search(r"tag=\*walarm\*:" + re.escape(LOOK) + r".*?(?=\n\s*(?:ELAPSED|RTC)|\Z)", raw, re.S)
+    return " ".join(m[0][:700].split()) if m else ""
+
+
+def closed():
+    begin()
+    home()
+    time.sleep(3)
+    said = alarm()
+    info("다음 확인 예약", said)
+    check("화면을 닫으면 몇 분 뒤 확인이 예약됨", "whenElapsed=+" in said, said[:300])
+    since = time.time()
+    ctl(work={"id": 5, "end": "done"})
+    found = until(lambda: notice_of(E), 700, 5)
+    took = round(time.time() - since)
+    check("닫아 둬도 AI가 끝내면 스스로 알림", found and "다 됐어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
+    raw, felt = buzzes()
+    info("진동", felt[-2:])
+    time.sleep(1)
+    shot("50_notice_face")
+    swipe(96, 180, 96, 30, 300)
+    time.sleep(2)
+    shot("51_notice_tray")
+    info("알림 창", texts())
+    n = find(E)
+    if n:
+        poke(*middle(n))
+        time.sleep(2)
+        shot("52_notice_open")
+        info("알림을 연 화면", texts())
+    home()
+    time.sleep(1)
+
+
+def answer_from_notice():
+    begin()
+    home()
+    time.sleep(2)
+    ctl(work={"id": 5, "end": "part", "more": {"summary": "오류 두 개 중 하나를 고쳤습니다."}})
+    info("확인 시킴", tell("LOOK")[-200:])
+    found = until(lambda: notice_of(E), 30, 2)
+    check("덜 끝난 것은 그렇게 알림", found and "덜 끝났대요" in found["text"], [found, notices()])
+    tell("LOOK")
+    time.sleep(3)
+    check("같은 끝남을 두 번 알리지 않음", len([n for n in notices() if E in n["title"]]) == 1, notices())
+    info("알림의 완료 단추", tell("DONE", "--el item 5")[-200:])
+    check("알림에서 완료하면 서버에 완료", until(lambda: item(5)["done"], 20, 1), posts())
+    check("알림도 사라짐", until(lambda: not notice_of(E), 10, 1), notices())
+    ctl(work={"id": 2, "begin": True})
+    tell("LOOK")
+    time.sleep(3)
+    ctl(work={"id": 2, "end": "done"})
+    tell("LOOK")
+    check("다른 일이 끝난 알림", until(lambda: notice_of(B), 20, 2), notices())
+    open_work("--el item 2")
+    time.sleep(2.5)
+    shot("53_opened_from_notice")
+    seen = texts()
+    check("알림을 누르면 그 일이 열림", any(B in t for t in seen) and any("첫 화면 사진 세 장" in t for t in seen), seen)
+    check("앱을 열면 알림은 정리됨", not notice_of(B), notices())
+
+
+def told_or_off():
+    begin()
+    ctl(work={"id": 4, "begin": True})
+    time.sleep(1)
+    home()
+    time.sleep(2)
+    tell("LOOK")
+    time.sleep(3)
+    ctl(work={"id": 4, "end": "done", "more": {"told": True}})
+    tell("LOOK")
+    time.sleep(5)
+    check("슬랙으로 이미 알린 것은 다시 알리지 않음", not notice_of(D), notices())
+    stop()
+    put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True, "notice": False}))
+    open_work()
+    time.sleep(3)
+    home()
+    time.sleep(1)
+    ctl(work={"id": 5, "end": "done"})
+    tell("LOOK")
+    time.sleep(5)
+    check("알림을 끄면 알리지 않음", not notice_of(E), notices())
+
+
+def night():
+    clock_to("2:10")
+    begin()
+    seen = texts()
+    check("새벽 2시에도 어제 하루가 이어짐", any("남은 6개" in t for t in seen), seen)
+    home()
+    time.sleep(2)
+    ctl(work={"id": 5, "end": "done"})
+    tell("LOOK")
+    found = until(lambda: notice_of(E), 30, 2)
+    check("새벽에는 진동 없는 알림", found and found["channel"] == "work_quiet", [found, notices()])
+    info("새벽 확인 예약", alarm()[:300])
+    clock_to("5:01")
+    open_work()
+    time.sleep(5)
+    shot("54_new_day")
+    seen = nodes()
+    check("새벽 5시가 지나면 새 하루", rows(seen)[1:2] == ["쿠폰 문자 문구 정하기"] or rows(seen)[:1] == ["쿠폰 문자 문구 정하기"], [day(), rows(seen), [label(n) for n in seen if label(n)]])
+    clock_to(DAYTIME)
+
+
+def offline():
+    begin()
+    flight(True)
+    ring(A)
+    time.sleep(1.5)
+    shot("55_offline_done")
+    check("인터넷이 없어도 완료가 바로 됨", rows()[:1] == [B], rows())
+    time.sleep(5)
+    open_row(C)
+    button("먼저 하기")
+    time.sleep(1.5)
+    to_top()
+    check("인터넷이 없어도 순서가 바뀜", rows()[:1] == [C], rows())
+    time.sleep(6)
+    bottom("설정")
+    shot("56_offline_menu")
+    check("서버에는 아직 안 감", not posts() and len(box() or []) == 2, box())
+    flight(False)
+    check("인터넷이 되면 저절로 보냄", until(lambda: item(1)["done"] and item(3)["position"] == 0, 60, 1), posts())
+    check("순서대로 한 번씩", [p["type"] for p in posts()] == ["done", "place"], posts())
+
+
+def lost():
+    begin()
+    ctl(fault="lost", faultPath="work", faultCount=1)
+    ring(A)
+    twice = until(lambda: len(posts("done")) >= 2, 60, 1)
+    sent = posts("done")
+    check("답이 사라져도 같은 것으로 다시 보냄", twice and len({p["key"] for p in sent}) == 1, sent)
+    check("다시 보낸 뒤 비워짐", until(lambda: box() == [], 20, 1), box())
+
+
+def killed():
+    begin()
+    ring(A)
+    time.sleep(0.6)
+    stop()
+    time.sleep(1)
+    check("완료하자마자 꺼져도 기록은 남음", [o["type"] for o in box() or []] == ["done"], box())
+    open_work()
+    check("다시 켜면 보냄", until(lambda: item(1)["done"], 30, 1), posts())
+    begin()
+    ring(A)
+    time.sleep(0.6)
+    home()
+    check("완료하고 바로 화면을 꺼도 보냄", until(lambda: item(1)["done"], 30, 1), posts())
+
+
+check("부팅", boot_wait(), shell("getprop ro.build.version.release") + " · " + " ".join(shell("wm size; wm density").split()))
+info("설치", install())
+shell(f"settings put system font_scale {SCALE}")
+PARTS = {
+    "a": (first, look, back_and_forth, undo, again, moves, side, hand_over, add, states, empty, trouble, tile, icons),
+    "b": (first, look, back_and_forth, undo, moves, side, hand_over, states, empty, trouble, tile),
+    "c": (answer_from_notice, told_or_off, offline, lost, killed, night, closed),
+}
+for part in PARTS[P]:
+    step(part)
+finish()

@@ -1,0 +1,45 @@
+{
+ "watch": [
+  {
+   "size": 454,
+   "part": "work-a",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-b",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-a",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-b",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-c",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-a",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "work-c",
+   "os": "w5"
+  }
+ ],
+ "release": []
+}
