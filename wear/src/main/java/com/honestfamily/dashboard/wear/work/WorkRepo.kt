@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.wear.work
 
 import android.annotation.SuppressLint
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -196,7 +197,7 @@ class WorkRepo private constructor(private val app: Context) {
         if (saved.board == null) return
         val now = System.currentTimeMillis()
         val notices = prefs.options.value.notice && WorkNotices.allowed(app) && !signedOut
-        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices))
+        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices, bucket()))
     }
 
     private val moving: Boolean get() = saved.view?.items?.any { it.ai?.moving == true } == true
@@ -459,6 +460,12 @@ class WorkRepo private constructor(private val app: Context) {
         manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
     } catch (e: Exception) {
         false
+    }
+
+    private fun bucket(): Int = try {
+        app.getSystemService(UsageStatsManager::class.java).appStandbyBucket
+    } catch (e: Exception) {
+        WorkBeat.OFTEN
     }
 
     private fun newKey(): String = UUID.randomUUID().toString()

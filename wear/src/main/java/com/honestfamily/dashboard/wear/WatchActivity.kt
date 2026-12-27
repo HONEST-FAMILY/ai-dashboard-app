@@ -23,6 +23,7 @@ import com.honestfamily.dashboard.wear.work.ui.Desk
 import com.honestfamily.dashboard.wear.work.ui.Spot
 import com.honestfamily.dashboard.wear.work.ui.WorkApp
 import com.honestfamily.dashboard.wear.work.ui.WorkHands
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -34,7 +35,11 @@ class WatchActivity : ComponentActivity() {
     private val say = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val text = result.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(INPUT)?.toString()?.trim()
         if (text.isNullOrEmpty()) return@registerForActivityResult
-        if (speaking == 0L) repo.add(text) else desk.spoken(repo, speaking, text)
+        val id = speaking
+        lifecycleScope.launch {
+            repo.awaitReady()
+            if (id == 0L) repo.add(text) else desk.spoken(repo, id, text)
+        }
     }
 
     private val notice = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -118,7 +123,9 @@ class WatchActivity : ComponentActivity() {
             val opened = try {
                 RemoteActivityHelper(this@WatchActivity).startRemoteActivity(page).await()
                 true
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 false
             }
             repo.tellUser(if (opened) "폰에서 열었어요" else "폰이 연결돼 있지 않아요")

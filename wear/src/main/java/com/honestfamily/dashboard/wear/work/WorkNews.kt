@@ -37,11 +37,21 @@ object WorkNews {
 object WorkBeat {
     private const val MINUTE = 60_000L
 
-    fun next(board: WorkBoard?, now: Long, cellular: Boolean, actedAt: Long, notices: Boolean): Long {
+    const val USED = 10
+    const val OFTEN = 20
+    const val AT_TIMES = 30
+
+    fun next(board: WorkBoard?, now: Long, cellular: Boolean, actedAt: Long, notices: Boolean, bucket: Int = USED): Long {
         if (board == null || !notices) return 60 * MINUTE
         if (WorkNews.quiet(now, actedAt)) return minOf(60 * MINUTE, WorkNews.untilLoud(now))
-        val moving = if (board.items.any { it.ai?.moving == true }) (if (cellular) 10 else 5) * MINUTE else 15 * MINUTE
+        val least = when {
+            bucket <= USED -> 0
+            bucket <= OFTEN -> 6
+            bucket <= AT_TIMES -> 30
+            else -> 60
+        } * MINUTE
+        val moving = if (board.items.any { it.ai?.moving == true }) (if (cellular) 5 else 3) * MINUTE else 15 * MINUTE
         val booked = board.items.mapNotNull { it.ai?.takeIf { ai -> ai.state == Ai.BOOK }?.from }.map { it - now + 2 * MINUTE }
-        return (booked + moving).filter { it > 0 }.min().coerceAtLeast(MINUTE)
+        return (booked + moving).filter { it > 0 }.min().coerceAtLeast(maxOf(MINUTE, least))
     }
 }

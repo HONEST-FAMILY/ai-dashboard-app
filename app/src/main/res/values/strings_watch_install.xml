@@ -5,7 +5,7 @@
     <string name="watch_install_step">%1$d / 5</string>
     <string name="watch_install_picture">워치 화면 그림</string>
 
-    <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련과 시간표가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
+    <string name="watch_install_home_text">컴퓨터 없이 이 폰에서 갤럭시 워치로 바로 설치해요. 체력훈련과 업무가 함께 들어가요. 처음 한 번만 3분쯤 걸려요.</string>
     <string name="watch_install_home_button">시작하기</string>
     <string name="watch_install_paired_text">숫자는 이미 맞춰 두었어요. 이어서 설치만 하면 돼요.</string>
     <string name="watch_install_paired_button">이어서 설치</string>
@@ -89,7 +89,7 @@
     <string name="watch_install_done_title">워치에서 앱이 열렸어요</string>
     <string name="watch_install_done_closed_title">워치에 앱을 설치했어요</string>
     <string name="watch_install_done_same_title">워치에 이미 최신 앱이 있어요</string>
-    <string name="watch_install_done_text">이제 워치만 차고 운동해도 돼요. ‘시간표’도 워치 앱 목록에 있어요.</string>
+    <string name="watch_install_done_text">이제 워치만 차고 운동해도 돼요. 오늘 할 일을 보는 ‘업무’도 워치 앱 목록에 있어요.</string>
     <string name="watch_install_done_same_text">새로 설치하지 않고 워치에서 앱만 열었어요.</string>
     <string name="watch_install_done_closed_text">워치에서 ‘체력훈련’을 눌러 열어 주세요.</string>
     <string name="watch_install_done_off">워치의 ‘무선 디버깅’은 다시 꺼 두었어요</string>

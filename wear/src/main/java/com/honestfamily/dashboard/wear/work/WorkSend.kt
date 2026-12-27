@@ -64,12 +64,12 @@ object WorkBuzz {
         if (!vibrator.hasVibrator()) return
         try {
             if (Build.VERSION.SDK_INT >= 33) {
-                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
+                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
             } else {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(
                     effect,
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
                 )
             }
