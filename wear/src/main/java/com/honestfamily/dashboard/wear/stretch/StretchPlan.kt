@@ -15,7 +15,9 @@ data class Mark(val at: Long, val move: Int, val beat: Int, val clip: String?) {
     val opens: Boolean get() = beat < 0
 }
 
-data class Scene(val move: Move, val index: Int, val next: Move?, val now: String?, val left: Long, val share: Float)
+data class Scene(val move: Move, val index: Int, val next: Move?, val now: String?, val left: Long, val share: Float) {
+    val beside: String? get() = move.side?.takeIf { now?.contains(it) != true }
+}
 
 data class Course(val key: String, val name: String, val about: String, val moves: List<Move>) {
     val starts: List<Long> = moves.runningFold(LEAD_MS) { at, move -> at + move.ms }
@@ -28,7 +30,7 @@ data class Course(val key: String, val name: String, val about: String, val move
         listOf(Mark(starts[i], i, -1, move.clip)) + move.beats.mapIndexed { b, beat -> Mark(starts[i] + beat.at, i, b, beat.clip) }
     } + Mark(total, moves.size, -1, null)
 
-    val clips: Set<String> get() = marks.mapNotNull { it.clip }.toSet()
+    fun clips(from: Long = 0): Set<String> = (marks.filter { it.at > from } + marks).mapNotNull { it.clip }.toSet()
 
     fun after(elapsed: Long): Mark? = marks.firstOrNull { it.at > elapsed }
 

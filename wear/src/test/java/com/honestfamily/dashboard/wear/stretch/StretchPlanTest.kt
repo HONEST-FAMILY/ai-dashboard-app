@@ -31,7 +31,15 @@ class StretchPlanTest {
             course.marks.map { it.at to it.clip },
         )
         assertEquals(listOf(true, true, false, false, true, true), course.marks.map { it.opens })
-        assertEquals(setOf("shake", "twist", "right", "lunge"), course.clips)
+        assertEquals(setOf("shake", "twist", "right", "lunge"), course.clips())
+    }
+
+    @Test
+    fun whatComesNextIsLoadedFirst() {
+        assertEquals(listOf("shake", "twist", "right", "lunge"), course.clips(0).toList())
+        assertEquals(listOf("right", "lunge", "shake", "twist"), course.clips(lead + 10_000).toList())
+        assertEquals(listOf("twist", "right", "lunge", "shake"), course.clips(lead + 10_000 - 1).toList())
+        assertEquals(course.clips(), course.clips(course.total))
     }
 
     @Test
@@ -47,6 +55,22 @@ class StretchPlanTest {
         assertEquals("왼쪽", course.scene(lead + 25_000)!!.now)
         assertNull(course.scene(lead + 25_000)!!.next)
         assertNull(course.scene(lead + 30_000))
+    }
+
+    @Test
+    fun keepsTheSideInSightWhenTheWordsChange() {
+        val one = Course("s", "옆", "", listOf(Move("런지", "왼발 뒤로", "lunge", 20_000, listOf(Beat(5_000, "두 팔 위로", "sky")))))
+        assertNull(one.scene(lead + 1_000)!!.beside)
+        assertEquals("왼발 뒤로", one.scene(lead + 6_000)!!.beside)
+        assertNull(course.scene(lead + 14_000)!!.beside)
+    }
+
+    @Test
+    fun aJumpIsAlwaysAnnounced() {
+        course.marks.filter { it.opens }.drop(1).forEach { mark ->
+            val target = course.forward(mark.at - 1)
+            assertEquals(mark, course.after(target - 1))
+        }
     }
 
     @Test
@@ -97,6 +121,17 @@ class StretchPlanTest {
     }
 
     @Test
+    fun aForgottenPauseIsLetGo() {
+        val run = StretchRun.start("t", at(100))
+        val held = run.hold(at(5_000))
+        assertFalse(run.forgotten(at(9_000_000)))
+        assertFalse(held.forgotten(at(5_000 + StretchRun.HOLD_MS)))
+        assertTrue(held.forgotten(at(5_001 + StretchRun.HOLD_MS)))
+        assertTrue(held.forgotten(Moment(1_000_000 + 5_001 + StretchRun.HOLD_MS, 10, 2)))
+        assertFalse(held.go(at(6_000)).forgotten(at(9_000_000)))
+    }
+
+    @Test
     fun survivesARestartOfTheWatch() {
         val run = StretchRun.start("t", at(100))
         assertEquals(7_000, run.elapsed(Moment(1_000_000 + 7_100, 30, 2)))
@@ -110,7 +145,7 @@ class StretchPlanTest {
         val courses = Course.list(JSONObject(File(folder, "plan.json").readText()))
         assertEquals(listOf("full" to 600_000L, "light" to 300_000L), courses.map { it.key to it.length })
         for (one in courses) {
-            for (clip in one.clips + "hello" + "bye") assertTrue(clip, File(folder, "$clip.ogg").length() > 500)
+            for (clip in one.clips() + "hello" + "bye") assertTrue(clip, File(folder, "$clip.ogg").length() > 500)
             for (move in one.moves) {
                 assertTrue(move.name, move.ms >= 4_000)
                 assertTrue(move.name, move.beats.zipWithNext().all { (a, b) -> b.at - a.at >= 2_000 })

@@ -51,6 +51,7 @@ import com.honestfamily.dashboard.wear.stretch.Course
 import com.honestfamily.dashboard.wear.stretch.Scene
 import com.honestfamily.dashboard.wear.stretch.StretchRepo
 import com.honestfamily.dashboard.wear.stretch.StretchRun
+import com.honestfamily.dashboard.wear.workout.Countdown
 import com.honestfamily.dashboard.wear.workout.Now
 import com.honestfamily.dashboard.wear.workout.RowText
 import com.honestfamily.dashboard.wear.workout.ui.Dim
@@ -134,7 +135,7 @@ private fun Ready(course: Course) {
 
 @Composable
 private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -> Boolean) {
-    val total by remember(course, elapsed) { derivedStateOf { clock((course.total - elapsed.value).coerceAtLeast(0)) } }
+    val total by remember(course, elapsed) { derivedStateOf { whole((course.total - elapsed.value).coerceAtLeast(0)) } }
     val left by remember(course, elapsed) { derivedStateOf { clock(course.scene(elapsed.value)?.left ?: 0) } }
     var silent by remember { mutableStateOf(false) }
     WhileSeen(Unit) {
@@ -145,7 +146,7 @@ private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -
     }
     val pop = remember { Animatable(1f) }
     LaunchedEffect(scene.index, scene.now) {
-        pop.snapTo(1.12f)
+        pop.snapTo(1.08f)
         pop.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
     }
     Box(Modifier.fillMaxSize()) {
@@ -167,44 +168,42 @@ private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -
             Big(scene.move.name)
             if (scene.now != null) Turn(scene.now)
         }
-        Say(left, digits(fixed(u(30)), Ink.White), Modifier.align(Alignment.TopCenter).padding(top = u(113)), lines = 1)
-        if (scene.next != null) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = u(150)).width(u(118)),
-            ) {
-                Say("다음 ${scene.next.called}", words(fixed(u(12.5f)), FontWeight.Medium, Ink.Sub, line = 1.15f), lines = 2)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.TopCenter).padding(top = u(113))) {
+            if (scene.beside != null) {
+                Say(scene.beside.orEmpty(), words(fixed(u(16)), FontWeight.Bold, Mood.Text), lines = 1)
+                Spacer(Modifier.width(u(6)))
             }
+            Say(left, digits(fixed(u(30)), Ink.White), lines = 1)
+        }
+        if (scene.next != null) {
+            Line("다음 ${scene.next.name}", 110, FontWeight.Medium, Ink.Sub, listOf(12.5f, 11.5f, 10.5f), Modifier.align(Alignment.TopCenter).padding(top = u(151)))
         }
     }
 }
 
 @Composable
-private fun Big(name: String) {
-    val measurer = rememberTextMeasurer()
-    val width = with(LocalDensity.current) { u(162).roundToPx() }
-    val sizes = listOf(36, 32, 28, 25).map { fixed(u(it)) }
-    val size = remember(name, width, sizes) {
-        sizes.firstOrNull { fits(measurer, RowText.keepWords(name), words(it, FontWeight.Black), width, 1) } ?: sizes.last()
-    }
-    Say(name, words(size, FontWeight.Black, Ink.White, line = 1.14f), Modifier.width(u(166)), lines = 2)
-}
+private fun Big(name: String) = Line(name, 148, FontWeight.Black, Ink.White, listOf(36f, 33f, 30f, 27.5f, 25f, 23f, 21f, 19.5f), lines = 2)
 
 @Composable
-private fun Turn(text: String) {
+private fun Turn(text: String) = Line(text, 152, FontWeight.Bold, Mood.Text, listOf(23f, 20.5f, 18f, 16f))
+
+@Composable
+private fun Line(text: String, wide: Int, weight: FontWeight, color: Color, sizes: List<Float>, modifier: Modifier = Modifier, lines: Int = 1) {
     val measurer = rememberTextMeasurer()
-    val width = with(LocalDensity.current) { u(162).roundToPx() }
-    val sizes = listOf(23f, 20.5f, 18f, 16f).map { fixed(u(it)) }
-    val size = remember(text, width, sizes) {
-        sizes.firstOrNull { fits(measurer, RowText.keepWords(text), words(it, FontWeight.Bold), width, 1) } ?: sizes.last()
+    val width = with(LocalDensity.current) { u(wide).roundToPx() }
+    val steps = sizes.map { fixed(u(it)) }
+    val size = remember(text, width, steps, weight) {
+        steps.firstOrNull { fits(measurer, RowText.keepWords(text), words(it, weight), width, 1) } ?: steps.last()
     }
-    Say(text, words(size, FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
+    Say(text, words(size, weight, color, line = 1.15f), modifier.width(u(wide + 4)), lines = lines)
 }
+
+private fun whole(ms: Long): String = Countdown.seconds(ms).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
 @Composable
 private fun Ring(elapsed: State<Long>, course: Course) {
-    val thick = u(7)
-    val gap = u(3)
+    val thick = u(4)
+    val gap = u(1.2f)
     Canvas(Modifier.fillMaxSize()) {
         val now = course.scene(elapsed.value)
         val share = now?.share ?: (1f - elapsed.value.toFloat() / Course.LEAD_MS).coerceIn(0f, 1f)
@@ -219,10 +218,13 @@ private fun Ring(elapsed: State<Long>, course: Course) {
 
 @Composable
 private fun Controls(scene: Scene?, held: Boolean, toggle: () -> Unit, back: () -> Unit, next: () -> Unit, stop: () -> Unit) {
+    val side = scene?.move?.side
+    val top = if (!held) 27 else if (side == null) 17 else 9
     Box(Modifier.fillMaxSize().background(Color(0xEE000000))) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.TopCenter).padding(top = u(26)).width(u(130))) {
-            if (held) Say("멈춤", words(fixed(u(12.5f)), FontWeight.Bold, Ink.Amber), lines = 1)
-            Say(scene?.move?.called ?: "준비", words(fixed(u(15)), FontWeight.Bold, Ink.White), lines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.TopCenter).padding(top = u(top)).width(u(132))) {
+            if (held) Say("멈춤", words(fixed(u(12)), FontWeight.Bold, Ink.Amber, line = 1.15f), lines = 1)
+            Say(scene?.move?.name ?: "준비", words(fixed(u(15)), FontWeight.Bold, Ink.White, line = 1.2f), lines = 1)
+            if (side != null) Say(side, words(fixed(u(13)), FontWeight.Bold, Mood.Text, line = 1.15f), lines = 1)
         }
         Knob(41f, 98f, 25f, Ink.Track, "이전 동작", back) { Mark(R.drawable.ic_skip, Ink.White, u(26), Modifier.graphicsLayer { scaleX = -1f }) }
         Knob(96f, 98f, 29f, if (held) Mood.Card else Ink.White, if (held) "이어서 하기" else "멈추기", toggle) {
@@ -258,7 +260,7 @@ fun StretchDim(run: StretchRun?, course: Course?, minute: Int, time: String) = D
     Say(now?.move?.name ?: "곧 시작해요", words(fixed(u(26)), FontWeight.Medium, Dim, line = 1.15f), lines = 2)
     if (now?.now != null) Say(now.now, words(fixed(u(18)), FontWeight.Medium, Dim), lines = 1)
     Spacer(Modifier.height(u(5)))
-    Say(if (run.held) "멈춤" else "남은 시간 ${left}분", words(fixed(u(12.5f)), FontWeight.Normal, Dimmer), lines = 1)
+    Say(listOfNotNull(now?.beside, if (run.held) "멈춤" else "남은 시간 ${left}분").joinToString(" · "), words(fixed(u(12.5f)), FontWeight.Normal, Dimmer), lines = 1)
 }
 
 private const val OPEN_MS = 5_000L

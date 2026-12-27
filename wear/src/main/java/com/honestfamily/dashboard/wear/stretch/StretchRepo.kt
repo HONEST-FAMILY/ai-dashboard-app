@@ -27,23 +27,27 @@ class StretchRepo private constructor(private val app: Context) {
         store.run?.let { kept ->
             val now = Now.moment(app)
             val course = course(kept.course)
-            when {
-                course == null || kept.elapsed(now) !in 0 until course.total || now.wall - (kept.heldSince ?: now.wall) > HOLD_MS -> store.run = null
-                kept.held -> runState.value = kept
-                else -> {
-                    runState.value = kept
-                    ticker.go(kept, course, StretchTicker.Cue.RESTORE)
-                }
+            if (course == null || kept.elapsed(now) !in 0 until course.total || kept.forgotten(now)) {
+                store.run = null
+            } else {
+                runState.value = kept
+                if (!kept.held) ticker.go(kept, course, StretchTicker.Cue.RESTORE)
+                StretchService.start(app)
             }
         }
     }
 
     fun course(key: String): Course? = courses.find { it.key == key }
 
+    fun tidy() {
+        if (runState.value?.forgotten(Now.moment(app)) == true) keep(null)
+    }
+
     fun start(key: String) {
         val course = course(key) ?: return
         doneState.value = null
         keep(StretchRun.start(key, Now.moment(app)))
+        ticker.touch()
         ticker.go(runState.value!!, course, StretchTicker.Cue.START)
         StretchService.start(app)
     }
@@ -76,7 +80,8 @@ class StretchRepo private constructor(private val app: Context) {
 
     private fun jump(to: (Course, Long) -> Long) = change { run, course ->
         val now = Now.moment(app)
-        run.go(now).jump(to(course, run.elapsed(now)), now).also { ticker.go(it, course, StretchTicker.Cue.JUMP) }
+        val target = to(course, run.elapsed(now))
+        run.go(now).jump(target, now).also { ticker.go(it, course, StretchTicker.Cue.JUMP, target) }
     }
 
     private fun change(by: (StretchRun, Course) -> StretchRun) {
@@ -98,8 +103,6 @@ class StretchRepo private constructor(private val app: Context) {
     }
 
     companion object {
-        const val HOLD_MS = 30L * 60 * 1000
-
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var one: StretchRepo? = null

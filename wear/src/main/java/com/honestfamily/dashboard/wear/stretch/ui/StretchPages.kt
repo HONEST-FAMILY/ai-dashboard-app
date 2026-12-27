@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomePage(courses: List<Course>, start: (String) -> Unit, moves: (String) -> Unit, options: () -> Unit) {
     val calm = rememberCalm(350)
-    Page { spec ->
+    Page(veil = true) { spec ->
         head("스트레칭", spec)
         courses.forEachIndexed { at, course ->
             item(key = course.key) {
@@ -80,7 +80,6 @@ fun HomePage(courses: List<Course>, start: (String) -> Unit, moves: (String) -> 
                 }
             }
         }
-        body("누르면 끝까지 저절로 안내해요", spec, Ink.Faint, "hint")
         courses.forEach { course ->
             item(key = "moves ${course.key}") { MenuCard(R.drawable.ic_list, "${course.name} 동작 순서", null, spec) { moves(course.key) } }
         }
@@ -90,7 +89,7 @@ fun HomePage(courses: List<Course>, start: (String) -> Unit, moves: (String) -> 
 
 @Composable
 fun MovesPage(course: Course, start: () -> Unit) {
-    Page(action = "${course.name} 시작", onAction = start) { spec ->
+    Page(action = "${course.name} 시작", onAction = start, veil = true, tone = Mood.Card) { spec ->
         head("${course.name} 동작 순서", spec)
         course.moves.forEachIndexed { at, move ->
             item(key = "move $at") {
@@ -115,15 +114,15 @@ fun OverPage(course: Course, close: () -> Unit) {
         close()
     }
     val calm = rememberCalm(800)
-    Page(action = "닫기", onAction = { if (calm()) close() }) { spec ->
+    Page(action = "닫기", onAction = { if (calm()) close() }, tone = Mood.Card) { spec ->
         item(key = "badge") {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.transformedHeight(this, spec).size(u(40)).clip(CircleShape).background(Mood.Card),
-            ) { Mark(R.drawable.ic_check, Ink.White, u(28)) }
+                modifier = Modifier.transformedHeight(this, spec).size(u(28)).clip(CircleShape).background(Mood.Card),
+            ) { Mark(R.drawable.ic_check, Ink.White, u(20)) }
         }
         head("수고하셨어요", spec)
-        body("${course.name} 스트레칭을 다 했어요", spec)
+        body("${course.name} 완료", spec)
     }
 }
 
@@ -131,10 +130,10 @@ fun OverPage(course: Course, close: () -> Unit) {
 fun StretchOptionsPage(options: StretchOptions, muted: () -> Boolean, set: (StretchOptions) -> Unit, listen: () -> Unit) {
     val silent = remember(options.sound) { muted() }
     var asked by remember { mutableStateOf(false) }
-    Page { spec ->
+    Page(veil = true) { spec ->
         head("설정", spec)
-        toggle("말로 안내", if (options.sound && (silent || (asked && muted()))) "시계 소리 크기가 0이에요" else null, options.sound, spec) { set(options.copy(sound = it)) }
-        toggle("진동", null, options.vibration, spec) { set(options.copy(vibration = it)) }
+        toggle("말로 안내", if (options.sound && (silent || (asked && muted()))) "시계 소리 크기가 0이에요" else null, options.sound, spec, Mood.Card) { set(options.copy(sound = it)) }
+        toggle("진동", null, options.vibration, spec, Mood.Card) { set(options.copy(vibration = it)) }
         item(key = "listen") {
             MenuCard(R.drawable.ic_sound, "소리와 진동 확인", "이어폰을 끼면 이어폰으로 들려요", spec) {
                 asked = true

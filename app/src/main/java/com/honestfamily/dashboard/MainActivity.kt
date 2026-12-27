@@ -126,6 +126,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progress.visibility = View.VISIBLE
+                StretchGuide.hide()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -215,6 +216,8 @@ class MainActivity : AppCompatActivity() {
             StretchGuide.ear = null
             StretchGuide.hide()
         }
+        swipe.removeView(webView)
+        webView.destroy()
         super.onDestroy()
     }
 
@@ -357,7 +360,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stretchShow(title: String?, text: String?, playing: Boolean) {
-            runOnUiThread { StretchGuide.show(applicationContext, title.orEmpty(), text.orEmpty(), playing) }
+            runOnUiThread { if (!isDestroyed) StretchGuide.show(applicationContext, title.orEmpty(), text.orEmpty(), playing) }
         }
 
         @JavascriptInterface
