@@ -297,6 +297,8 @@ def web_order():
     time.sleep(13)
     open_work()
     check(P + "웹에서 순서를 바꾸면 그대로 따름", was == [C] and until(lambda: rows()[:2] == [A, B], 12, 1), [was, rows()])
+    ctl(work={"id": 2, "begin": True})
+    check(P + "보던 줄이 AI에게 넘어가도 목록은 맨 위에 그대로", until(lambda: B not in rows() and find("남은"), 50, 2) and rows()[:1] == [A], [rows(), texts()[:6]])
 
 
 def side():
@@ -434,8 +436,9 @@ def trouble():
     time.sleep(3)
     shot(P + "42_server_error")
     check(P + "서버가 안 될 때 안내", find("못 불러왔어요"), texts())
+    n = find("다시 시도")
     ctl(fault="none")
-    press("다시 시도")
+    poke(*middle(n))
     check(P + "다시 시도하면 목록", wait_text("남은 6개"), texts())
     ctl(work={"drop": 1})
     ring(A)
