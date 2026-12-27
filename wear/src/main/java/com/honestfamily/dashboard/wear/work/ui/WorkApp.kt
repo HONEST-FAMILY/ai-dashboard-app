@@ -34,8 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +67,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
+import kotlin.math.pow
 
 sealed interface Spot {
     data object Main : Spot
@@ -313,16 +314,12 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
 private const val WAKE_MS = 450L
 
 private fun Modifier.veil(): Modifier = drawWithCache {
-    val end = ceil(size.height * 0.125f)
-    val fade = Brush.verticalGradient(
-        0f to Ink.Ground,
-        0.4f to Ink.Ground.copy(alpha = 0.94f),
-        0.7f to Ink.Ground.copy(alpha = 0.55f),
-        0.88f to Ink.Ground.copy(alpha = 0.17f),
-        1f to Ink.Ground.copy(alpha = 0f),
-        endY = end,
-    )
-    onDrawBehind { drawRect(fade, size = Size(size.width, end)) }
+    val rows = ceil(size.height * 0.125f).toInt()
+    val shades = List(rows) { y ->
+        val at = (y + 0.5f) / rows
+        Ink.Ground.copy(alpha = (1f - at * at * at).pow(1.5f))
+    }
+    onDrawBehind { shades.forEachIndexed { y, shade -> drawRect(shade, Offset(0f, y.toFloat()), Size(size.width, 1f)) } }
 }
 
 @Composable
