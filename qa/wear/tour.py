@@ -146,15 +146,19 @@ def two_rows(rating):
 
 def since_yesterday():
     fresh("tiny")
+    flight(True)
     press("레그프레스")
-    time.sleep(1.2)
+    time.sleep(1.3)
     skip_rest()
-    until(lambda: any(l["state"]["checks"] for l in mstate()["lives"].values()), 15, 0.5)
     stop()
     s = saved()
     s["doc"]["date"] = day(-1)
+    for op in s["outbox"]["ops"]:
+        op["date"] = day(-1)
     put_file("files/workout/saved.json", json.dumps(s, ensure_ascii=False))
+    flight(False)
     front()
+    until(lambda: any(l["state"]["checks"] for l in mstate()["lives"].values()), 20, 0.5)
     time.sleep(3)
 
 

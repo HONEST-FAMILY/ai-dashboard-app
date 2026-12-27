@@ -208,7 +208,8 @@ def back_and_forth():
     check(P + "AI가 다 했다고 적힘", any("AI가 다 했어요" in t for t in seen), seen)
     check(P + "올라온 일이 가려지지 않고 맨 위부터 보임", any("남은 5개" in t for t in seen), seen)
     raw, after = buzzes()
-    check(P + "그때 진동", after and after[-1:] != before[-1:] and "ignored" not in after[-1][1], [before[-1:], after[-1:]])
+    new = [r for r in after if r not in before]
+    check(P + "그때 진동", any("ALARM" in r[1] and "ignored" not in r[1] for r in new), new[-3:])
     time.sleep(5)
     open_row(A)
     shot(P + "14_review")
@@ -251,6 +252,12 @@ def again():
 
 def moves():
     begin()
+    open_row(D)
+    shot(P + "22_note_page")
+    seen = walk("22_note", 8)
+    check(P + "메모가 있으면 메모라고 적힘", "메모" in seen and any("여름 사진은 빼고" in t for t in seen), seen)
+    back_swipe()
+    to_top()
     open_row(C)
     shot(P + "22_plain_page")
     button("먼저 하기")
@@ -346,7 +353,7 @@ def states():
     pages = {
         "34_part": (B, ("말로 답하기", "마저 시키기", "완료")),
         "35_fail": (D, ("마저 시키기", "말로 시키기", "완료")),
-        "39_stuck": ("로고 파일 정리", ("다시 시키기", "말로 시키기", "완료")),
+        "39_stuck": ("로고 파일 정리", ("폰에서 보기", "다시 시키기", "완료")),
         "36_ask": ("강습 시간표 바꾸기", ("말로 답하기", "완료")),
         "37_closed": ("이벤트 배너 올리기", ("완료", "말로 시키기")),
         "38_booked": ("예약 페이지 색 바꾸기", ("말로 더 시키기", "완료")),
@@ -442,7 +449,16 @@ def icons():
     info("앱 목록에 나오는 것", shell(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}"))
     home()
     time.sleep(2)
-    shot(P + "46_launcher")
+    for i in range(1, 5):
+        seen = nodes()
+        mine = [[label(n), n["bounds"]] for n in seen if label(n) in ("업무", "체력훈련")]
+        shot(P + f"46_launcher_{i}")
+        if len(mine) == 2:
+            break
+        swipe(96, 150, 96, 60, 400)
+        time.sleep(1.2)
+    info("앱 목록에서 두 아이콘 자리", mine)
+    home()
     front()
     time.sleep(3)
     shot(P + "47_workout")
@@ -464,12 +480,13 @@ def tell(action, extra=""):
     return shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
 
 
-def alerts():
-    said = shell("logcat -b events -d -s notification_alert:V notification_enqueue:V | tail -5", 30)
+def last_buzz():
     raw = shell("dumpsys vibrator_manager", 60)
-    recent = [line.strip()[:420] for line in raw.splitlines() if re.search(r"\d\d:\d\d:\d\d", line)][-5:]
-    zen = shell("settings get global zen_mode; cmd audio get-ringer-mode 2>/dev/null; settings get global theater_mode_on")
-    return [said[-1200:], recent, zen.split()]
+    spots = [m for m in re.finditer(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})", raw)]
+    if not spots:
+        return "", ""
+    last = max(spots, key=lambda m: m[1])
+    return last[1], " ".join(raw[max(0, last.start() - 60):last.start() + 700].split())[:640]
 
 
 def alarm():
@@ -486,13 +503,14 @@ def closed():
     info("다음 확인 예약", said)
     check("화면을 닫으면 몇 분 뒤 확인이 예약됨", "whenElapsed=+" in said, said[:300])
     since = time.time()
+    before = last_buzz()
     ctl(work={"id": 5, "end": "done"})
     found = until(lambda: notice_of(E), 700, 5)
     took = round(time.time() - since)
     check("닫아 둬도 AI가 끝내면 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
-    raw, felt = buzzes()
-    info("진동", felt[-2:])
-    info("알림 진동 기록", alerts())
+    time.sleep(1.5)
+    after = last_buzz()
+    check("알림이 오면 워치가 진동함", after[0] > before[0], [before[0], after])
     time.sleep(1)
     shot("50_notice_face")
     swipe(96, 180, 96, 30, 300)
@@ -514,10 +532,13 @@ def answer_from_notice():
     begin()
     home()
     time.sleep(2)
+    before = last_buzz()
     ctl(work={"id": 5, "end": "part", "more": {"summary": "오류 두 개 중 하나를 고쳤습니다."}})
     info("확인 시킴", tell("LOOK")[-200:])
     found = until(lambda: notice_of(E), 30, 2)
-    info("알림 진동 기록", alerts())
+    time.sleep(1.5)
+    after = last_buzz()
+    check("알림이 오면 워치가 진동함", after[0] > before[0], [before[0], after])
     check("덜 끝난 것은 그렇게 알림", found and "덜 끝냈어요" in found["text"], [found, notices()])
     tell("LOOK")
     time.sleep(3)
@@ -547,11 +568,14 @@ def told_or_off():
     time.sleep(2)
     tell("LOOK")
     time.sleep(3)
+    before = last_buzz()
     ctl(work={"id": 4, "end": "done", "more": {"told": True}})
     tell("LOOK")
     time.sleep(5)
     found = until(lambda: notice_of(D), 20, 2)
-    check("슬랙으로 이미 알린 것은 진동 없이 남김", found and found["channel"] == "work_quiet", [found, notices()])
+    time.sleep(1.5)
+    after = last_buzz()
+    check("슬랙으로 이미 알린 것은 진동 없이 남김", found and found["channel"] == "work_quiet" and after[0] == before[0], [found, before[0], after])
     stop()
     put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True, "notice": False}))
     open_work()
