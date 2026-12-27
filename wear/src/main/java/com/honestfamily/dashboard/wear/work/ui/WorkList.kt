@@ -157,13 +157,24 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
     val rows = rememberRows(line.mine, left, line.busy)
     val top = if (link.signedOut) LOST else line.mine.firstOrNull()?.id
     var seenTop by rememberSaveable { mutableStateOf(top) }
-    LaunchedEffect(top) {
-        if (top == seenTop) return@LaunchedEffect
-        seenTop = top
-        if (rows.gone != null) delay(LEAVE_MS)
-        if (top == lifted || scroll.anchorItemIndex <= NEAR) scroll.animateScrollToItem(0)
+    var atTop by remember(scroll) { mutableStateOf(scroll.anchorItemIndex <= NEAR) }
+    LaunchedEffect(scroll) {
+        near(atTop)
+        var moved = false
+        snapshotFlow { scroll.isScrollInProgress to (scroll.anchorItemIndex <= NEAR) }.collect { (moving, close) ->
+            if (moving || moved) {
+                atTop = close
+                near(close)
+            }
+            moved = moving
+        }
     }
-    LaunchedEffect(scroll) { snapshotFlow { scroll.anchorItemIndex <= NEAR }.collect { near(it) } }
+    LaunchedEffect(top, (line.mine + line.busy).map { it.id }) {
+        if (rows.gone != null) delay(LEAVE_MS)
+        val fresh = top != seenTop
+        seenTop = top
+        if ((fresh && top == lifted) || (atTop && (fresh || scroll.anchorItemIndex > NEAR))) scroll.animateScrollToItem(0)
+    }
 
     ScreenScaffold(
         scrollState = scroll,
