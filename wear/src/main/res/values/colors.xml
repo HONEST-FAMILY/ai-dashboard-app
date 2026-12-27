@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="workout_blue">#3182F6</color>
+    <color name="work_green">#0FA968</color>
 </resources>

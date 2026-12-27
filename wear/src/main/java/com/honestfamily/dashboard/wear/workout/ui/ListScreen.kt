@@ -211,7 +211,7 @@ fun ListScreen(
 }
 
 @Composable
-private fun Head(title: String, left: Int, share: Float) {
+internal fun Head(title: String, left: Int, share: Float) {
     val shown by animateFloatAsState(share, tween(320), label = "share")
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,10 +342,9 @@ private fun TransformingLazyColumnItemScope.RowCard(
 }
 
 @Composable
-fun CheckMark(next: Boolean, share: Float) {
+fun CheckMark(next: Boolean, share: Float, sign: Color = if (next) Ink.BlueCard else Color(0xFF12161C)) {
     val ring = if (next) Ink.White else Color(0xFF6B7686)
     val fill = Ink.White
-    val sign = if (next) Ink.BlueCard else Color(0xFF12161C)
     Canvas(Modifier.size(27.dp)) {
         val line = 2.4.dp.toPx()
         drawCircle(ring, radius = size.minDimension / 2 - line / 2, style = Stroke(line))

@@ -100,7 +100,7 @@ fun Page(
     }
 }
 
-private fun TransformingLazyColumnScope.head(text: String, spec: TransformationSpec) = item(key = "head") {
+internal fun TransformingLazyColumnScope.head(text: String, spec: TransformationSpec) = item(key = "head") {
     Say(
         text,
         words(17.sp, FontWeight.Bold, Ink.White),
@@ -108,7 +108,7 @@ private fun TransformingLazyColumnScope.head(text: String, spec: TransformationS
     )
 }
 
-private fun TransformingLazyColumnScope.body(
+internal fun TransformingLazyColumnScope.body(
     text: String,
     spec: TransformationSpec,
     color: Color = Ink.Sub,
@@ -131,9 +131,9 @@ fun MessagePage(title: String, text: String, action: String, busy: Boolean = fal
 }
 
 @Composable
-fun LoadingPage(late: Boolean) {
+fun LoadingPage(late: Boolean, text: String = "운동을 불러오는 중") {
     Box(Modifier.fillMaxSize().background(Ink.Ground), contentAlignment = Alignment.Center) {
-        if (late) Say("운동을 불러오는 중", words(14.sp, FontWeight.Medium, Ink.Sub))
+        if (late) Say(text, words(14.sp, FontWeight.Medium, Ink.Sub))
     }
 }
 
@@ -166,10 +166,10 @@ fun PairPage(code: String?, failed: Boolean, retry: () -> Unit) {
 }
 
 @Composable
-fun AskPage(allow: () -> Unit, later: () -> Unit) {
+fun AskPage(text: String = "시계 화면에서도 쉬는 시간이 보여요", allow: () -> Unit, later: () -> Unit) {
     Page { spec ->
         head("알림을 켤까요?", spec)
-        body("시계 화면에서도 쉬는 시간이 보여요", spec)
+        body(text, spec)
         choice("켜기", Ink.BlueCard, Ink.White, spec, allow)
         choice("나중에", Ink.Card, Ink.Main, spec, later)
     }
@@ -185,7 +185,7 @@ fun StopPage(left: Int, started: Boolean, stop: () -> Unit) {
 }
 
 @Composable
-private fun rememberCalm(ms: Long = 750): () -> Boolean {
+internal fun rememberCalm(ms: Long = 750): () -> Boolean {
     val opened = remember { SystemClock.elapsedRealtime() }
     return { SystemClock.elapsedRealtime() - opened > ms }
 }
@@ -205,7 +205,7 @@ fun FeelPage(board: Board, choose: (String) -> Unit, checked: () -> Unit) {
     }
 }
 
-private fun TransformingLazyColumnScope.choice(label: String, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
+internal fun TransformingLazyColumnScope.choice(label: String, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -420,7 +420,7 @@ fun OptionsPage(options: Options, muted: () -> Boolean, set: (Options) -> Unit, 
     }
 }
 
-private fun TransformingLazyColumnScope.toggle(label: String, sub: String?, on: Boolean, spec: TransformationSpec, set: (Boolean) -> Unit) = item(key = label) {
+internal fun TransformingLazyColumnScope.toggle(label: String, sub: String?, on: Boolean, spec: TransformationSpec, set: (Boolean) -> Unit) = item(key = label) {
     SwitchButton(
         checked = on,
         onCheckedChange = set,

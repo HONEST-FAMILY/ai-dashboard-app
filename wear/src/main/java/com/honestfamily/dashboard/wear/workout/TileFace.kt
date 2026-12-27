@@ -6,6 +6,7 @@ data class TileFace(
     val line: String = "",
     val share: Float? = null,
     val button: String = "열기",
+    val big: Boolean = share != null,
 ) {
     companion object {
         fun of(home: Home, today: String): TileFace = when (home) {

@@ -31,16 +31,18 @@ sealed interface Place {
 }
 
 @Stable
-class Nav {
-    private val stack = mutableStateListOf<Place>(Place.Main)
+class Nav<T : Any>(private val base: T) {
+    private val stack = mutableStateListOf(base)
     var forward = false
         private set
 
-    val top: Place get() = stack.last()
+    val top: T get() = stack.last()
 
-    val under: Place? get() = stack.getOrNull(stack.size - 2)
+    val under: T? get() = stack.getOrNull(stack.size - 2)
 
-    fun open(place: Place) {
+    val places: Set<T> get() = stack.toSet()
+
+    fun open(place: T) {
         if (top == place) return
         forward = true
         if (place in stack) stack.remove(place)
@@ -54,8 +56,8 @@ class Nav {
         return true
     }
 
-    fun close(place: Place) {
-        if (place == Place.Main || place !in stack) return
+    fun close(place: T) {
+        if (place == base || place !in stack) return
         forward = false
         stack.remove(place)
     }
@@ -68,11 +70,21 @@ class Nav {
 }
 
 @Composable
-fun Stage(nav: Nav, show: @Composable (Place) -> Unit) {
+fun <T : Any> Stage(nav: Nav<T>, forget: Boolean = false, show: @Composable (T) -> Unit) {
     val swipe = rememberSwipeToDismissBoxState()
     val holder = rememberSaveableStateHolder()
     val top = nav.top
     val under = nav.under
+
+    if (forget) {
+        val kept = remember { mutableSetOf<T>() }
+        val here = nav.places
+        LaunchedEffect(here) {
+            (kept - here).forEach { holder.removeState(it.toString()) }
+            kept.clear()
+            kept.addAll(here)
+        }
+    }
 
     LaunchedEffect(swipe.currentValue) {
         if (swipe.currentValue == SwipeToDismissValue.Dismissed) {

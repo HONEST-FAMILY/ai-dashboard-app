@@ -33,9 +33,15 @@
 
         <activity
             android:name=".WatchActivity"
+            android:configChanges="fontScale|keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
+            android:enableOnBackInvokedCallback="false"
             android:exported="true"
-            android:label="@string/schedule_name"
-            android:theme="@style/WatchTheme">
+            android:icon="@mipmap/work_icon"
+            android:label="@string/work_name"
+            android:launchMode="singleTask"
+            android:roundIcon="@mipmap/work_icon"
+            android:taskAffinity="com.honestfamily.dashboard.work"
+            android:theme="@style/WorkTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -78,6 +84,30 @@
                 android:name="androidx.wear.tiles.PREVIEW"
                 android:resource="@drawable/workout_tile_preview" />
         </service>
+
+        <service
+            android:name=".work.WorkTile"
+            android:description="@string/work_tile"
+            android:exported="true"
+            android:icon="@drawable/work_mark"
+            android:label="@string/work_name"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/work_tile_preview" />
+        </service>
+
+        <receiver
+            android:name=".work.WorkReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".workout.WorkoutReceiver"
