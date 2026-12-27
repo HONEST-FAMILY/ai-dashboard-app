@@ -27,13 +27,12 @@ class StretchRepo private constructor(private val app: Context) {
         store.run?.let { kept ->
             val now = Now.moment(app)
             val course = course(kept.course)
-            when {
-                course == null || kept.elapsed(now) !in 0 until course.total || now.wall - (kept.heldSince ?: now.wall) > HOLD_MS -> store.run = null
-                kept.held -> runState.value = kept
-                else -> {
-                    runState.value = kept
-                    ticker.go(kept, course, StretchTicker.Cue.RESTORE)
-                }
+            if (course == null || kept.elapsed(now) !in 0 until course.total || now.wall - (kept.heldSince ?: now.wall) > HOLD_MS) {
+                store.run = null
+            } else {
+                runState.value = kept
+                if (!kept.held) ticker.go(kept, course, StretchTicker.Cue.RESTORE)
+                StretchService.start(app)
             }
         }
     }
