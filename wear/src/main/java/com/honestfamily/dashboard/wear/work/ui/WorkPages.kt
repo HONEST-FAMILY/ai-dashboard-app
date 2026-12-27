@@ -71,16 +71,18 @@ class ItemMoves(
 fun LostPage(lost: List<Lost>, close: () -> Unit) {
     Page(action = "알겠어요", onAction = close) { spec ->
         head("안 됐어요", spec)
-        lost.forEachIndexed { at, one ->
-            item(key = "title$at") {
-                Say(
-                    one.title,
-                    words(14.sp, FontWeight.Bold, Ink.Main),
-                    Modifier.fillMaxWidth().padding(horizontal = u(7)).padding(top = 3.dp).transformedHeight(this, spec),
-                    lines = 1,
-                )
+        lost.groupBy { it.why }.forEach { (why, same) ->
+            same.forEach { one ->
+                item(key = "title ${one.title}") {
+                    Say(
+                        one.title,
+                        words(14.sp, FontWeight.Bold, Ink.Main),
+                        Modifier.fillMaxWidth().padding(horizontal = u(7)).padding(top = 3.dp).transformedHeight(this, spec),
+                        lines = 1,
+                    )
+                }
             }
-            body(one.why, spec, key = "why$at")
+            body(why, spec, key = "why $why")
         }
     }
 }
