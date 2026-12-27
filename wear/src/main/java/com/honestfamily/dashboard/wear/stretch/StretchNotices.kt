@@ -40,6 +40,7 @@ object StretchNotices {
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         val status = Status.Builder()
         if (run != null && course != null && !run.held) {
