@@ -134,8 +134,8 @@ private fun Ready(course: Course) {
 
 @Composable
 private fun Pose(scene: Scene, elapsed: State<Long>, course: Course, muted: () -> Boolean) {
-    val total by remember(course) { derivedStateOf { clock((course.total - elapsed.value).coerceAtLeast(0)) } }
-    val left by remember(course) { derivedStateOf { clock(course.scene(elapsed.value)?.left ?: 0) } }
+    val total by remember(course, elapsed) { derivedStateOf { clock((course.total - elapsed.value).coerceAtLeast(0)) } }
+    val left by remember(course, elapsed) { derivedStateOf { clock(course.scene(elapsed.value)?.left ?: 0) } }
     var silent by remember { mutableStateOf(false) }
     WhileSeen(Unit) {
         while (true) {
