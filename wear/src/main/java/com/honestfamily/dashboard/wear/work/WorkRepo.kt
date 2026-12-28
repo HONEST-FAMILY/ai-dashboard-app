@@ -80,6 +80,8 @@ class WorkRepo private constructor(private val app: Context) {
     var visible = false
         private set
 
+    val behind: Boolean get() = WorkBeat.lost(missed)
+
     private enum class Trouble { OFFLINE, SERVER }
 
     private val pairing = WatchPairing(
@@ -376,7 +378,7 @@ class WorkRepo private constructor(private val app: Context) {
         publish()
         if (ok) fill()
         if (!ok && !signedOut) {
-            if (!saved.box.empty) WorkSend.send(app)
+            if (!saved.box.empty || behind) WorkSend.send(app)
             later()
         }
         arm()

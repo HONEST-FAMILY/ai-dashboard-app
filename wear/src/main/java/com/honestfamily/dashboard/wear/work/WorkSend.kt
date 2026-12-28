@@ -35,8 +35,10 @@ object WorkSend {
 }
 
 class WorkSendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result =
-        if (WorkRepo.get(applicationContext).sync(false)) Result.success() else Result.retry()
+    override suspend fun doWork(): Result {
+        val repo = WorkRepo.get(applicationContext)
+        return if (repo.sync(repo.behind)) Result.success() else Result.retry()
+    }
 }
 
 object WorkAlarm {
