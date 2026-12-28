@@ -80,6 +80,7 @@ sealed interface Spot {
     data class Read(val id: Long, val report: Boolean = false) : Spot
     data class Hand(val id: Long) : Spot
     data class Pick(val id: Long, val text: String?) : Spot
+    data object Others : Spot
     data object Late : Spot
     data object Tomorrow : Spot
     data object Finished : Spot
@@ -190,6 +191,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                     open = open,
                                     read = read,
                                     add = hands.add,
+                                    others = { nav.open(Spot.Others) },
                                     late = { nav.open(Spot.Late) },
                                     tomorrow = { nav.open(Spot.Tomorrow) },
                                     finished = { nav.open(Spot.Finished) },
@@ -254,10 +256,10 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                 reportFirst = spot.report,
                                 moves = ReadMoves(
                                     load = { repo.read(spot.id) },
-                                    steps = item?.let { listOf(Step.DONE, if (it.issue != null) Step.SPEAK else Step.HAND) }.orEmpty(),
+                                    steps = item?.let { listOf(if (it.loose) Step.CHECK else Step.DONE, if (it.issue != null) Step.SPEAK else Step.HAND) }.orEmpty(),
                                     act = { step ->
                                         when (step) {
-                                            Step.DONE -> {
+                                            Step.DONE, Step.CHECK -> {
                                                 nav.close(spot)
                                                 nav.close(Spot.Item(spot.id))
                                                 desk.left = spot.id
@@ -301,6 +303,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         nav.home()
                         repo.order(spot.id, spot.text, project.id)
                     }
+                    Spot.Others -> SidePage("AI가 끝낸 다른 일", "동그라미를 누르면 지워져요", ready!!.lineup.others, ready, desk.left, finish, open, read)
                     Spot.Late -> SidePage("밀린 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.late, ready, desk.left, finish, open, read)
                     Spot.Tomorrow -> SidePage("내일 할 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.tomorrow, ready, desk.left, finish, open, read)
                     Spot.Finished -> FinishedPage(
@@ -313,11 +316,16 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         },
                         read = { read(it.id) },
                     )
-                    Spot.Options -> WorkOptionsPage(options, hands.allowed()) { on ->
-                        repo.prefs.set(options.copy(notice = on))
-                        repo.arm()
-                        if (on && !hands.allowed()) hands.askNotice()
-                    }
+                    Spot.Options -> WorkOptionsPage(
+                        options = options,
+                        allowed = hands.allowed(),
+                        set = { on ->
+                            repo.prefs.set(options.copy(notice = on))
+                            repo.arm()
+                            if (on && !hands.allowed()) hands.askNotice()
+                        },
+                        feel = repo::tryOut,
+                    )
                     Spot.Ask -> AskPage(
                         text = "AI에게 맡긴 일이 끝나면 진동으로 알려 드려요",
                         allow = {
@@ -337,7 +345,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                 }
             }
             Box(Modifier.fillMaxSize().veil())
-            val shown = pill?.item != null && nav.top == Spot.Main && desk.near
+            val shown = nav.top == Spot.Main && desk.near && ready?.lineup?.mine?.any { it.id == pill?.item } == true
             LaunchedEffect(shown) { if (shown) repo.clearPill() }
             Box(Modifier.fillMaxSize()) {
                 PillLayer(pill.takeUnless { shown }, undo = repo::takeBack, close = repo::clearPill) { id ->

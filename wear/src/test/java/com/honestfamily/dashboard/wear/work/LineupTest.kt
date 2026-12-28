@@ -106,6 +106,24 @@ class LineupTest {
     }
 
     @Test
+    fun otherJobsStayOutOfTheDayUntilTheyAreChecked() {
+        val b = board(work(1), others = listOf(other(900, ended(at(13))), other(901, ended(at(13, 30)))))
+        val l = line(b)
+        assertEquals(listOf(1L), ids(l.mine))
+        assertEquals(listOf(901L, 900L), ids(l.others))
+        assertEquals(1, l.left)
+        assertEquals("일 901", l.item(901)?.title)
+        assertEquals(setOf(900L, 901L), l.fresh)
+        val saved = WorkSaved(b, now).checked(901, now)
+        assertEquals(listOf(900L), ids(saved.lineup(now)!!.others))
+        assertEquals(null, saved.lineup(now)!!.item(901))
+        val again = board(work(1), others = listOf(other(901, ended(at(13, 59)))))
+        assertEquals(listOf(901L), ids(saved.received(again, now).lineup(now)!!.others))
+        assertEquals(emptyMap<Long, Long>(), saved.received(board(work(1), others = emptyList()), now).later)
+        assertEquals(emptyList<Long>(), ids(line(board(work(1))).others))
+    }
+
+    @Test
     fun tomorrowStaysOnItsOwnPage() {
         val l = line(board(work(1), work(2, TOMORROW, ai = ended(at(13)))))
         assertEquals(listOf(1L), ids(l.mine))

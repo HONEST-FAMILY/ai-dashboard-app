@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -121,7 +124,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
         }
         steps.forEachIndexed { at, step ->
             val act: () -> Unit = when (step) {
-                Step.DONE -> moves.done
+                Step.DONE, Step.CHECK -> moves.done
                 Step.TODAY -> moves.today
                 Step.HAND -> moves.hand
                 Step.SPEAK, Step.ANSWER, Step.MORE -> moves.speak
@@ -138,7 +141,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 More("본문 전부 보기")
             }
         }
-        if (ai?.busy != true) {
+        if (ai?.busy != true && !item.loose) {
             if (line.mine.firstOrNull()?.id != item.id) item(key = "first") { MenuCard(R.drawable.ic_up, "먼저 하기", null, spec, tap(moves.first)) }
             if (here) {
                 item(key = "last") { MenuCard(R.drawable.ic_down, "나중에 하기", null, spec, tap(moves.last)) }
@@ -146,7 +149,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 item(key = "today") { MenuCard(icon(Step.TODAY), Step.TODAY.label, null, spec, tap(moves.today)) }
             }
         }
-        if (item.lastDay <= line.today) {
+        if (item.lastDay <= line.today && !item.loose) {
             item(key = "tomorrow") { MenuCard(R.drawable.ic_right, "내일로 미루기", null, spec, tap(moves.tomorrow)) }
         }
         if (item.issue != null && Step.PHONE !in steps) {
@@ -216,10 +219,12 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit, read: (DoneI
 }
 
 @Composable
-fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit) {
+fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit, feel: () -> Boolean) {
+    var mute by remember { mutableStateOf(false) }
     Page { spec ->
         head("설정", spec)
         toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set = set)
+        item(key = "feel") { MenuCard(R.drawable.ic_buzz, "진동 확인", if (mute) "방해 금지나 무음이라 안 울려요" else null, spec) { mute = !feel() } }
         body("버전 ${BuildConfig.VERSION_NAME}", spec, Ink.Faint, "version")
     }
 }
@@ -268,7 +273,7 @@ internal fun TransformingLazyColumnScope.button(label: String, icon: Int, ground
 }
 
 internal fun icon(step: Step): Int = when (step) {
-    Step.DONE -> R.drawable.ic_check
+    Step.DONE, Step.CHECK -> R.drawable.ic_check
     Step.SPEAK, Step.ANSWER, Step.MORE, Step.HAND -> R.drawable.ic_mic
     Step.GO_ON, Step.AGAIN -> R.drawable.ic_play
     Step.TODAY -> R.drawable.ic_plus

@@ -107,6 +107,8 @@ class StretchRepo private constructor(private val app: Context) {
         @Volatile
         private var one: StretchRepo? = null
 
+        val live: StretchRepo? get() = one
+
         fun get(context: Context): StretchRepo = one ?: synchronized(this) {
             one ?: StretchRepo(context.applicationContext).also { one = it }
         }

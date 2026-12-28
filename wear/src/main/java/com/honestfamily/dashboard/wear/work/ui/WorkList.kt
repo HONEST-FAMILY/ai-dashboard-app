@@ -64,6 +64,7 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.work.Ai
 import com.honestfamily.dashboard.wear.work.Status
+import com.honestfamily.dashboard.wear.work.Step
 import com.honestfamily.dashboard.wear.work.Tone
 import com.honestfamily.dashboard.wear.work.WorkHome
 import com.honestfamily.dashboard.wear.work.WorkItem
@@ -89,6 +90,7 @@ class WorkMoves(
     val open: (WorkItem) -> Unit,
     val read: (Long) -> Unit,
     val add: () -> Unit,
+    val others: () -> Unit,
     val late: () -> Unit,
     val tomorrow: () -> Unit,
     val finished: () -> Unit,
@@ -226,6 +228,9 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                     )
                 }
             }
+            if (line.others.isNotEmpty()) {
+                item(key = "others") { MenuCard(R.drawable.ic_check, "AI가 끝낸 다른 일 ${line.others.size}개", null, spec, moves.others) }
+            }
             if (line.busy.isNotEmpty()) {
                 item(key = "busy") {
                     Say(
@@ -344,6 +349,7 @@ private fun TransformingLazyColumnItemScope.WorkRow(
     val tone = status?.tone
     val ground = if (first) Hue.card(tone) else Ink.Card
     val busy = item.ai?.busy == true
+    val finish = if (item.loose) Step.CHECK else Step.DONE
     val spoken = (listOfNotNull(item.project, item.title, status?.text) + parts).joinToString(", ")
 
     Box(
@@ -407,12 +413,12 @@ private fun TransformingLazyColumnItemScope.WorkRow(
                             interactionSource = ring,
                             indication = null,
                             role = Role.Checkbox,
-                            onClickLabel = "완료",
+                            onClickLabel = finish.label,
                             onLongClickLabel = "본문 보기",
                             onLongClick = read,
                             onClick = done,
                         )
-                        .semantics { contentDescription = "${item.title} 완료" },
+                        .semantics { contentDescription = "${item.title} ${finish.label}" },
                 )
             }
         }

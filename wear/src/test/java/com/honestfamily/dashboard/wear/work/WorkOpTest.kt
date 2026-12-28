@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.wear.work
 
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -58,6 +59,23 @@ class WorkOpTest {
         assertTrue(b.items.first().ai!!.busy)
         val more = board(work(1, ai = working(at(13)))).with(op(WorkOp.ORDER, 1, text = "이것도"))
         assertEquals(Ai.WORK, more.items.first().ai?.state)
+    }
+
+    @Test
+    fun orderingAnOtherJobTakesItOffTheList() {
+        val b = board(work(1), others = listOf(other(900, ended(at(13))), other(901, ended(at(13)))))
+        assertEquals(listOf(901L), b.with(op(WorkOp.ORDER, 900, text = "하나 더")).others?.map { it.id })
+        assertEquals(b.items, b.with(op(WorkOp.ORDER, 900, text = "하나 더")).items)
+        assertNull(board(work(1)).with(op(WorkOp.ORDER, 1, text = "해")).others)
+    }
+
+    @Test
+    fun theBoardKeepsItsOtherJobsOnDisk() {
+        val b = board(work(1), others = listOf(other(900, ended(at(13)))), look = 60).copy(rings = 3)
+        assertEquals(b, WorkBoard.of(JSONObject(b.toJson().toString())))
+        val old = board(work(1))
+        assertEquals(old, WorkBoard.of(JSONObject(old.toJson().toString())))
+        assertNull(WorkBoard.of(JSONObject(old.toJson().toString()))!!.others)
     }
 
     @Test

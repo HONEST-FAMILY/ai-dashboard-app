@@ -28,10 +28,12 @@ fun work(id: Long, date: String = TODAY, position: Int = id.toInt(), ai: Ai? = n
         ai = ai,
     )
 
-fun ended(until: Long, run: Long = until / 1000, state: String = Ai.DONE, open: Boolean = true, told: Boolean = false): Ai =
-    Ai(state, run, until = until, open = open, told = told, summary = "끝냈습니다")
+fun ended(until: Long, run: Long = until / 1000, state: String = Ai.DONE, open: Boolean = true): Ai =
+    Ai(state, run, until = until, open = open, summary = "끝냈습니다")
 
 fun working(from: Long, run: Long = from / 1000): Ai = Ai(Ai.WORK, run, from = from)
 
-fun board(vararg items: WorkItem, done: List<DoneItem> = emptyList(), day: String = TODAY, actedAt: Long = 0): WorkBoard =
-    WorkBoard(day, 0, actedAt, items.toList(), done, listOf(Project(1, "가나다")))
+fun board(vararg items: WorkItem, done: List<DoneItem> = emptyList(), day: String = TODAY, actedAt: Long = 0, others: List<WorkItem>? = null, look: Int? = null): WorkBoard =
+    WorkBoard(day, 0, actedAt, items.toList(), done, listOf(Project(1, "가나다")), others, look)
+
+fun other(id: Long, ai: Ai): WorkItem = work(id, ai = ai).copy(loose = true)
