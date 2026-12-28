@@ -137,7 +137,7 @@ class WatchActivity : ComponentActivity() {
 
     private fun openItem(intent: Intent) {
         val id = intent.getLongExtra(WorkReceiver.ITEM, 0)
-        repo.hush()
+        repo.opened()
         desk.home()
         if (id != 0L) desk.nav.open(Spot.Item(id))
     }
