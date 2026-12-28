@@ -115,10 +115,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     fun show(seen: Boolean = true) {
         visible = true
-        if (seen && SystemClock.elapsedRealtime() - toldAt > SELF_MS) {
-            WorkNotices.clear(app)
-            hush()
-        }
+        if (seen && SystemClock.elapsedRealtime() - toldAt > SELF_MS) opened()
         looking?.cancel()
         looking = scope.launch {
             ready.await()
@@ -231,6 +228,12 @@ class WorkRepo private constructor(private val app: Context) {
         missed++
         while (!sync(true) && SystemClock.elapsedRealtime() < end) delay(AGAIN_MS)
         reading?.join()
+    }
+
+    fun opened() {
+        toldAt = -SELF_MS
+        WorkNotices.clear(app)
+        hush()
     }
 
     fun hush(waiting: Boolean = true) {
