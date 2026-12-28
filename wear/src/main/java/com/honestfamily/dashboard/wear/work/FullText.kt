@@ -35,13 +35,13 @@ data class FullText(val id: Long, val rev: String, val body: String?, val report
 
 data class WorkTexts(val all: Map<Long, FullText> = emptyMap(), val failed: Boolean = false) {
     fun with(more: List<FullText>, board: WorkBoard): WorkTexts {
-        val known = (board.items.map { it.id } + board.done.map { it.id }).toSet()
+        val known = (board.all.map { it.id } + board.done.map { it.id }).toSet()
         return WorkTexts((all + more.associateBy { it.id }).filterKeys { it in known })
     }
 
     fun missing(board: WorkBoard, wanted: Set<Long>): List<Long> {
         val asked = board.done.filter { it.id in wanted && stale(it.id, it.rev) }.map { it.id }
-        val open = board.items.filter { stale(it.id, it.rev) }.sortedByDescending { it.id in wanted }.map { it.id }
+        val open = board.all.filter { stale(it.id, it.rev) }.sortedByDescending { it.id in wanted }.map { it.id }
         return asked + open
     }
 

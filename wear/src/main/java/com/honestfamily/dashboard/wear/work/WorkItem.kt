@@ -15,7 +15,6 @@ data class Ai(
     val from: Long? = null,
     val until: Long? = null,
     val open: Boolean = false,
-    val told: Boolean = false,
     val summary: String? = null,
     val todo: List<String> = emptyList(),
 ) {
@@ -29,7 +28,6 @@ data class Ai(
         .put("from", from ?: JSONObject.NULL)
         .put("until", until ?: JSONObject.NULL)
         .put("open", open)
-        .put("told", told)
         .put("summary", summary ?: JSONObject.NULL)
         .put("todo", JSONArray(todo))
 
@@ -52,7 +50,6 @@ data class Ai(
                 from = json.long("from"),
                 until = json.long("until"),
                 open = json.flag("open"),
-                told = json.flag("told"),
                 summary = json.text("summary"),
                 todo = json.optJSONArray("todo").texts(),
             )
@@ -76,6 +73,7 @@ data class WorkItem(
     val issue: Long? = null,
     val closed: Boolean = false,
     val ai: Ai? = null,
+    val loose: Boolean = false,
 ) {
     val waiting: Boolean get() = id < 0
 
@@ -164,12 +162,22 @@ data class WorkBoard(
     val items: List<WorkItem>,
     val done: List<DoneItem>,
     val projects: List<Project>,
+    val others: List<WorkItem>? = null,
+    val look: Int? = null,
+    val rings: Int? = null,
 ) {
+    val all: List<WorkItem> get() = items + others.orEmpty()
+
+    fun item(id: Long): WorkItem? = all.find { it.id == id }
+
     fun toJson(): JSONObject = JSONObject()
         .put("day", day)
         .put("now", now)
         .put("acted_at", actedAt)
+        .put("look", look ?: JSONObject.NULL)
+        .put("rings", rings ?: JSONObject.NULL)
         .put("items", JSONArray(items.map { it.toJson() }))
+        .put("others", others?.let { list -> JSONArray(list.map { it.toJson() }) } ?: JSONObject.NULL)
         .put("done", JSONArray(done.map { it.toJson() }))
         .put("projects", JSONArray(projects.map { JSONObject().put("id", it.id).put("name", it.name) }))
 
@@ -187,6 +195,9 @@ data class WorkBoard(
                     val id = p.long("id") ?: return@mapNotNull null
                     Project(id, p.text("name") ?: return@mapNotNull null)
                 },
+                others = json.optJSONArray("others")?.let { list -> list.objects().mapNotNull { WorkItem.of(it)?.copy(loose = true) } },
+                look = json.int("look"),
+                rings = json.int("rings"),
             )
         }
     }

@@ -60,7 +60,7 @@ class Signals(context: Context, private val prefs: Prefs) {
             hold()
             play(long)
         }
-        buzz(VibrationEffect.createWaveform(END_TIMES, END_FORCE, -1))
+        buzz(VibrationEffect.createWaveform(Ring.times(1), Ring.force(1), -1))
     }
 
     fun touch() {
@@ -149,7 +149,5 @@ class Signals(context: Context, private val prefs: Prefs) {
 
     private companion object {
         const val RATE = 48000
-        val END_TIMES = longArrayOf(0, 320, 110, 320, 110, 620)
-        val END_FORCE = intArrayOf(0, 255, 0, 255, 0, 255)
     }
 }

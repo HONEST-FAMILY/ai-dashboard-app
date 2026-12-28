@@ -25,7 +25,7 @@ class WorkReceiver : BroadcastReceiver() {
                         ORDER -> if (!text.isNullOrEmpty()) repo.order(id, text)
                     }
                     if (id != 0L) WorkNotices.clear(app, id)
-                    repo.sync(intent.action == LOOK)
+                    if (intent.action == LOOK) repo.check() else repo.sync(false)
                 }
             } finally {
                 repo.arm()
@@ -40,6 +40,6 @@ class WorkReceiver : BroadcastReceiver() {
         const val ORDER = "com.honestfamily.dashboard.work.ORDER"
         const val ITEM = "item"
         const val TEXT = "text"
-        private const val WAIT_MS = 9_000L
+        private const val WAIT_MS = 9_500L
     }
 }

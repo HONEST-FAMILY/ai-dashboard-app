@@ -39,6 +39,14 @@ class StepTest {
     }
 
     @Test
+    fun aJobOutsideThePlanIsCheckedInsteadOfFinished() {
+        val loose = { ai: Ai -> Step.of(other(9, ai), false) }
+        assertEquals(listOf(Step.CHECK, Step.SPEAK, Step.GO_ON), loose(after(Ai.DONE)))
+        assertEquals(listOf(Step.ANSWER, Step.CHECK, Step.GO_ON), loose(after(Ai.DONE, "사진 고르기")))
+        assertEquals(listOf(Step.GO_ON, Step.SPEAK, Step.CHECK), loose(after(Ai.FAIL)))
+    }
+
+    @Test
     fun onlyTheShortOrdersCarryWords() {
         assertEquals(mapOf(Step.GO_ON to "마저 해", Step.AGAIN to "다시 해 줘"), Step.entries.filter { it.words != null }.associateWith { it.words })
     }
