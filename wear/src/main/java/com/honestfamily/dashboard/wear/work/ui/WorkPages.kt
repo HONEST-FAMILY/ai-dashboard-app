@@ -224,7 +224,7 @@ fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Un
     Page { spec ->
         head("설정", spec)
         toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set = set)
-        item(key = "feel") { MenuCard(R.drawable.ic_buzz, "진동 확인", if (mute) "방해 금지나 무음이라 안 울려요" else null, spec) { mute = !feel() } }
+        item(key = "feel") { MenuCard(R.drawable.ic_buzz, "진동 확인", if (mute) "무음이나 방해 금지예요" else null, spec) { mute = !feel() } }
         body("버전 ${BuildConfig.VERSION_NAME}", spec, Ink.Faint, "version")
     }
 }
