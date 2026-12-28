@@ -896,6 +896,39 @@ def killed():
     check("완료하고 바로 화면을 꺼도 보냄", until(lambda: item(1)["done"], 30, 1), posts())
 
 
+def first_tile(name):
+    shell("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0")
+    until(lambda: any(t.startswith("업무") for t in texts()), 25, 2)
+    shot(P + name)
+    seen = texts()
+    home()
+    return seen
+
+
+def stays():
+    begin("day")
+    home()
+    time.sleep(1)
+    info("타일 넣는 말을 듣는 곳", shell("dumpsys activity broadcasts | grep -F -B5 -m1 DEBUG_SURFACE")[-420:])
+    said = shell(f"am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile --ecn component {WTILE}")
+    check("타일이 맨 앞에 들어감", "Index=[0]" in said, said[-160:])
+    time.sleep(3)
+    seen = first_tile("60_tile_placed")
+    check("넣은 타일이 보임", any("업무 남은" in t for t in seen), seen)
+    info("앱을 덮어 깖", install())
+    time.sleep(4)
+    seen = first_tile("61_tile_updated")
+    check("앱을 덮어 깔아도 타일이 남음", any("업무 남은" in t for t in seen), seen)
+    note_crashes()
+    adb("reboot")
+    time.sleep(8)
+    adb("wait-for-device", timeout=180)
+    check("시계를 껐다 켬", boot_wait(clock=None), shell("uptime"))
+    time.sleep(6)
+    seen = first_tile("62_tile_rebooted")
+    check("껐다 켜도 타일이 맨 앞에 남음", any(t.startswith("업무") for t in seen), seen)
+
+
 check("부팅", boot_wait(), shell("getprop ro.build.version.release") + " · " + " ".join(shell("wm size; wm density").split()))
 info("설치", install())
 shell(f"settings put system font_scale {SCALE}")
@@ -913,6 +946,7 @@ PARTS = {
     "c2": (offline, put_back, lost, night),
     "c3": (closed,),
     "c4": (dim,),
+    "c5": (stays,),
 }
 for part in PARTS[PART]:
     step(part)

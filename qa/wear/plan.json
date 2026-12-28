@@ -1,19 +1,14 @@
 {
  "watch": [
   {
-   "size": 454,
-   "part": "stretch-a6",
-   "os": "w6"
-  },
-  {
    "size": 480,
-   "part": "stretch-a6",
+   "part": "work-c5",
    "os": "w6"
   },
   {
-   "size": 384,
-   "part": "stretch-a6",
-   "os": "w5"
+   "size": 454,
+   "part": "work-c5",
+   "os": "w6"
   }
  ],
  "release": []
