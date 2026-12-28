@@ -50,7 +50,7 @@ data class WorkSaved(
             board = fresh,
             fetchedAt = at,
             pins = Lineup.held(fresh.with(box.ops), pins, later, at),
-            later = later.filterKeys { it in ids },
+            later = later.filter { (id, until) -> id in ids || at - until < Lineup.FRESH_MS },
         )
     }
 
