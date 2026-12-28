@@ -12,6 +12,12 @@ B = "소개 영상 자막 고치기"
 C = "세금계산서 두 장 발행"
 D = "홈페이지 첫 화면에"
 E = "회원가입 화면 오류 고치기"
+F = "문의 답장 문구 다듬기"
+G = "예약 확인 문자가 두 번"
+H = "지난달 방문자 정리"
+OTHERS = "AI가 끝낸 다른 일"
+LOOSE = 1000000000
+ACTS = PKG + "/com.honestfamily.dashboard.wear.StretchActivity"
 
 
 def board():
@@ -30,14 +36,14 @@ def open_work(extra=""):
     return shell(f"am start -W -n {WORK} {extra}")
 
 
-def begin(scenario="day", token="mock-token-1", asked=True, grant=True, start=True, wait=3.0):
+def begin(scenario="day", token="mock-token-1", asked=True, grant=True, start=True, wait=3.0, gym="strength"):
     if flying:
         flight(False)
     stop()
     shell(f"pm clear {PKG}")
     if api() >= 33:
         shell(f"pm {'grant' if grant else 'revoke'} {PKG} android.permission.POST_NOTIFICATIONS")
-    ctl(reset="strength", fault="none", work={"reset": scenario})
+    ctl(reset=gym, fault="none", work={"reset": scenario})
     if token:
         put_file("shared_prefs/hf_wear.xml", xml_prefs({"token": token}))
     put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": asked}))
@@ -142,6 +148,59 @@ def write(word, name):
     time.sleep(1.5)
 
 
+def rung(since):
+    out = []
+    for spots, line in buzzes()[1]:
+        if not spots or spots[0] < since - 0.3 or "ALARM" not in line:
+            continue
+        long = re.search(r"duration:\s*(\d+)", line)
+        beats = len(re.findall(r"=\d+ms\(amplitude=(?!0\.0)", line.split("original:")[0]))
+        how = re.search(r"\|\s*(finished\w*|cancelled\w*|ignored\w*|running|forwarded\w*)", line)
+        if not (long and int(long[1]) < 100):
+            out.append([round(spots[0] - since, 1), int(long[1]) if long else line[:300], beats, how[1] if how else line[:160]])
+    return sorted(out, key=lambda r: r[0])
+
+
+def own_buzz(since):
+    zone, out = shell("date +%z"), []
+    for line in shell("dumpsys vibrator_manager", 60).splitlines():
+        m = re.search(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})", line)
+        if m and "NOTIFICATION" in line and "ignored" not in line:
+            when = datetime.datetime.strptime(f"{kst().year}-{m[1]}{zone}", "%Y-%m-%d %H:%M:%S.%f%z").timestamp() - gap
+            if when > since - 0.3:
+                out.append(line.strip()[:260])
+    return out
+
+
+def rings(name, since, rounds=3, wait=7.0):
+    time.sleep(wait)
+    got = rung(since)
+    whole = rounds * 1480 + (rounds - 1) * 700
+    return check(name, len(got) == 1 and got[0][2] == rounds * 3 and abs(got[0][1] - whole) < 500, got or last_buzz())
+
+
+def calm(name, since, wait=3.0):
+    time.sleep(wait)
+    got = rung(since)
+    return check(name, not got, got)
+
+
+def ended(n, **more):
+    ctl(work={"id": n, "end": more.pop("state", "done"), "more": more})
+
+
+def working(n):
+    ctl(work={"id": n, "begin": True})
+    tell("LOOK")
+    time.sleep(3)
+
+
+def left_until_look():
+    said = alarm()
+    m = re.search(r"whenElapsed=\+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", said)
+    return (int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + int(m[3] or 0) if m else -1), said
+
+
 def first():
     begin(token=None, asked=False, grant=False, wait=1)
     check(P + "로그인 전이면 연결 코드", wait_text("K7M3QX"), texts())
@@ -191,7 +250,8 @@ def look():
     press_row("설정")
     time.sleep(1)
     shot(P + "06_options")
-    check(P + "설정에 알림 스위치와 버전", find("AI 일이 끝나면 알리기") and find("버전"), texts())
+    seen = walk("06_options", 4)
+    check(P + "설정에 알림 스위치와 진동 확인과 버전", all(any(w in t for t in seen) for w in ("AI 일이 끝나면 알리기", "진동 확인", "버전")), seen)
     leave("설정", "설정")
 
 
@@ -217,7 +277,7 @@ def back_and_forth():
     check(P + "완료하면 다음 일이 맨 위", rows(seen)[:1] == [C], rows(seen))
     check(P + "되돌리기가 잠깐 보임", find("되돌리기", all_nodes=seen), [label(n) for n in seen if label(n)])
     check(P + "잠시 뒤 서버에도 완료", until(lambda: item(2)["done"], 15, 0.5), posts("done"))
-    raw, before = buzzes()
+    since = time.time()
     ctl(work={"id": 1, "end": "done"})
     check(P + "AI가 끝내면 저절로 맨 위로", until(lambda: rows()[:1] == [A], 45, 1), rows())
     shot(P + "13_ai_ended")
@@ -225,10 +285,7 @@ def back_and_forth():
     check(P + "AI가 다 했다고 적힘", any("AI가 다 했어요" in t for t in seen), seen)
     check(P + "AI가 끝낸 줄에도 프로젝트 이름이 남음", any("꽃집 쇼핑몰" in t for t in seen), seen)
     check(P + "올라온 일이 가려지지 않고 맨 위부터 보임", any("남은 5개" in t for t in seen), seen)
-    raw, after = buzzes()
-    new = [r for r in after if r not in before]
-    check(P + "그때 진동", any("ALARM" in r[1] and "ignored" not in r[1] for r in new), new[-3:])
-    time.sleep(5)
+    rings(P + "보고 있을 때 끝나도 운동 타이머 끝 진동이 세 번 이어짐", since)
     open_row(A)
     shot(P + "14_review")
     seen = texts()
@@ -667,19 +724,17 @@ def closed():
     begin()
     home()
     time.sleep(3)
-    said = alarm()
+    left, said = left_until_look()
     info("다음 확인 예약", said)
-    check("화면을 닫으면 몇 분 뒤 확인이 예약됨", "whenElapsed=+" in said, said[:300])
+    check("화면을 닫으면 1분 안에 정확히 확인하기로 예약됨", 0 < left <= 60 and " window=0" in said, [left, said[:300]])
     since = time.time()
-    before = last_buzz()
-    ctl(work={"id": 5, "end": "done"})
-    found = until(lambda: notice_of(E), 700, 5)
+    ended(5)
+    found = until(lambda: notice_of(E), 700, 2)
     took = round(time.time() - since)
-    check("닫아 둬도 AI가 끝내면 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_ended", [found, f"{took}초"])
-    time.sleep(1.5)
-    after = last_buzz()
-    check("알림이 오면 워치가 진동함", after[0] > before[0], [before[0], after])
-    time.sleep(1)
+    check("닫아 둬도 AI가 끝내면 1분 남짓 안에 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_news" and took < 90, [found, f"{took}초"])
+    rings("그때 운동 타이머 끝 진동이 세 번 이어짐", since)
+    twice = own_buzz(since)
+    check("알림이 따로 울려 겹치지 않음", not twice, twice)
     shot("50_notice_face")
     swipe(96, 180, 96, 30, 300)
     time.sleep(2)
@@ -700,24 +755,21 @@ def answer_from_notice():
     begin()
     home()
     time.sleep(2)
-    before = last_buzz()
-    ctl(work={"id": 5, "end": "part", "more": {"summary": "오류 두 개 중 하나를 고쳤습니다."}})
+    since = time.time()
+    ended(5, state="part", summary="오류 두 개 중 하나를 고쳤습니다.")
     info("확인 시킴", tell("LOOK")[-200:])
     found = until(lambda: notice_of(E), 30, 2)
-    time.sleep(1.5)
-    after = last_buzz()
-    check("알림이 오면 워치가 진동함", after[0] > before[0], [before[0], after])
+    rings("알림과 함께 세 번 이어서 울림", since)
     check("덜 끝난 것은 그렇게 알림", found and "덜 끝냈어요" in found["text"], [found, notices()])
+    since = time.time()
     tell("LOOK")
-    time.sleep(3)
+    calm("같은 끝남을 두 번 울리지 않음", since)
     check("같은 끝남을 두 번 알리지 않음", len([n for n in notices() if E in n["title"]]) == 1, notices())
     info("알림의 완료 단추", tell("DONE", "--el item 5")[-200:])
     check("알림에서 완료하면 서버에 완료", until(lambda: item(5)["done"], 20, 1), posts())
     check("알림도 사라짐", until(lambda: not notice_of(E), 10, 1), notices())
-    ctl(work={"id": 2, "begin": True})
-    tell("LOOK")
-    time.sleep(3)
-    ctl(work={"id": 2, "end": "done"})
+    working(2)
+    ended(2)
     tell("LOOK")
     check("다른 일이 끝난 알림", until(lambda: notice_of(B), 20, 2), notices())
     open_work("--el item 2")
@@ -730,40 +782,38 @@ def answer_from_notice():
 
 def told_or_off():
     begin()
-    ctl(work={"id": 4, "begin": True})
-    time.sleep(1)
     home()
     time.sleep(2)
+    working(4)
+    since = time.time()
+    ended(4, told=True)
     tell("LOOK")
-    time.sleep(3)
-    before = last_buzz()
-    ctl(work={"id": 4, "end": "done", "more": {"told": True}})
-    tell("LOOK")
-    time.sleep(5)
     found = until(lambda: notice_of(D), 20, 2)
-    time.sleep(1.5)
-    after = last_buzz()
-    check("슬랙으로 이미 알린 것은 진동 없이 남김", found and found["channel"] == "work_quiet" and after[0] == before[0], [found, before[0], after])
+    rings("슬랙으로 이미 알린 것도 손목은 울림", since)
+    check("그 알림도 보통 알림", found and found["channel"] == "work_news", [found, notices()])
     stop()
     put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True, "notice": False}))
     open_work()
     time.sleep(3)
     home()
     time.sleep(1)
-    ctl(work={"id": 5, "end": "done"})
+    since = time.time()
+    ended(5)
     tell("LOOK")
-    time.sleep(5)
-    check("알림을 끄면 알리지 않음", not notice_of(E), notices())
+    calm("알리기를 끄면 안 울림", since, 6)
+    check("알리기를 끄면 알림도 없음", not notice_of(E), notices())
 
 
 def refused():
     begin()
     home()
     time.sleep(2)
+    since = time.time()
     ctl(work={"drop": 5})
     info("없어진 일을 완료", tell("DONE", "--el item 5")[-200:])
     found = until(lambda: next((n for n in notices() if n["title"] == "안 됐어요"), None), 25, 2)
     check("닫아 둔 채 거절되면 알림으로 알려 줌", found and E in found["text"], notices())
+    rings("거절되면 한 번만 울림", since, rounds=1, wait=3)
     ctl(work={"drop": 2})
     tell("DONE", "--el item 2")
     check("또 거절되면 알림도 하나 더", until(lambda: len([n for n in notices() if n["title"] == "안 됐어요"]) == 2, 25, 2), notices())
@@ -773,6 +823,294 @@ def refused():
     check("안 된 일의 이름이 모두 보임", all(any(t in x for x in texts()) for t in (E, B)), texts())
     press("알겠어요")
     check("알겠다고 하면 그 알림도 정리됨", until(lambda: not notices(), 8, 1), notices())
+
+
+def several():
+    begin()
+    home()
+    time.sleep(2)
+    working(1)
+    working(2)
+    since = time.time()
+    for n in (1, 2, 5):
+        ended(n)
+    tell("LOOK")
+    check("한꺼번에 끝나면 알림은 하나씩", until(lambda: len([n for n in notices() if n["channel"] == "work_news"]) == 3, 20, 1), notices())
+    rings("울림은 한 번으로 모음", since)
+    working(4)
+    ctl(work={"rings": 5})
+    since = time.time()
+    ended(4)
+    tell("LOOK")
+    came = until(lambda: notice_of(D), 15, 0.3)
+    open_work("--el item 4")
+    time.sleep(7)
+    got = rung(since)
+    check("울리는 동안 열면 바로 멈춤", came and len(got) == 1 and got[0][1] < 9500 and "cancel" in got[0][3], got)
+    home()
+    time.sleep(1)
+    working(1)
+    since = time.time()
+    ended(1)
+    tell("LOOK")
+    rings("몇 번 울릴지는 서버에서 바꿀 수 있음", since, rounds=5, wait=12)
+
+
+def first_list():
+    begin(start=False)
+    ctl(work={"old": True})
+    open_work()
+    time.sleep(3)
+    check("새 목록을 안 주는 서버에서도 그대로 됨", rows()[:1] == [A] and not find(OTHERS), texts())
+    home()
+    time.sleep(2)
+    left, said = left_until_look()
+    check("그때도 AI가 일하는 동안 1분마다 봄", 0 < left <= 60, [left, said[:300]])
+    ctl(work={"old": False})
+    for n, title in ((711, F), (712, H)):
+        ctl(work={"other": {"issue": n, "title": title, "project": 13, "minutes": n - 700}})
+    since = time.time()
+    tell("LOOK")
+    calm("새 목록을 처음 받을 때 쌓여 있던 것은 안 울림", since, 5)
+    check("그때 알림도 없음", not notices(), notices())
+    since = time.time()
+    ctl(work={"other": {"issue": 713, "title": "배송 안내 글 고치기", "project": 11}})
+    tell("LOOK")
+    found = until(lambda: notice_of("배송 안내 글"), 20, 1)
+    rings("스케줄에 없는 일도 내가 시킨 것이면 세 번 이어서 울림", since)
+    check("그 알림도 같은 모양", found and found["channel"] == "work_news" and "꽃집 쇼핑몰" in found["title"], [found, notices()])
+    swipe(96, 180, 96, 30, 300)
+    time.sleep(2)
+    shot("55_other_tray")
+    seen = texts()
+    check("알림 단추는 완료가 아니라 확인", "확인" in seen and "완료" not in seen, seen)
+    home()
+    tell("DONE", f"--el item {LOOSE + 713}")
+    check("알림에서 확인하면 알림이 사라짐", until(lambda: not notice_of("배송 안내 글"), 10, 1), notices())
+    check("서버의 일은 안 건드림", not posts(), posts())
+    open_work()
+    time.sleep(3)
+    n = scroll_to(OTHERS)
+    check("확인한 것은 목록에서도 빠짐", n and "2개" in label(n), texts())
+
+
+def stumble():
+    begin()
+    home()
+    time.sleep(2)
+    ended(5)
+    ctl(fault="refuse", faultPath="work/today", faultCount=3)
+    since = time.time()
+    tell("LOOK")
+    found = until(lambda: notice_of(E), 14, 0.5)
+    tries = [(round(r["t"] / 1000 - since, 1), r.get("fault") or r.get("code")) for r in mlog() if r["t"] / 1000 > since]
+    check("깨어난 자리에서 인터넷이 바로 안 돼도 다시 물어 알림", found and [t[1] for t in tries][:4] == ["refuse"] * 3 + [200] and tries[3][0] < 9.5, tries)
+    rings("그때도 세 번 이어서 울림", since)
+    working(1)
+    flight(True)
+    ended(1)
+    for _ in range(4):
+        tell("LOOK")
+        time.sleep(9)
+    left, said = left_until_look()
+    check("인터넷이 계속 없으면 배터리를 아끼려고 뜸하게 봄", 100 < left <= 240, [left, said[:200]])
+    since = time.time()
+    flight(False)
+    found = until(lambda: notice_of(A), 60, 1)
+    check("인터넷이 돌아오면 기다리지 않고 알림", found, [round(time.time() - since), notices()])
+    rings("돌아온 뒤에도 세 번 이어서 울림", since)
+
+
+def asleep():
+    begin()
+    home()
+    time.sleep(2)
+    shell("dumpsys battery unplug")
+    shell(f"am set-standby-bucket {PKG} rare")
+    info("앱 등급", shell(f"am get-standby-bucket {PKG}"))
+    sleep_key()
+    time.sleep(3)
+    info("깊은 잠", [shell("dumpsys deviceidle enable all"), shell("dumpsys deviceidle force-idle deep"), shell("dumpsys deviceidle get deep")])
+    since = time.time()
+    time.sleep(260)
+    asks = [round(r["t"] / 1000 - since) for r in mlog() if r["m"] == "GET" and r["p"] == "/api/work/today" and r["t"] / 1000 > since]
+    check("깊이 잠들어 있어도 1분마다 확인", len(asks) >= 4 and all(b - a < 75 for a, b in zip(asks, asks[1:])), asks)
+    info("지금 상태", [shell("dumpsys deviceidle get deep"), awake(), shell(f"am get-standby-bucket {PKG}")])
+    since = time.time()
+    ended(5)
+    found = until(lambda: notice_of(E), 150, 2)
+    took = round(time.time() - since)
+    check("깊이 잠들어 있어도 1분 남짓 안에 알림", found and took < 90, [found, f"{took}초"])
+    rings("화면이 꺼져 있어도 세 번 이어서 울림", since)
+    shell("dumpsys deviceidle unforce")
+    wake_key()
+    time.sleep(2)
+
+
+def muted():
+    begin()
+    home()
+    time.sleep(2)
+    ways = (
+        ("방해 금지", "cmd notification set_dnd priority", "cmd notification set_dnd off"),
+        ("무음", "cmd audio set-ringer-mode SILENT", "cmd audio set-ringer-mode NORMAL"),
+        ("영화 보기", "settings put global theater_mode_on 1", "settings put global theater_mode_on 0"),
+    )
+    for name, on, off in ways:
+        working(5)
+        info(name, [shell(on)[-160:], shell("settings get global zen_mode; settings get global mode_ringer; settings get global theater_mode_on").split()])
+        time.sleep(1.5)
+        since = time.time()
+        ended(5)
+        tell("LOOK")
+        found = until(lambda: notice_of(E), 20, 1)
+        calm(f"{name}이면 안 울림", since)
+        check(f"{name}이어도 알림은 남음", found, notices())
+        shell(off)
+        time.sleep(1)
+    working(5)
+    since = time.time()
+    ended(5)
+    tell("LOOK")
+    rings("모두 풀면 다시 세 번 이어서 울림", since, wait=9)
+
+
+def resting():
+    begin(gym="mid")
+    home()
+    time.sleep(1)
+    front()
+    time.sleep(4)
+    press("레그프레스")
+    t = until(timer, 8, 0.2)
+    since = time.time()
+    ended(5)
+    tell("LOOK")
+    found = until(lambda: notice_of(E), 15, 1)
+    early = [r for r in rung(since) if r[2] > 3]
+    check("쉬는 시간을 재는 동안은 알림만 먼저 오고 안 울림", t and found and not early and time.time() < end_of(timer() or t), [t, found, early])
+    end = end_of(timer() or t)
+    time.sleep(max(0, end + 11 - time.time()))
+    got = [r for r in rung(since) if r[2] == 9]
+    check("쉬는 시간이 끝난 뒤에 이어서 울림", len(got) == 1 and 1.5 < since + got[0][0] - end < 7, [round(end - since, 1), rung(since)])
+
+
+def stretching():
+    begin()
+    home()
+    time.sleep(1)
+    shell(f"am start -W -n {ACTS} --es course light")
+    time.sleep(9)
+    since = time.time()
+    ended(5)
+    tell("LOOK")
+    found = until(lambda: notice_of(E), 15, 1)
+    time.sleep(6)
+    early = [r for r in rung(since) if r[2] == 9]
+    check("스트레칭을 하는 동안은 알림만 오고 안 울림", found and not early, [found, rung(since)[-5:]])
+    at = time.time()
+    tap(96, 60)
+    time.sleep(0.5)
+    tap(96, 98)
+    time.sleep(11)
+    shot("56_stretch_held")
+    got = [r for r in rung(since) if r[2] == 9]
+    check("멈추면 그때 울림", len(got) == 1 and 1.5 < since + got[0][0] - at < 8, [round(at - since, 1), rung(since)[-5:], texts()[:6]])
+
+
+def others_page():
+    begin("others")
+    check(P + "다른 일은 남은 수에 안 들어감", find("남은 6개"), texts())
+    n = scroll_to(OTHERS)
+    check(P + "내 일 아래에 한 칸으로 모임", n and "3개" in label(n), texts())
+    time.sleep(0.5)
+    shot(P + "70_card")
+    press_row(OTHERS)
+    time.sleep(1.3)
+    shot(P + "71_others")
+    seen = walk("71_others", 8)
+    check(P + "끝낸 다른 일이 다 보임", all(any(w in t for t in seen) for w in (F, G, H, "우리 회사 홈페이지", "수영 강습 예약", "동그라미를 누르면 지워져요")), seen)
+    to_top()
+    n = scroll_to(F + " 확인")
+    if n:
+        poke(*middle(n))
+    time.sleep(1.2)
+    check(P + "동그라미를 누르면 지워짐", n and not find(F), texts())
+    home()
+    time.sleep(13)
+    open_work()
+    time.sleep(3)
+    to_top()
+    n = scroll_to(OTHERS)
+    check(P + "다시 받아 와도 지운 그대로", n and "2개" in label(n), texts())
+    check(P + "서버의 일은 안 건드림", not posts(), posts())
+    press_row(OTHERS)
+    time.sleep(1.3)
+    check(P + "누르면 그 일이 열림", open_row(G), texts())
+    shot(P + "72_other")
+    seen = walk("72_other", 9)
+    check(P + "보고를 보고 확인하거나 답할 수 있음", all(t in seen for t in ("확인", "말로 답하기", "마저 시키기")) and any("원인은 찾았고" in t for t in seen), seen)
+    check(P + "스케줄이 아니니 순서 단추는 없음", not any(t in seen for t in ("완료", "먼저 하기", "나중에 하기", "내일로 미루기", "오늘로 옮기기")), seen)
+    to_top()
+    button("말로 답하기")
+    write("yes", "other")
+    check(P + "말한 것이 그 일로 감", until(lambda: [(p["id"], p["text"].lower()) for p in posts("order")] == [(LOOSE + 702, "yes")], 20, 0.5), posts())
+    shot(P + "73_other_said")
+    time.sleep(5)
+    to_top()
+    n = scroll_to(OTHERS)
+    check(P + "시킨 일은 빠짐", n and "1개" in label(n), texts())
+    press_row(OTHERS)
+    time.sleep(1.3)
+    hold(H)
+    shot(P + "74_other_read")
+    seen = walk("74_other_read", 9)
+    check(P + "꾹 누르면 보고와 본문을 끝까지", any("여기가 보고의 마지막 줄" in t for t in seen) and "확인" in seen, seen)
+    button("확인")
+    time.sleep(1.5)
+    seen = texts()
+    shot(P + "74_other_none")
+    check(P + "다 확인하면 그 일이 안 남음", not any(H in t for t in seen), seen)
+    back_swipe()
+    to_top()
+    check(P + "다 확인하면 칸도 사라짐", find("남은") and not scroll_to(OTHERS, 8), texts())
+
+
+def other_pill():
+    begin()
+    since = time.time()
+    ctl(work={"other": {"issue": 714, "title": "배송 안내 글 고치기", "project": 11}})
+    got = until(lambda: find("배송 안내 글"), 60, 0.2)
+    shot(P + "75_pill")
+    if got:
+        poke(*middle(got))
+    time.sleep(1.5)
+    seen = texts()
+    shot(P + "75_pill_open")
+    check(P + "목록 맨 위를 보고 있어도 다른 일이 끝난 것을 알려 줌", got, seen)
+    check(P + "그것을 누르면 그 일이 열림", "확인" in seen or any("배송 안내 글" in t for t in seen), seen)
+    rings(P + "보고 있어도 세 번 이어서 울림", since)
+
+
+def feel():
+    begin()
+    bottom("설정")
+    press_row("설정")
+    time.sleep(1)
+    since = time.time()
+    said = button("진동 확인")
+    time.sleep(1)
+    shot(P + "76_feel")
+    check(P + "진동 확인 단추가 있음", said, texts())
+    rings(P + "누르면 어떻게 울리는지 바로 느낌", since)
+    shell("cmd notification set_dnd priority")
+    time.sleep(1.5)
+    since = time.time()
+    button("진동 확인")
+    time.sleep(1.5)
+    shot(P + "77_mute")
+    check(P + "방해 금지면 안 울리는 까닭이 적힘", find("방해 금지나 무음이라 안 울려요") and not rung(since), [texts(), rung(since)])
+    shell("cmd notification set_dnd off")
 
 
 def dim():
@@ -794,7 +1132,7 @@ def dim():
         ctl(work={"id": 5, "end": "done"})
         tell("LOOK")
         found = until(lambda: notice_of(E), 30, 2)
-        check("어두운 채로 끝나도 알림이 남음", found and found["channel"] == "work_ended", notices())
+        check("어두운 채로 끝나도 알림이 남음", found and found["channel"] == "work_news", notices())
         time.sleep(6)
         shot("57_dim_ended")
     wake_key()
@@ -812,10 +1150,12 @@ def night():
     check("새벽 2시에도 어제 하루가 이어짐", any("남은 6개" in t for t in seen), seen)
     home()
     time.sleep(2)
-    ctl(work={"id": 5, "end": "done"})
+    since = time.time()
+    ended(5)
     tell("LOOK")
     found = until(lambda: notice_of(E), 30, 2)
-    check("새벽에는 진동 없는 알림", found and found["channel"] == "work_quiet", [found, notices()])
+    check("새벽에는 조용한 알림", found and found["channel"] == "work_quiet", [found, notices()])
+    calm("새벽에는 안 울림", since)
     info("새벽 확인 예약", alarm()[:300])
     clock_to("5:01")
     open_work()
@@ -938,15 +1278,20 @@ PARTS = {
     "a3": (states, due, empty),
     "a4": (trouble, tile, icons),
     "a5": (reading, reports),
+    "a6": (others_page, other_pill, feel),
     "b1": (first, look, back_and_forth, undo),
     "b2": (moves, side, hand_over),
     "b3": (states, due, empty, trouble, tile),
     "b5": (reading, reports),
+    "b6": (others_page, feel),
     "c1": (answer_from_notice, told_or_off, refused, killed),
     "c2": (offline, put_back, lost, night),
     "c3": (closed,),
     "c4": (dim,),
     "c5": (stays,),
+    "c6": (several, first_list, stumble),
+    "c7": (asleep,),
+    "c8": (muted, resting, stretching),
 }
 for part in PARTS[PART]:
     step(part)
