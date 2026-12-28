@@ -232,6 +232,12 @@ class WorkRepo private constructor(private val app: Context) {
         reading?.join()
     }
 
+    fun hush() {
+        ringing?.cancel()
+        if (SystemClock.elapsedRealtime() < ringEnds) WorkBuzz.stop(app)
+        ringEnds = 0
+    }
+
     fun tryOut(): Boolean {
         hush()
         ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rings)
@@ -542,12 +548,6 @@ class WorkRepo private constructor(private val app: Context) {
             }
             ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rounds)
         }
-    }
-
-    private fun hush() {
-        ringing?.cancel()
-        if (SystemClock.elapsedRealtime() < ringEnds) WorkBuzz.stop(app)
-        ringEnds = 0
     }
 
     private fun news(next: Pill) {
