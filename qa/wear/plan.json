@@ -7,36 +7,6 @@
   },
   {
    "size": 454,
-   "part": "work-a2",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-a3",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-a4",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-a5",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "work-b5",
-   "os": "w6"
-  },
-  {
-   "size": 480,
-   "part": "work-a5",
-   "os": "w6"
-  },
-  {
-   "size": 454,
    "part": "work-a6",
    "os": "w6"
   },
@@ -48,31 +18,6 @@
   {
    "size": 480,
    "part": "work-a6",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "work-b1",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "work-b2",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "work-b3",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-b1",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "work-b3",
    "os": "w6"
   },
   {
@@ -121,26 +66,6 @@
    "os": "w6"
   },
   {
-   "size": 480,
-   "part": "work-a4",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "life",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "timer",
-   "os": "w6"
-  },
-  {
    "size": 384,
    "part": "work-a1",
    "os": "w5"
@@ -159,21 +84,6 @@
    "size": 384,
    "part": "work-c4",
    "os": "w5"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w5"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w4"
-  },
-  {
-   "size": 454,
-   "part": "timer",
-   "os": "w3"
   }
  ],
  "release": [
