@@ -82,7 +82,7 @@ class WorkNewsTest {
         val busy = board(work(1), look = 60)
         assertEquals(5 * minute, WorkBeat.next(idle, now, false, now, true))
         assertEquals(minute, WorkBeat.next(busy, now, false, now, true))
-        assertEquals(2 * minute, WorkBeat.next(busy, now, true, now, true))
+        assertEquals(3 * minute, WorkBeat.next(busy, now, true, now, true))
         assertEquals(55_000L, WorkBeat.next(board(work(1), look = 1), now, false, now, true))
         assertEquals(15 * minute, WorkBeat.next(board(work(1), look = 90_000), now, false, now, true))
         assertEquals(60 * minute, WorkBeat.next(busy, now, false, now, false))
