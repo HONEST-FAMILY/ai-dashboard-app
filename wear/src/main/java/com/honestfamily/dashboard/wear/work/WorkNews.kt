@@ -8,7 +8,7 @@ object WorkNews {
 
     fun mark(item: WorkItem): Long? {
         val ai = item.ai ?: return null
-        if (ai.busy || !ai.open || item.closed) return null
+        if (ai.busy || !ai.open) return null
         return ai.run ?: ai.until?.let { -it }
     }
 

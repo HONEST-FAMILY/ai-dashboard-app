@@ -24,10 +24,7 @@ class WorkReceiver : BroadcastReceiver() {
                         DONE -> repo.done(id)
                         ORDER -> if (!text.isNullOrEmpty()) repo.order(id, text)
                     }
-                    if (id != 0L) {
-                        WorkNotices.clear(app, id)
-                        repo.hush(waiting = false)
-                    }
+                    if (id != 0L) WorkNotices.clear(app, id)
                     if (intent.action == LOOK) repo.check() else repo.sync(false)
                 }
             } finally {

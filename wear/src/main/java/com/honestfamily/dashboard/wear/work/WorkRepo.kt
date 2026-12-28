@@ -60,7 +60,6 @@ class WorkRepo private constructor(private val app: Context) {
     private var reading: Job? = null
     private var ringing: Job? = null
     private var ringEnds = 0L
-    private var toldAt = -SELF_MS
     private var missed = 0
     private val wanted = mutableSetOf<Long>()
 
@@ -115,7 +114,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     fun show(seen: Boolean = true) {
         visible = true
-        if (seen && SystemClock.elapsedRealtime() - toldAt > SELF_MS) {
+        if (seen) {
             WorkNotices.clear(app)
             hush()
         }
@@ -233,8 +232,8 @@ class WorkRepo private constructor(private val app: Context) {
         reading?.join()
     }
 
-    fun hush(waiting: Boolean = true) {
-        if (waiting) ringing?.cancel()
+    fun hush() {
+        ringing?.cancel()
         if (SystemClock.elapsedRealtime() < ringEnds) WorkBuzz.stop(app)
         ringEnds = 0
     }
@@ -532,7 +531,6 @@ class WorkRepo private constructor(private val app: Context) {
             news(Pill("${WorkText.ended(first.ai!!).text}\n${WorkText.named(first.project, first.title)}", item = first.id))
         } else {
             WorkNotices.ended(app, news, quiet)
-            toldAt = SystemClock.elapsedRealtime()
         }
         if (!quiet) ring(rings)
         return true
@@ -543,14 +541,11 @@ class WorkRepo private constructor(private val app: Context) {
         ringing = scope.launch {
             val rest = WorkoutRepo.live?.timer
             val stretch = StretchRepo.live?.run
-            var waited = false
             while (rest?.value != null || stretch?.value?.held == false) {
-                waited = true
                 rest?.first { it == null }
                 stretch?.first { it?.held != false }
                 delay(GAP_MS)
             }
-            if (waited && !WorkNotices.shown(app)) return@launch
             ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rounds)
         }
     }
@@ -605,7 +600,6 @@ class WorkRepo private constructor(private val app: Context) {
         private const val CHECK_MS = 7_500L
         private const val AGAIN_MS = 700L
         private const val GAP_MS = 2_500L
-        private const val SELF_MS = 2_000L
         private const val RINGS = 3
         private const val MOST_RINGS = 5
         const val PILL_MS = 4_500L

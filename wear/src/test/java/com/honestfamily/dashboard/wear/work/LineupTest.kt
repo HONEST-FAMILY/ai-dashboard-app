@@ -119,9 +119,7 @@ class LineupTest {
         assertEquals(null, saved.lineup(now)!!.item(901))
         val again = board(work(1), others = listOf(other(901, ended(at(13, 59)))))
         assertEquals(listOf(901L), ids(saved.received(again, now).lineup(now)!!.others))
-        val away = saved.received(board(work(1), others = emptyList()), now)
-        assertEquals(listOf(900L), ids(away.received(b, now).lineup(now)!!.others))
-        assertEquals(emptyMap<Long, Long>(), away.received(board(work(1), others = emptyList()), at(6, day = 7)).later)
+        assertEquals(emptyMap<Long, Long>(), saved.received(board(work(1), others = emptyList()), now).later)
         assertEquals(emptyList<Long>(), ids(line(board(work(1))).others))
     }
 

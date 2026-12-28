@@ -36,7 +36,6 @@ class WorkNewsTest {
             work(2, ai = ended(at(13, 50), open = false)),
             work(3, ai = ended(at(13, 50))),
             work(4, ai = Ai(Ai.STUCK, null, until = at(13, 59), open = true)),
-            work(5, ai = ended(at(13, 55)), closed = true),
         )
         assertEquals(listOf(4L, 3L), ids(WorkNews.of(b, b, emptySet(), now)))
         assertTrue(WorkNews.heard(b, emptySet()).contains(-at(13, 59)))
