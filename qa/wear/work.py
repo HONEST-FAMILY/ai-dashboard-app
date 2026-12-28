@@ -720,7 +720,7 @@ def notice_of(text):
 
 def unfold(word):
     press("AI가 다 했어요")
-    for _ in range(4):
+    for _ in range(8):
         time.sleep(1.5)
         seen = texts()
         if word in seen:
@@ -1058,6 +1058,63 @@ def stretching():
     check("멈추면 그때 울림", len(got) == 1 and 1.5 < since + got[0][0] - at < 8, [round(at - since, 1), rung(since)[-5:], texts()[:6]])
 
 
+def answered():
+    begin()
+    home()
+    time.sleep(2)
+    since = time.time()
+    ended(5)
+    tell("LOOK")
+    tell("DONE", "--el item 5")
+    time.sleep(7)
+    got = rung(since)
+    check("울릴 때 알림에서 답하면 바로 멈춤", len(got) == 1 and got[0][1] < 5000 and "cancel" in got[0][3], got)
+    begin()
+    home()
+    time.sleep(1)
+    shell(f"am start -W -n {ACTS} --es course light")
+    time.sleep(9)
+    since = time.time()
+    ended(5)
+    tell("LOOK")
+    found = until(lambda: notice_of(E), 15, 1)
+    tell("DONE", "--el item 5")
+    gone = until(lambda: not notice_of(E), 10, 1)
+    tap(96, 60)
+    time.sleep(0.5)
+    tap(96, 98)
+    time.sleep(10)
+    late = [r for r in rung(since) if r[2] == 9]
+    check("스트레칭 중에 알림에서 답했으면 끝나고 안 울림", found and gone and not late, [found, gone, rung(since)[-5:]])
+    shot("57_stretch_answered")
+
+
+def lit():
+    dream(False)
+    begin()
+    time.sleep(1)
+    sleep_key()
+    time.sleep(4)
+    before = [awake(), top()]
+    since = time.time()
+    ended(5)
+    shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.LOOK; input keyevent 224", 40)
+    after = [awake(), top(), bool(notice_of(E))]
+    shot("58_lit")
+    check("꺼진 화면이 알림에 켜지면 업무가 앞에 나옴", before[0] != "Awake" and after[:2] == ["Awake", "WatchActivity"], [before, after])
+    rings("그래도 울림은 끊기지 않고 세 번 이어짐", since)
+    since = time.time()
+    ended(2)
+    sleep_key()
+    time.sleep(3)
+    tell("LOOK")
+    time.sleep(3.5)
+    wake_key()
+    time.sleep(5)
+    got = rung(since)
+    check("울림을 느끼고 손목을 들면 업무가 보이며 멈춤", len(got) == 1 and 2000 < got[0][1] < 5700 and "cancel" in got[0][3], [got, awake(), top()])
+
+
 def others_page():
     begin("others")
     check(P + "다른 일은 남은 수에 안 들어감", find("남은 6개"), texts())
@@ -1339,6 +1396,7 @@ PARTS = {
     "c6": (several, first_list, stumble),
     "c7": (asleep,),
     "c8": (muted, resting, stretching),
+    "c9": (answered, lit),
 }
 for part in PARTS[PART]:
     step(part)

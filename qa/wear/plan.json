@@ -111,6 +111,11 @@
    "os": "w6"
   },
   {
+   "size": 454,
+   "part": "work-c9",
+   "os": "w6"
+  },
+  {
    "size": 480,
    "part": "work-a1",
    "os": "w6"
@@ -123,6 +128,11 @@
   {
    "size": 454,
    "part": "timer",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "life",
    "os": "w6"
   },
   {
