@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -108,6 +109,11 @@ class WatchActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         repo.hide()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) repo.hush()
+        return super.dispatchTouchEvent(event)
     }
 
     private fun wake() {
