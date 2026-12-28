@@ -1140,7 +1140,7 @@ def feel():
     button("진동 확인")
     time.sleep(1.5)
     shot(P + "77_mute")
-    check(P + "방해 금지면 안 울리는 까닭이 적힘", find("방해 금지나 무음이라 안 울려요") and not rung(since), [texts(), rung(since)])
+    check(P + "방해 금지면 안 울리는 까닭이 적힘", find("무음이나 방해 금지예요") and not rung(since), [texts(), rung(since)])
     shell("cmd notification set_dnd off")
 
 
