@@ -1186,7 +1186,9 @@ def other_pill():
     shot(P + "75_pill_open")
     check(P + "목록 맨 위를 보고 있어도 다른 일이 끝난 것을 알려 줌", got, seen)
     check(P + "그것을 누르면 그 일이 열림", "확인" in seen or any("배송 안내 글" in t for t in seen), seen)
-    rings(P + "보고 있어도 세 번 이어서 울림", since)
+    time.sleep(5)
+    rang = rung(since)
+    check(P + "보고 있어도 울리고, 그것을 누르면 멈춤", len(rang) == 1 and rang[0][2] == 9 and "cancel" in rang[0][3], rang)
 
 
 def feel():
