@@ -718,6 +718,17 @@ def notice_of(text):
     return next((n for n in notices() if text in n["title"]), None)
 
 
+def unfold(word):
+    press("AI가 다 했어요")
+    for _ in range(4):
+        time.sleep(1.5)
+        seen = texts()
+        if word in seen:
+            break
+        swipe(96, 140, 96, 90, 500)
+    return seen
+
+
 def tell(action, extra=""):
     return shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.{action} {extra}", 40)
 
@@ -759,11 +770,10 @@ def closed():
     shot("51_notice_tray")
     seen = texts()
     info("알림 창", seen)
-    if "완료" not in seen and press("AI가 다 했어요"):
-        time.sleep(2)
+    if "완료" not in seen:
+        seen = unfold("완료")
         shot("51_notice_open")
-        seen = texts()
-    if check("알림에서 완료와 말하기가 바로 보임", "완료" in seen and any("Voice" in t or "음성" in t for t in seen), seen):
+    if check("알림을 펼치면 완료와 말하기가 있음", "완료" in seen and any("Voice" in t or "음성" in t for t in seen), seen):
         press("Keyboard input" if "Keyboard input" in seen else "키보드 입력")
         write("check", "notice")
         shot("52_notice_said")
@@ -906,10 +916,9 @@ def first_list():
     time.sleep(2)
     shot("55_other_tray")
     seen = texts()
-    if "확인" not in seen and press("AI가 다 했어요"):
-        time.sleep(2)
+    if "확인" not in seen:
+        seen = unfold("확인")
         shot("55_other_open")
-        seen = texts()
     check("알림 단추는 완료가 아니라 확인", "확인" in seen and "완료" not in seen, seen)
     home()
     tell("DONE", f"--el item {LOOSE + 713}")
