@@ -27,6 +27,9 @@ data class WorkSaved(
     fun takenBack(key: String, before: WorkSaved): WorkSaved? =
         box.without(key)?.let { copy(box = it, pins = before.pins, later = before.later) }
 
+    fun checked(id: Long, at: Long): WorkSaved =
+        copy(later = view?.item(id)?.ai?.until?.let { later + (id to it) } ?: later, actedAt = at)
+
     fun placed(op: WorkOp, today: String): WorkSaved {
         val until = view?.items?.find { it.id == op.id }?.ai?.until
         return copy(
@@ -42,12 +45,12 @@ data class WorkSaved(
     fun added(op: WorkOp): WorkSaved = copy(box = box.add(op), actedAt = op.at)
 
     fun received(fresh: WorkBoard, at: Long): WorkSaved {
-        val ids = fresh.items.map { it.id }.toSet()
+        val ids = fresh.all.map { it.id }.toSet()
         return copy(
             board = fresh,
             fetchedAt = at,
             pins = Lineup.held(fresh.with(box.ops), pins, later, at),
-            later = later.filterKeys { it in ids },
+            later = later.filter { (id, until) -> id in ids || at - until < Lineup.FRESH_MS },
         )
     }
 

@@ -58,17 +58,17 @@ object WatchApi {
         }
     }
 
-    fun get(path: String, token: String): Reply = call("GET", path, token, null)
+    fun get(path: String, token: String, quick: Boolean = false): Reply = call("GET", path, token, null, quick)
 
     fun post(path: String, token: String, body: JSONObject): Reply = call("POST", path, token, body)
 
-    private fun call(method: String, path: String, token: String, body: JSONObject?): Reply {
+    private fun call(method: String, path: String, token: String, body: JSONObject?, quick: Boolean = false): Reply {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(BASE_API + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 8000
-                readTimeout = 15000
+                connectTimeout = if (quick) 2500 else 8000
+                readTimeout = if (quick) 5000 else 15000
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Accept", "application/json")
                 if (body != null) {

@@ -103,7 +103,7 @@ fun WorkBoard.with(op: WorkOp): WorkBoard = when (op.type) {
     }
     WorkOp.ORDER -> change(op.id) { item ->
         if (item.ai?.moving == true) item else item.copy(ai = Ai(Ai.SENT, from = op.at), closed = false)
-    }
+    }.copy(others = others?.filterNot { it.id == op.id })
     WorkOp.ADD -> if (op.text == null || items.any { it.id == op.id }) this else {
         val date = op.date ?: day
         copy(items = items + WorkItem(op.id, op.text, date = date, position = spot(date, false)))

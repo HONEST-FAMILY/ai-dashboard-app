@@ -78,6 +78,15 @@ class FullTextTest {
     }
 
     @Test
+    fun readsOtherJobsAheadToo() {
+        val board = board(work(1, rev = "a"), others = listOf(other(900, ended(at(13))).copy(rev = "b")))
+        assertEquals(listOf(900L, 1L), WorkTexts().missing(board, setOf(900)))
+        val kept = WorkTexts().with(listOf(FullText(900, "b", "글", null, null, false), FullText(7, "x", "글", null, null, false)), board)
+        assertEquals(setOf(900L), kept.all.keys)
+        assertEquals(listOf(1L), kept.missing(board, emptySet()))
+    }
+
+    @Test
     fun keepsTheProjectOfFinishedWork() {
         val op = WorkOp("k", at(14), WorkOp.DONE, 1)
         val board = board(work(1, rev = "a"))

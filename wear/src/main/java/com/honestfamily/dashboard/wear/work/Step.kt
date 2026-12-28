@@ -2,6 +2,7 @@ package com.honestfamily.dashboard.wear.work
 
 enum class Step(val label: String, val words: String? = null) {
     DONE("완료"),
+    CHECK("확인"),
     SPEAK("말로 시키기"),
     ANSWER("말로 답하기"),
     MORE("말로 더 시키기"),
@@ -12,7 +13,9 @@ enum class Step(val label: String, val words: String? = null) {
     PHONE("폰에서 보기");
 
     companion object {
-        fun of(item: WorkItem, here: Boolean): List<Step> {
+        fun of(item: WorkItem, here: Boolean): List<Step> = steps(item, here || item.loose).map { if (item.loose && it == DONE) CHECK else it }
+
+        private fun steps(item: WorkItem, here: Boolean): List<Step> {
             val ai = item.ai
             if (ai?.busy == true) return listOf(MORE, DONE)
             if (ai?.open != true) return listOfNotNull(TODAY.takeIf { !here }, DONE, if (item.issue != null) SPEAK else HAND)

@@ -1,17 +1,19 @@
 package com.honestfamily.dashboard.wear.work
 
 import android.annotation.SuppressLint
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import com.honestfamily.dashboard.wear.TokenListenerService
 import com.honestfamily.dashboard.wear.WatchApi
 import com.honestfamily.dashboard.wear.WatchPairing
 import com.honestfamily.dashboard.wear.WatchStore
+import com.honestfamily.dashboard.wear.stretch.StretchRepo
 import com.honestfamily.dashboard.wear.workout.TileFace
+import com.honestfamily.dashboard.wear.workout.WorkoutRepo
 import com.honestfamily.dashboard.wear.workout.text
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +58,10 @@ class WorkRepo private constructor(private val app: Context) {
     private var tileFace: TileFace? = null
     private var tileJob: Job? = null
     private var reading: Job? = null
+    private var ringing: Job? = null
+    private var ringEnds = 0L
+    private var toldAt = -SELF_MS
+    private var missed = 0
     private val wanted = mutableSetOf<Long>()
 
     private val homeState = MutableStateFlow<WorkHome>(WorkHome.Loading)
@@ -73,6 +80,8 @@ class WorkRepo private constructor(private val app: Context) {
 
     var visible = false
         private set
+
+    val behind: Boolean get() = WorkBeat.lost(missed)
 
     private enum class Trouble { OFFLINE, SERVER }
 
@@ -106,7 +115,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     fun show(seen: Boolean = true) {
         visible = true
-        if (seen) WorkNotices.clear(app)
+        if (seen && SystemClock.elapsedRealtime() - toldAt > SELF_MS) opened()
         looking?.cancel()
         looking = scope.launch {
             ready.await()
@@ -146,7 +155,7 @@ class WorkRepo private constructor(private val app: Context) {
         fill()
     }
 
-    fun done(id: Long): Boolean = act(WorkOp.DONE, id, "완료했어요") { saved, op -> saved.done(op) }
+    fun done(id: Long): Boolean = if (saved.view?.item(id)?.loose == true) checked(id) else act(WorkOp.DONE, id, "완료했어요") { saved, op -> saved.done(op) }
 
     fun place(id: Long, date: String, first: Boolean, word: String): Boolean =
         act(WorkOp.PLACE, id, word, date = date, first = first) { saved, op -> saved.placed(op, WorkDay.of(op.at)) }
@@ -213,14 +222,42 @@ class WorkRepo private constructor(private val app: Context) {
         return withContext(Dispatchers.Main) { wire.withLock { pass(fetch) } || signedOut }
     }
 
+    suspend fun check() {
+        if (visible) return
+        val end = SystemClock.elapsedRealtime() + CHECK_MS
+        missed++
+        while (!sync(true) && SystemClock.elapsedRealtime() < end) delay(AGAIN_MS)
+        reading?.join()
+    }
+
+    fun opened() {
+        toldAt = -SELF_MS
+        WorkNotices.clear(app)
+        hush()
+    }
+
+    fun hush(waiting: Boolean = true) {
+        if (waiting) ringing?.cancel()
+        if (SystemClock.elapsedRealtime() < ringEnds) WorkBuzz.stop(app)
+        ringEnds = 0
+    }
+
+    fun tryOut(): Boolean {
+        hush()
+        ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rings)
+        return !WorkBuzz.silent(app)
+    }
+
     fun arm() {
         if (saved.board == null) return
         val now = System.currentTimeMillis()
         val notices = prefs.options.value.notice && WorkNotices.allowed(app) && !signedOut
-        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices, bucket()))
+        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices, missed))
     }
 
     private val moving: Boolean get() = saved.view?.items?.any { it.ai?.moving == true } == true
+
+    private val rings: Int get() = (saved.board?.rings ?: RINGS).coerceIn(1, MOST_RINGS)
 
     private fun old(limit: Long): Boolean = System.currentTimeMillis() - saved.fetchedAt !in 0 until limit
 
@@ -234,9 +271,15 @@ class WorkRepo private constructor(private val app: Context) {
         project: Long? = null,
         keep: (WorkSaved, WorkOp) -> WorkSaved,
     ): Boolean {
-        val item = saved.view?.items?.find { it.id == id }
+        val item = saved.view?.item(id)
         if (item == null || item.waiting) return false
         put(WorkOp(newKey(), System.currentTimeMillis(), type, id, date, first, text, project), word, keep)
+        return true
+    }
+
+    private fun checked(id: Long): Boolean {
+        clearPill()
+        update(saved.checked(id, System.currentTimeMillis()))
         return true
     }
 
@@ -345,7 +388,7 @@ class WorkRepo private constructor(private val app: Context) {
         publish()
         if (ok) fill()
         if (!ok && !signedOut) {
-            if (!saved.box.empty) WorkSend.send(app)
+            if (!saved.box.empty || behind) WorkSend.send(app)
             later()
         }
         arm()
@@ -422,7 +465,7 @@ class WorkRepo private constructor(private val app: Context) {
                 val key = token ?: WatchStore.token(app)
                 if (ids.isEmpty() || key == null || signedOut) break
                 asked += ids
-                val reply = withContext(Dispatchers.IO) { WatchApi.get(TEXTS + ids.joinToString("&") { "ids[]=$it" }, key) }
+                val reply = withContext(Dispatchers.IO) { WatchApi.get(TEXTS + ids.joinToString("&") { "ids[]=$it" }, key, quick = !visible) }
                 if (!reply.ok) {
                     textState.value = textState.value.copy(failed = true)
                     break
@@ -434,13 +477,16 @@ class WorkRepo private constructor(private val app: Context) {
     }
 
     private fun name(id: Long): String =
-        saved.board?.items?.find { it.id == id }?.let { WorkText.named(it.project, it.title) }
+        saved.board?.item(id)?.let { WorkText.named(it.project, it.title) }
             ?: saved.view?.done?.find { it.id == id }?.let { WorkText.named(it.project, it.title) }
             ?: "업무"
 
     private fun complain(id: Long, title: String, why: String) {
         lostState.value = lostState.value.filter { it.title != title } + Lost(title, why)
-        if (!visible) WorkNotices.lost(app, id, title, why, WorkNews.quiet(System.currentTimeMillis(), saved.lastAct))
+        if (visible) return
+        val quiet = WorkNews.quiet(System.currentTimeMillis(), saved.lastAct)
+        WorkNotices.lost(app, id, title, why, quiet)
+        if (!quiet) ring(1)
     }
 
     private fun refused(code: Int): Boolean = code == 400 || code == 403 || code == 404 || code == 409 || code == 413 || code == 422
@@ -461,7 +507,7 @@ class WorkRepo private constructor(private val app: Context) {
         publish()
         val at = System.currentTimeMillis()
         val reply = try {
-            withContext(Dispatchers.IO) { WatchApi.get(PATH, key) }
+            withContext(Dispatchers.IO) { WatchApi.get(PATH, key, quick = !visible) }
         } finally {
             fetching = false
         }
@@ -471,25 +517,45 @@ class WorkRepo private constructor(private val app: Context) {
             return false
         }
         trouble = null
+        missed = 0
         return true
     }
 
     private fun keep(data: JSONObject, at: Long): Boolean {
         val fresh = WorkBoard.of(data) ?: return false
         disk.board(fresh, at)
-        val ended = WorkNews.of(fresh, saved.heard, at)
+        val ended = WorkNews.of(fresh, saved.board, saved.heard, at)
         update(saved.received(fresh, at).copy(heard = WorkNews.heard(fresh, saved.heard)))
-        WorkNotices.keep(app, fresh.items.filter { WorkNews.mark(it) != null }.map { it.id }.toSet())
-        val news = ended.filter { item -> saved.view?.items?.any { it.id == item.id && it.ai?.busy != true } == true }
+        WorkNotices.keep(app, fresh.all.filter { WorkNews.mark(it) != null }.map { it.id }.toSet())
+        val news = ended.filter { saved.view?.item(it.id)?.ai?.busy == false }
         if (news.isEmpty() || !prefs.options.value.notice) return true
+        val quiet = !visible && WorkNews.quiet(at, saved.lastAct)
         if (visible) {
-            if (news.any { it.ai?.told != true }) WorkBuzz.news(app)
             val first = news.first()
             news(Pill("${WorkText.ended(first.ai!!).text}\n${WorkText.named(first.project, first.title)}", item = first.id))
         } else {
-            WorkNotices.ended(app, news, WorkNews.quiet(at, saved.lastAct))
+            WorkNotices.ended(app, news, quiet)
+            toldAt = SystemClock.elapsedRealtime()
         }
+        if (!quiet) ring(rings)
         return true
+    }
+
+    private fun ring(rounds: Int) {
+        ringing?.cancel()
+        ringing = scope.launch {
+            val rest = WorkoutRepo.live?.timer
+            val stretch = StretchRepo.live?.run
+            var waited = false
+            while (rest?.value != null || stretch?.value?.held == false) {
+                waited = true
+                rest?.first { it == null }
+                stretch?.first { it?.held != false }
+                delay(GAP_MS)
+            }
+            if (waited && !WorkNotices.shown(app)) return@launch
+            ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rounds)
+        }
     }
 
     private fun news(next: Pill) {
@@ -511,7 +577,7 @@ class WorkRepo private constructor(private val app: Context) {
                     override fun onAvailable(network: Network) {
                         scope.launch(Dispatchers.Main) {
                             delay(400)
-                            if (!saved.box.empty || (visible && trouble != null)) kick(visible)
+                            if (!saved.box.empty || missed > 0 || (visible && trouble != null)) kick(visible || missed > 0)
                         }
                     }
                 })
@@ -524,12 +590,6 @@ class WorkRepo private constructor(private val app: Context) {
         manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
     } catch (e: Exception) {
         false
-    }
-
-    private fun bucket(): Int = try {
-        app.getSystemService(UsageStatsManager::class.java).appStandbyBucket
-    } catch (e: Exception) {
-        WorkBeat.OFTEN
     }
 
     private fun newKey(): String = UUID.randomUUID().toString()
@@ -545,6 +605,12 @@ class WorkRepo private constructor(private val app: Context) {
         private const val LOOK_MS = 10_000L
         private const val RETRY_MS = 25_000L
         private const val TILE_MS = 1_500L
+        private const val CHECK_MS = 7_500L
+        private const val AGAIN_MS = 700L
+        private const val GAP_MS = 2_500L
+        private const val SELF_MS = 2_000L
+        private const val RINGS = 3
+        private const val MOST_RINGS = 5
         const val PILL_MS = 4_500L
         private const val LEAVE_MS = 400L
 
