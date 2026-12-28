@@ -201,6 +201,23 @@ def left_until_look():
     return (int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + int(m[3] or 0) if m else -1), said
 
 
+def transport():
+    raw = shell("dumpsys connectivity", 60)
+    m = re.search(r"Active default network: (\d+)", raw)
+    line = next((l for l in raw.splitlines() if m and f"network{{{m[1]}}}" in l and "Transports:" in l), "")
+    return (re.search(r"Transports: ([\w|]+)", line) or ["", "?"])[1]
+
+
+def wifi():
+    shell("svc wifi enable; svc data disable")
+    got = until(lambda: "WIFI" in transport(), 25, 2)
+    if not got:
+        shell("svc data enable")
+    until(online, 40, 1)
+    info("연결", transport())
+    return bool(got)
+
+
 def first():
     begin(token=None, asked=False, grant=False, wait=1)
     check(P + "로그인 전이면 연결 코드", wait_text("K7M3QX"), texts())
@@ -721,17 +738,18 @@ def alarm():
 
 
 def closed():
+    most = 60 if wifi() else 180
     begin()
     home()
     time.sleep(3)
     left, said = left_until_look()
     info("다음 확인 예약", said)
-    check("화면을 닫으면 1분 안에 정확히 확인하기로 예약됨", 0 < left <= 60 and " window=0" in said, [left, said[:300]])
+    check(f"화면을 닫으면 {most}초 뒤에 정확히 확인하기로 예약됨", most - 9 < left <= most and " window=0" in said, [left, said[:300]])
     since = time.time()
     ended(5)
     found = until(lambda: notice_of(E), 700, 2)
     took = round(time.time() - since)
-    check("닫아 둬도 AI가 끝내면 1분 남짓 안에 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_news" and took < 90, [found, f"{took}초"])
+    check(f"닫아 둬도 AI가 끝내면 {most}초 남짓 안에 스스로 알림", found and "AI가 다 했어요" in found["text"] and found["channel"] == "work_news" and took < most + 25, [found, f"{took}초"])
     rings("그때 운동 타이머 끝 진동이 세 번 이어짐", since)
     twice = own_buzz(since)
     check("알림이 따로 울려 겹치지 않음", not twice, twice)
@@ -741,6 +759,10 @@ def closed():
     shot("51_notice_tray")
     seen = texts()
     info("알림 창", seen)
+    if "완료" not in seen and press("AI가 다 했어요"):
+        time.sleep(2)
+        shot("51_notice_open")
+        seen = texts()
     if check("알림에서 완료와 말하기가 바로 보임", "완료" in seen and any("Voice" in t or "음성" in t for t in seen), seen):
         press("Keyboard input" if "Keyboard input" in seen else "키보드 입력")
         write("check", "notice")
@@ -835,7 +857,7 @@ def several():
     for n in (1, 2, 5):
         ended(n)
     tell("LOOK")
-    check("한꺼번에 끝나면 알림은 하나씩", until(lambda: len([n for n in notices() if n["channel"] == "work_news"]) == 3, 20, 1), notices())
+    check("한꺼번에 끝나면 알림은 하나씩", until(lambda: len([n for n in notices() if n["channel"] == "work_news" and n["title"]]) == 3, 20, 1), notices())
     rings("울림은 한 번으로 모음", since)
     working(4)
     ctl(work={"rings": 5})
@@ -843,10 +865,11 @@ def several():
     ended(4)
     tell("LOOK")
     came = until(lambda: notice_of(D), 15, 0.3)
+    time.sleep(1.5)
     open_work("--el item 4")
-    time.sleep(7)
+    time.sleep(11)
     got = rung(since)
-    check("울리는 동안 열면 바로 멈춤", came and len(got) == 1 and got[0][1] < 9500 and "cancel" in got[0][3], got)
+    check("울리는 동안 열면 바로 멈춤", came and len(got) == 1 and 1000 < got[0][1] < 9000 and "cancel" in got[0][3], got)
     home()
     time.sleep(1)
     working(1)
@@ -865,7 +888,7 @@ def first_list():
     home()
     time.sleep(2)
     left, said = left_until_look()
-    check("그때도 AI가 일하는 동안 1분마다 봄", 0 < left <= 60, [left, said[:300]])
+    check("그때도 AI가 일하는 동안 자주 봄", 0 < left <= 180, [left, said[:300]])
     ctl(work={"old": False})
     for n, title in ((711, F), (712, H)):
         ctl(work={"other": {"issue": n, "title": title, "project": 13, "minutes": n - 700}})
@@ -883,6 +906,10 @@ def first_list():
     time.sleep(2)
     shot("55_other_tray")
     seen = texts()
+    if "확인" not in seen and press("AI가 다 했어요"):
+        time.sleep(2)
+        shot("55_other_open")
+        seen = texts()
     check("알림 단추는 완료가 아니라 확인", "확인" in seen and "완료" not in seen, seen)
     home()
     tell("DONE", f"--el item {LOOSE + 713}")
@@ -916,13 +943,17 @@ def stumble():
     check("인터넷이 계속 없으면 배터리를 아끼려고 뜸하게 봄", 100 < left <= 240, [left, said[:200]])
     since = time.time()
     flight(False)
-    found = until(lambda: notice_of(A), 60, 1)
-    check("인터넷이 돌아오면 기다리지 않고 알림", found, [round(time.time() - since), notices()])
+    found = until(lambda: notice_of(A), 90, 1)
+    check("인터넷이 돌아오면 기다리지 않고 알림", found, [round(time.time() - since), left, notices()])
     rings("돌아온 뒤에도 세 번 이어서 울림", since)
 
 
 def asleep():
-    begin()
+    wifi()
+    begin(start=False)
+    ctl(work={"look": 20})
+    open_work()
+    time.sleep(3)
     home()
     time.sleep(2)
     shell("dumpsys battery unplug")

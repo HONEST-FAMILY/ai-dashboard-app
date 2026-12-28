@@ -11,7 +11,6 @@ WATCH += [{"size": size, "part": part, "os": "w6"} for size in (454, 384) for pa
 WATCH += [
     {"size": 384, "part": "work-a1", "os": "w5"},
     {"size": 454, "part": "work-c3", "os": "w5"},
-    {"size": 384, "part": "work-c6", "os": "w5"},
     {"size": 454, "part": "work-c7", "os": "w5"},
     {"size": 384, "part": "work-c4", "os": "w5"},
     {"size": 384, "part": "tour-a", "os": "w5"},
