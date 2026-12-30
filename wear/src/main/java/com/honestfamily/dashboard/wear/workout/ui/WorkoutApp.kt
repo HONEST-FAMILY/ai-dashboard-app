@@ -209,7 +209,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         }
         is Home.Pair -> PairPage(home.code, home.failed) { repo.retry() }
         is Home.Trouble -> if (home.offline) {
-            OfflinePage(link.apart, home.busy) { repo.retry() }
+            OfflinePage(link.gap, home.busy) { repo.retry() }
         } else {
             MessagePage("운동을 못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
         }

@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON('["main","rest"]') }}
+        part: ${{ fromJSON('["main","rest","old","slim"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -105,7 +105,7 @@ jobs:
           OUT: ${{ github.workspace }}/out/
           SERIAL: emulator-5556
           GRPC: 127.0.0.1:8581
-          APK: apk/wear-debug.apk
+          APK: apk/wear-${{ matrix.part == 'slim' && 'release' || 'debug' }}.apk
         run: PYTHONPATH=qa/wear:qa/pair python3 qa/pair/pair.py ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()

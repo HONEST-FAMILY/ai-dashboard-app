@@ -8,6 +8,7 @@ import android.net.Network
 import android.os.SystemClock
 import android.util.Log
 import com.honestfamily.dashboard.wear.BuildConfig
+import com.honestfamily.dashboard.wear.Gap
 import com.honestfamily.dashboard.wear.PhoneLine
 import com.honestfamily.dashboard.wear.TokenListenerService
 import com.honestfamily.dashboard.wear.WatchApi
@@ -44,7 +45,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private var signedOut = false
     private var pairFailed = false
     private var trouble: Trouble? = null
-    private var apart = false
+    private var gap = Gap.INTERNET
     private var fetching = false
     private var fetchedAt = 0L
     private var job: Job? = null
@@ -335,7 +336,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         linkState.value = Link(
             waiting = saved.outbox.waiting,
             offline = trouble == Trouble.OFFLINE,
-            apart = apart,
+            gap = gap,
             signedOut = signedOut,
             busy = fetching,
         )
@@ -403,7 +404,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private suspend fun pass(fetch: Boolean, quick: Boolean = false): Boolean {
         if (fetch) owed = true
         val ok = travel(fetch, quick)
-        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { PhoneLine.apart() }
+        if (visible && trouble == Trouble.OFFLINE) gap = withContext(Dispatchers.IO) { PhoneLine.gap() }
         publish()
         if (!ok && !signedOut) {
             if (!saved.outbox.empty) WorkoutWork.send(app)

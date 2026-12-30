@@ -26,6 +26,12 @@ def brief(rows):
     return [(r["m"], r["p"][:40], r.get("code"), "폰" if by_phone(r) else "직접") for r in rows][:8]
 
 
+def valid():
+    began = time.time()
+    until(lambda: any("VALIDATED" in l for l in shell("dumpsys connectivity | grep 'NetworkAgentInfo{'").splitlines()), 60, 1)
+    return round(time.time() - began, 1)
+
+
 def look():
     return shell(f"run-as {PKG} am broadcast --user 0 -n {RECEIVER} -a com.honestfamily.dashboard.work.LOOK", 40)
 
@@ -54,7 +60,7 @@ def begin(gym="rest", work=True):
     put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True}))
     put_file("shared_prefs/hf_workout.xml", xml_prefs({"notice_asked": True}))
     flight(True)
-    time.sleep(2)
+    until(lambda: not nets(W), 30, 0.5)
     info("워치의 인터넷, 폰의 인터넷", [nets(W), nets(P)])
     since = time.time()
     front()
@@ -176,7 +182,7 @@ def rest():
     home()
     time.sleep(2)
     before = shell(f"pidof {PKG}")
-    shell(f"am kill {PKG}")
+    shell(f"run-as {PKG} kill -9 {before}")
     time.sleep(1)
     check("시험을 위해 워치 앱을 완전히 끔", not shell(f"pidof {PKG}"), [before, shell(f"pidof {PKG}"), checked()])
     since = time.time()
@@ -214,7 +220,7 @@ def rest():
         ph("dumpsys deviceidle unforce; input keyevent 224")
 
     flight(False)
-    time.sleep(3)
+    info("워치의 제 인터넷이 확인될 때까지(초)", valid())
     since = time.time()
     ctl(scenario="strength")
     look()
@@ -223,9 +229,104 @@ def rest():
     check("워치에 제 인터넷이 있으면 폰을 안 거치고 바로 받음", got and rows and not any(by_phone(r) for r in rows), brief(rows))
 
 
+def old():
+    begin()
+    said = run(["adb", "-s", P, "uninstall", PKG], 90)
+    check("폰 앱에 심부름꾼이 없는 상태로 만듦", "Success" in said and linked(), said[-60:])
+    ctl(scenario="swim")
+    home()
+    time.sleep(46)
+    front()
+    got = until(lambda: find("폰 앱 옛 버전"), 45, 0.5)
+    check("이어져 있는데 폰 앱이 옛 버전이면 그렇다고 알려 줌", got and not find("폰과 끊김") and not find("인터넷 없음"), texts())
+    shot("p05_old")
+    n = scroll_to("다시 받기")
+    time.sleep(1)
+    check("다시 받기 단추에도 무엇을 하면 되는지 적힘", n and find("폰 앱을 새로 깔면 돼요"), texts())
+    shot("p06_old_again")
+    to_top()
+    since = time.time()
+    put(P, "apk/phone.apk")
+    got = until(lambda: find("남은 25개"), 90, 0.5)
+    check("폰 앱을 새로 깔면 손대지 않아도 바뀐 운동이 들어옴", got and via(asked(since, "GET", "/fitness")), [round(time.time() - since, 1), texts()[:5], brief(asked(since))])
+    check("안내도 사라짐", not find("폰 앱 옛 버전"), texts()[:5])
+
+    for name, how, want in (("폰 앱이 옛 버전", lambda: run(["adb", "-s", P, "uninstall", PKG], 90), "폰 앱이 옛 버전이에요"), ("폰과 끊김", joint.cut, "폰과 끊겼어요")):
+        how()
+        stop()
+        shell(f"pm clear {PKG}")
+        shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+        put_file("shared_prefs/hf_wear.xml", xml_prefs({"token": "mock-token-1"}))
+        put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True}))
+        put_file("shared_prefs/hf_workout.xml", xml_prefs({"notice_asked": True}))
+        for what, start in (("운동", front), ("업무", lambda: shell(f"am start -W -n {WORK}"))):
+            start()
+            got = wait_text(want, 60)
+            check(f"받아 둔 것이 없는 첫 화면, {name}, {what}", got and find("다시 시도"), texts())
+            shot(f"p07_{'work' if what == '업무' else 'fit'}_{'cut' if '끊' in name else 'old'}")
+            home()
+            time.sleep(1)
+
+
+def slim():
+    ctl(reset="rest", fault="none", next="interval", work={"reset": "day", "look": 600})
+    front()
+    check("배포판: 로그인 전이면 연결 코드", wait_text("K7M3QX", 60), texts())
+    ctl(linked=True)
+    until(lambda: find(REST) or find("알림을 켤까요"), 40, 0.5)
+    if find("알림을 켤까요"):
+        press_row("나중에")
+    check("배포판: 연결되면 오늘 운동", wait_text(REST, 40), texts())
+    shell(f"am start -W -n {WORK}")
+    check("배포판: 업무 목록", wait_text("남은 6개", 40), texts())
+    home()
+    flight(True)
+    until(lambda: not nets(W), 30, 0.5)
+    sleep_key()
+    time.sleep(2)
+    ctl(scenario="swim")
+    since, p = nudge()
+    got = until(lambda: asked(since, "GET", "/fitness"), 40, 0.3)
+    check("배포판: 인터넷이 없는 워치가 화면이 꺼진 채로 폰을 거쳐 받음", got and via(asked(since)) and not nets(W), [nets(W), awake(), brief(asked(since))])
+    p.communicate(timeout=60)
+    ph("svc data disable")
+    time.sleep(3)
+    wake_key()
+    front()
+    check("배포판: 열면 바뀐 운동이 이미 들어와 있음", wait_text("남은 25개", 15) and not nets(P), [nets(P), texts()[:5]])
+    ph("svc data enable")
+    until(lambda: nets(P), 30, 1)
+    time.sleep(3)
+    since = time.time()
+    row = first_row()
+    if row:
+        poke(*middle(row))
+    got = until(lambda: asked(since, "POST", "/fitness/live"), 60, 0.3)
+    check("배포판: 워치에서 체크하면 폰을 거쳐 서버로 감", got and via(got), [round(got[0]["t"] / 1000 - since, 1) if got else None, brief(asked(since))])
+    shell(f"am start -W -n {WORK}")
+    time.sleep(2)
+    since = time.time()
+    n = find("가을 신상품 상세페이지 시안 만들기 완료")
+    if n:
+        poke(*middle(n))
+    items = lambda: json.load(urllib.request.urlopen(MOCK + "/ctl/work", timeout=20))["items"]
+    got = until(lambda: next(i for i in items() if i["id"] == 1)["done"], 40, 0.5)
+    check("배포판: 업무 완료도 폰을 거쳐 서버로 감", got and via(asked(since, "POST")), brief(asked(since)))
+    home()
+    joint.cut()
+    ctl(scenario="strength")
+    since = time.time()
+    back = joint.tie()
+    got = until(lambda: asked(since, "GET", "/fitness"), 60, 0.5)
+    check("배포판: 끊겼다 이어지면 앱을 안 열어도 받음", back and got and via(got), [back, round(time.time() - since, 1), brief(asked(since))])
+    front()
+    check("배포판: 열면 바뀐 운동", wait_text("근력 A", 20), texts()[:5])
+    shot("p08_slim")
+
+
 ready()
 try:
-    {"main": main, "rest": rest}[PART]()
+    {"main": main, "rest": rest, "old": old, "slim": slim}[PART]()
 except Exception as e:
     check("시험이 끝까지 감", False, repr(e))
 open(OUT + "wearable_phone.txt", "w").write(ph("dumpsys activity service WearableService", 90))

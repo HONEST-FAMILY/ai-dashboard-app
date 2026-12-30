@@ -7,6 +7,8 @@ import java.util.zip.GZIPOutputStream
 
 object PhoneErrand {
     const val PATH = "/hf/errand"
+    const val NOWHERE = -1
+    const val LOST = -2
 
     class Answer(val code: Int, val body: String?)
 

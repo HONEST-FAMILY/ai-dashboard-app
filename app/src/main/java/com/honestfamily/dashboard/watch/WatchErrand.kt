@@ -16,6 +16,7 @@ class WatchErrand(
     companion object {
         const val PATH = "/hf/errand"
         const val NOWHERE = -1
+        const val LOST = -2
         private const val MOST_BYTES = 95_000
         private val METHODS = setOf("GET", "POST")
         private val DOORS = Regex("/(fitness|work/today)([/?][^#\\s]*)?")
@@ -36,7 +37,7 @@ class WatchErrand(
 
         fun answer(code: Int, body: String?): ByteArray {
             val packed = pack(JSONObject().put("code", code).put("body", body ?: JSONObject.NULL).toString())
-            return if (packed.size <= MOST_BYTES) packed else answer(NOWHERE, null)
+            return if (packed.size <= MOST_BYTES) packed else answer(LOST, null)
         }
 
         fun pack(text: String): ByteArray {

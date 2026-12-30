@@ -26,6 +26,7 @@ class PhoneNewsService : WearableListenerService() {
                 withTimeoutOrNull(WAIT_MS) {
                     val told = WorkRepo.get(applicationContext).catchUp()
                     WorkoutRepo.get(applicationContext).catchUp(!told)
+                    if (!told) WorkRepo.get(applicationContext).catchUp()
                 }
             }
         } finally {
