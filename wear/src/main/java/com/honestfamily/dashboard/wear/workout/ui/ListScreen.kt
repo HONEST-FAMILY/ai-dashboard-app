@@ -144,7 +144,7 @@ fun ListScreen(
                         Head(doc.title, board.left.size, board.share)
                     }
                     if (stale) {
-                        Say("${link.why} · 받아 둔 운동", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 3.dp), lines = 1)
+                        Say("${link.gap.why} · 받아 둔 운동", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 3.dp), lines = 1)
                     }
                     if (swim && board.next != null) {
                         Say(

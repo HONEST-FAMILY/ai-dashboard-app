@@ -397,7 +397,7 @@ private fun Main(repo: WorkRepo, home: WorkHome, list: @Composable (WorkHome.Rea
         is WorkHome.Pair -> PairPage(home.code, home.failed) { repo.retry() }
         is WorkHome.Trouble -> if (home.offline) {
             val link by repo.link.collectAsState()
-            OfflinePage(link.apart, home.busy) { repo.retry() }
+            OfflinePage(link.gap, home.busy) { repo.retry() }
         } else {
             MessagePage("업무를\n못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
         }

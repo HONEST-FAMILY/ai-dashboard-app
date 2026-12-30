@@ -59,6 +59,7 @@ import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.BuildConfig
+import com.honestfamily.dashboard.wear.Gap
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.workout.Board
 import com.honestfamily.dashboard.wear.workout.Day
@@ -190,23 +191,17 @@ internal fun TransformingLazyColumnScope.again(link: Link, spec: TransformationS
             asked = link.busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "${link.need}\u00A0필요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", link.gap.need, spec) {
         asked = true
         tap()
     }
 }
 
 private fun TransformingLazyColumnScope.missed(link: Link, spec: TransformationSpec) =
-    body("${link.why} · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
+    body("${link.gap.why} · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
 
 @Composable
-fun OfflinePage(apart: Boolean, busy: Boolean, retry: () -> Unit) = MessagePage(
-    if (apart) "폰과 끊겼어요" else "인터넷이 안 돼요",
-    if (apart) "폰 블루투스나 와이파이를 켜\u00A0주세요" else "폰 데이터나 와이파이를 켜\u00A0주세요",
-    "다시 시도",
-    busy,
-    retry,
-)
+fun OfflinePage(gap: Gap, busy: Boolean, retry: () -> Unit) = MessagePage(gap.title, gap.fix, "다시 시도", busy, retry)
 
 @Composable
 fun MessagePage(title: String, text: String, action: String, busy: Boolean = false, onAction: () -> Unit) {
