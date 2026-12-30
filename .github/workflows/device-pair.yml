@@ -37,7 +37,9 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
-          mkdir -p apk
+          mkdir -p apk "$HOME/.android"
+          export ANDROID_USER_HOME="$HOME/.android"
+          [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2> /dev/null
           gradle :app:testDebugUnitTest :wear:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug :wear:assembleRelease -PapiBase=http://10.0.2.2:18929/api -PwebBase=http://10.0.2.2:18930 --console=plain
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
