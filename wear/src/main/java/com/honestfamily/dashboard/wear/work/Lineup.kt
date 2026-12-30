@@ -8,14 +8,19 @@ data class Lineup(
     val tomorrow: List<WorkItem> = emptyList(),
     val done: List<DoneItem> = emptyList(),
     val fresh: Set<Long> = emptySet(),
+    val others: List<WorkItem> = emptyList(),
 ) {
     val left: Int get() = mine.size + busy.size
 
     val share: Float get() = if (left + done.size == 0) 0f else done.size.toFloat() / (left + done.size)
 
-    val all: List<WorkItem> get() = mine + busy + late + tomorrow
+    val all: List<WorkItem> get() = mine + busy + late + tomorrow + others
 
     fun item(id: Long): WorkItem? = all.find { it.id == id }
+
+    fun sheet(id: Long): Sheet? =
+        item(id)?.let { Sheet(it.title, it.project, it.color, it.note, it.rev) }
+            ?: done.find { it.id == id }?.let { Sheet(it.title, it.project, it.color, it.was?.note, it.rev) }
 
     companion object {
         const val FRESH_MS = 16L * 60 * 60 * 1000
@@ -51,7 +56,8 @@ data class Lineup(
                 late = (board.items.filter { it.lastDay < today } - up.toSet()).sortedWith(compareByDescending<WorkItem> { it.lastDay }.thenBy { it.position }.thenBy { it.id }),
                 tomorrow = board.items.filter { it.date > today }.sortedWith(order),
                 done = board.done.filter { it.at >= WorkDay.start(now) }.sortedByDescending { it.at },
-                fresh = board.items.filter { fresh(it, later, now) }.map { it.id }.toSet(),
+                fresh = board.all.filter { fresh(it, later, now) }.map { it.id }.toSet(),
+                others = board.others.orEmpty().filter { fresh(it, later, now) }.sortedByDescending { it.ai?.until },
             )
         }
 

@@ -1,6 +1,7 @@
 package com.honestfamily.dashboard.wear.work.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,6 +69,7 @@ class ItemMoves(
     val today: () -> Unit,
     val tomorrow: () -> Unit,
     val phone: (Long) -> Unit,
+    val read: (Boolean) -> Unit,
 )
 
 @Composable
@@ -93,35 +98,33 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
     val line = ready.lineup
     val ai = item.ai
     val status = WorkText.status(item, ready.now, item.id in line.fresh)
-    val top = (listOfNotNull(WorkText.day(item, line.today)) + WorkText.parts(item, ready.now)).joinToString(" · ")
+    val time = listOfNotNull(WorkText.day(item, line.today), WorkText.later(item, ready.now)).joinToString(" · ")
     val here = item.date <= line.today && item.lastDay >= line.today
     val steps = Step.of(item, here)
     val tap = { act: () -> Unit -> { if (calm()) act() } }
     Page { spec ->
         item(key = "head") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                if (top.isNotEmpty()) Say(top, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(17)), lines = 2)
-                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = if (top.isEmpty()) u(16) else u(7)), lines = 7)
+                ProjectLine(item.project, tint(item.color), 14f, TextAlign.Center, Modifier.padding(horizontal = u(17)))
+                Say(item.title, words(17.sp, FontWeight.Bold, Ink.White), Modifier.padding(horizontal = u(7)), lines = 7)
+                if (time.isNotEmpty()) Say(time, words(12.5.sp, FontWeight.Medium, Ink.Faint), Modifier.padding(horizontal = u(7)), lines = 2)
                 if (status != null) Say(status.text, words(13.5.sp, FontWeight.Bold, Hue.text(status.tone)), Modifier.padding(horizontal = u(7), vertical = 2.dp))
             }
         }
-        if (ai != null && !ai.busy && (ai.summary != null || ai.todo.isNotEmpty())) {
-            card("report", spec) {
+        val told = ai != null && !ai.busy && (ai.summary != null || ai.todo.isNotEmpty())
+        if (ai != null && told) {
+            card("report", spec, { moves.read(true) }) {
                 if (ai.summary != null) Say(ai.summary, words(14.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.36f))
                 if (ai.todo.isNotEmpty()) {
                     Say("내가 할 일", words(12.5.sp, FontWeight.Bold, Ink.Amber, TextAlign.Start), Modifier.padding(top = if (ai.summary == null) 0.dp else 4.dp))
                     ai.todo.forEach { Say("· $it", words(13.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.32f)) }
                 }
-            }
-        } else if (item.note != null && item.note != item.title) {
-            card("note", spec) {
-                Say("메모", words(12.5.sp, FontWeight.Bold, Ink.Faint, TextAlign.Start))
-                Say(item.note, words(13.5.sp, FontWeight.Normal, Ink.Sub, TextAlign.Start, 1.36f), lines = 12)
+                More("AI 보고 전부 보기")
             }
         }
         steps.forEachIndexed { at, step ->
             val act: () -> Unit = when (step) {
-                Step.DONE -> moves.done
+                Step.DONE, Step.CHECK -> moves.done
                 Step.TODAY -> moves.today
                 Step.HAND -> moves.hand
                 Step.SPEAK, Step.ANSWER, Step.MORE -> moves.speak
@@ -131,7 +134,14 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
             button(step.label, icon(step), if (at == 0) Ink.BlueCard else Ink.Card, if (at == 0) Ink.White else Ink.Main, spec, tap(act))
         }
         item(key = "gap") { Spacer(Modifier.height(3.dp)) }
-        if (ai?.busy != true) {
+        if (item.note != null) {
+            card("note", spec, { moves.read(false) }) {
+                Say("본문", words(12.5.sp, FontWeight.Bold, Ink.Amber, TextAlign.Start))
+                Say(item.note, words(13.5.sp, FontWeight.Medium, Ink.Main, TextAlign.Start, 1.36f), lines = 6)
+                More("본문 전부 보기")
+            }
+        }
+        if (ai?.busy != true && !item.loose) {
             if (line.mine.firstOrNull()?.id != item.id) item(key = "first") { MenuCard(R.drawable.ic_up, "먼저 하기", null, spec, tap(moves.first)) }
             if (here) {
                 item(key = "last") { MenuCard(R.drawable.ic_down, "나중에 하기", null, spec, tap(moves.last)) }
@@ -139,7 +149,7 @@ fun ItemPage(item: WorkItem, ready: WorkHome.Ready, moves: ItemMoves) {
                 item(key = "today") { MenuCard(icon(Step.TODAY), Step.TODAY.label, null, spec, tap(moves.today)) }
             }
         }
-        if (item.lastDay <= line.today) {
+        if (item.lastDay <= line.today && !item.loose) {
             item(key = "tomorrow") { MenuCard(R.drawable.ic_right, "내일로 미루기", null, spec, tap(moves.tomorrow)) }
         }
         if (item.issue != null && Step.PHONE !in steps) {
@@ -153,7 +163,7 @@ fun HandPage(item: WorkItem, go: () -> Unit, speak: () -> Unit) {
     val calm = rememberCalm(CALM_MS)
     Page { spec ->
         head("AI에게 시키기", spec)
-        body(item.title, spec, Ink.Sub, side = 8)
+        body(listOfNotNull(item.project, item.title).joinToString("\n"), spec, Ink.Sub, side = 8)
         button("이대로 시키기", R.drawable.ic_play, Ink.BlueCard, Ink.White, spec) { if (calm()) go() }
         button("말로 덧붙이기", R.drawable.ic_mic, Ink.Card, Ink.Main, spec) { if (calm()) speak() }
     }
@@ -181,10 +191,10 @@ fun PickPage(projects: List<Project>, pick: (Project) -> Unit) {
 }
 
 @Composable
-fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit) {
+fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit, read: (DoneItem) -> Unit) {
     Page { spec ->
         head("끝낸 일", spec)
-        body(if (done.isEmpty()) "아직 끝낸 게 없어요" else "누르면 다시 할 일로 돌아가요", spec)
+        body(if (done.isEmpty()) "아직 끝낸 게 없어요" else "누르면 다시 할 일로 돌아가고\n길게 누르면 본문이 보여요", spec)
         items(done, key = { it.id }) { item ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -193,15 +203,15 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit) {
                     .animateItem()
                     .transformedHeight(this, spec)
                     .slab(Ink.CardSoft, RoundedCornerShape(24.dp), SurfaceTransformation(spec))
-                    .clickable(role = Role.Checkbox) { putBack(item) }
+                    .combinedClickable(role = Role.Checkbox, onClickLabel = "다시 할 일로", onLongClickLabel = "본문 보기", onLongClick = { read(item) }) { putBack(item) }
                     .heightIn(min = 52.dp)
                     .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 CheckMark(true, 1f)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
+                    ProjectLine(item.project, tint(item.color).copy(alpha = 0.8f))
                     Title(item.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth())
-                    if (item.project != null) Say(item.project, words(12.5.sp, FontWeight.Normal, Ink.Faint, TextAlign.Start), lines = 1)
                 }
             }
         }
@@ -209,26 +219,35 @@ fun FinishedPage(done: List<DoneItem>, putBack: (DoneItem) -> Unit) {
 }
 
 @Composable
-fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit) {
+fun WorkOptionsPage(options: WorkOptions, allowed: Boolean, set: (Boolean) -> Unit, feel: () -> Boolean) {
+    var mute by remember { mutableStateOf(false) }
     Page { spec ->
         head("설정", spec)
-        toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set)
+        toggle("AI 일이 끝나면 알리기", if (options.notice && !allowed) "워치 설정에서 알림을 켜 주세요" else null, options.notice, spec, set = set)
+        item(key = "feel") { MenuCard(R.drawable.ic_buzz, "진동 확인", if (mute) "무음이나 방해 금지예요" else null, spec) { mute = !feel() } }
         body("버전 ${BuildConfig.VERSION_NAME}", spec, Ink.Faint, "version")
     }
 }
 
-private fun TransformingLazyColumnScope.card(key: String, spec: TransformationSpec, content: @Composable () -> Unit) = item(key = key) {
+@Composable
+private fun More(text: String) = Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+    Say(text, words(13.sp, FontWeight.Bold, Ink.BlueText, TextAlign.Start), lines = 1)
+    Mark(R.drawable.ic_next, Ink.BlueText, 14.dp)
+}
+
+private fun TransformingLazyColumnScope.card(key: String, spec: TransformationSpec, open: () -> Unit, content: @Composable () -> Unit) = item(key = key) {
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .transformedHeight(this, spec)
             .slab(Ink.CardSoft, RoundedCornerShape(22.dp), SurfaceTransformation(spec))
+            .combinedClickable(role = Role.Button, onClickLabel = "전부 보기", onLongClickLabel = "전부 보기", onLongClick = open, onClick = open)
             .padding(horizontal = 15.dp, vertical = 12.dp),
     ) { content() }
 }
 
-private fun TransformingLazyColumnScope.button(label: String, icon: Int, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
+internal fun TransformingLazyColumnScope.button(label: String, icon: Int, ground: Color, ink: Color, spec: TransformationSpec, tap: () -> Unit) = item(key = label) {
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -253,8 +272,8 @@ private fun TransformingLazyColumnScope.button(label: String, icon: Int, ground:
     }
 }
 
-private fun icon(step: Step): Int = when (step) {
-    Step.DONE -> R.drawable.ic_check
+internal fun icon(step: Step): Int = when (step) {
+    Step.DONE, Step.CHECK -> R.drawable.ic_check
     Step.SPEAK, Step.ANSWER, Step.MORE, Step.HAND -> R.drawable.ic_mic
     Step.GO_ON, Step.AGAIN -> R.drawable.ic_play
     Step.TODAY -> R.drawable.ic_plus

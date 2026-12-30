@@ -15,24 +15,25 @@ import com.honestfamily.dashboard.wear.workout.Notices
 object WorkNotices {
     private const val TAG = "work"
     private const val LOST = "work_lost"
-    private const val LOUD = "work_ended"
+    private const val LOUD = "work_news"
+    private const val OLD = "work_ended"
     private const val CALM = "work_quiet"
     private const val MANY = 3
 
     fun channels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(OLD)
         manager.createNotificationChannel(
             NotificationChannel(LOUD, "AI가 끝냈을 때", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "AI에게 맡긴 업무가 끝나면 알려 줍니다"
                 setSound(null, null)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 110, 90, 220)
+                enableVibration(false)
                 setShowBadge(false)
             },
         )
         manager.createNotificationChannel(
             NotificationChannel(CALM, "AI가 끝냈을 때(조용히)", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "새벽이거나 슬랙으로 이미 알린 것은 진동 없이 남겨 둡니다"
+                description = "새벽에는 진동 없이 남겨 둡니다"
                 setShowBadge(false)
             },
         )
@@ -44,7 +45,7 @@ object WorkNotices {
         if (!allowed(context)) return
         channels(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet || it.ai?.told == true)) }
+        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet)) }
     }
 
     fun clear(context: Context, id: Long) {
@@ -52,6 +53,9 @@ object WorkNotices {
     }
 
     fun clear(context: Context) = keep(context, emptySet())
+
+    fun shown(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == TAG || it.tag == LOST }
 
     fun clearLost(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -86,7 +90,7 @@ object WorkNotices {
         val text = listOfNotNull(status, ai?.summary).joinToString("\n")
         return NotificationCompat.Builder(context, if (quiet) CALM else LOUD)
             .setSmallIcon(R.drawable.work_mark)
-            .setContentTitle(item.title)
+            .setContentTitle(WorkText.named(item.project, item.title))
             .setContentText(status)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -95,7 +99,7 @@ object WorkNotices {
             .setAutoCancel(true)
             .setWhen(ai?.until ?: System.currentTimeMillis())
             .setShowWhen(true)
-            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, "완료", send(context, WorkReceiver.DONE, item.id, false)).build())
+            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, (if (item.loose) Step.CHECK else Step.DONE).label, send(context, WorkReceiver.DONE, item.id, false)).build())
             .addAction(
                 NotificationCompat.Action.Builder(R.drawable.ic_mic, "말로 시키기", send(context, WorkReceiver.ORDER, item.id, true))
                     .addRemoteInput(RemoteInput.Builder(WorkReceiver.TEXT).setLabel("무엇을 시킬까요?").build())

@@ -546,6 +546,8 @@ class WorkoutRepo private constructor(private val app: Context) {
         @Volatile
         private var one: WorkoutRepo? = null
 
+        val live: WorkoutRepo? get() = one
+
         fun get(context: Context): WorkoutRepo = one ?: synchronized(this) {
             one ?: WorkoutRepo(context.applicationContext).also { one = it }
         }

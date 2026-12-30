@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,10 +48,12 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.TimeText
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.work.Pill
+import com.honestfamily.dashboard.wear.work.Step
 import com.honestfamily.dashboard.wear.work.WorkDay
 import com.honestfamily.dashboard.wear.work.WorkHome
 import com.honestfamily.dashboard.wear.work.WorkItem
 import com.honestfamily.dashboard.wear.work.WorkRepo
+import com.honestfamily.dashboard.wear.work.WorkText
 import com.honestfamily.dashboard.wear.workout.ui.AskPage
 import com.honestfamily.dashboard.wear.workout.ui.GUARD_MS
 import com.honestfamily.dashboard.wear.workout.ui.Ink
@@ -63,17 +68,19 @@ import com.honestfamily.dashboard.wear.workout.ui.Stage
 import com.honestfamily.dashboard.wear.workout.ui.WorkoutTheme
 import com.honestfamily.dashboard.wear.workout.ui.u
 import com.honestfamily.dashboard.wear.workout.ui.words
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 import kotlin.math.pow
+import kotlinx.coroutines.delay
 
 sealed interface Spot {
     data object Main : Spot
     data class Item(val id: Long) : Spot
+    data class Read(val id: Long, val report: Boolean = false) : Spot
     data class Hand(val id: Long) : Spot
     data class Pick(val id: Long, val text: String?) : Spot
+    data object Others : Spot
     data object Late : Spot
     data object Tomorrow : Spot
     data object Finished : Spot
@@ -140,6 +147,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
     val link by repo.link.collectAsState()
     val pill by repo.pill.collectAsState()
     val lost by repo.lost.collectAsState()
+    val texts by repo.texts.collectAsState()
     val options by repo.prefs.options.collectAsState()
     val nav = desk.nav
     val ready = home as? WorkHome.Ready
@@ -163,6 +171,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
         }
     }
     val open: (WorkItem) -> Unit = { item -> if (!desk.hushed && !item.waiting) nav.open(Spot.Item(item.id)) }
+    val read: (Long) -> Unit = { id -> if (!desk.hushed && id > 0) nav.open(Spot.Read(id)) }
 
     WorkoutTheme {
         AppScaffold(containerColor = Ink.Ground, timeText = { if (!desk.dark) TimeText() }) {
@@ -180,7 +189,9 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                 WorkMoves(
                                     done = finish,
                                     open = open,
+                                    read = read,
                                     add = hands.add,
+                                    others = { nav.open(Spot.Others) },
                                     late = { nav.open(Spot.Late) },
                                     tomorrow = { nav.open(Spot.Tomorrow) },
                                     finished = { nav.open(Spot.Finished) },
@@ -226,6 +237,45 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                                     today = { place(today, false, "오늘로 옮겼어요") },
                                     tomorrow = { place(WorkDay.next(today), false, "내일로 미뤘어요") },
                                     phone = hands.phone,
+                                    read = { nav.open(Spot.Read(item.id, it)) },
+                                ),
+                            )
+                        }
+                    }
+                    is Spot.Read -> {
+                        val sheet = ready!!.lineup.sheet(spot.id)
+                        if (sheet == null) {
+                            LaunchedEffect(spot) { nav.close(spot) }
+                        } else {
+                            val item = ready.lineup.item(spot.id)
+                            val full = texts.all[spot.id]
+                            ReadPage(
+                                sheet = sheet,
+                                status = item?.let { WorkText.status(it, ready.now, it.id in ready.lineup.fresh) },
+                                reading = Reading(full, sheet.rev == null || full?.rev == sheet.rev, texts.failed, link.offline, ready.now),
+                                reportFirst = spot.report,
+                                moves = ReadMoves(
+                                    load = { repo.read(spot.id) },
+                                    steps = item?.let { listOf(if (it.loose) Step.CHECK else Step.DONE, if (it.issue != null) Step.SPEAK else Step.HAND) }.orEmpty(),
+                                    act = { step ->
+                                        when (step) {
+                                            Step.DONE, Step.CHECK -> {
+                                                nav.close(spot)
+                                                nav.close(Spot.Item(spot.id))
+                                                desk.left = spot.id
+                                                if (repo.done(spot.id)) hands.buzz()
+                                            }
+                                            Step.HAND -> nav.open(Spot.Hand(spot.id))
+                                            else -> hands.speak(spot.id)
+                                        }
+                                    },
+                                    phone = item?.issue?.let { issue -> { hands.phone(issue) } },
+                                    putBack = if (item != null) null else {
+                                        {
+                                            nav.close(spot)
+                                            repo.reopen(spot.id)
+                                        }
+                                    },
                                 ),
                             )
                         }
@@ -253,19 +303,29 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                         nav.home()
                         repo.order(spot.id, spot.text, project.id)
                     }
-                    Spot.Late -> SidePage("밀린 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.late, ready, desk.left, finish, open)
-                    Spot.Tomorrow -> SidePage("내일 할 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.tomorrow, ready, desk.left, finish, open)
-                    Spot.Finished -> FinishedPage(ready!!.lineup.done) {
-                        if (!desk.hushed) {
-                            desk.hush()
-                            repo.reopen(it.id)
-                        }
-                    }
-                    Spot.Options -> WorkOptionsPage(options, hands.allowed()) { on ->
-                        repo.prefs.set(options.copy(notice = on))
-                        repo.arm()
-                        if (on && !hands.allowed()) hands.askNotice()
-                    }
+                    Spot.Others -> SidePage("AI가 끝낸 다른 일", "동그라미를 누르면 지워져요", ready!!.lineup.others, ready, desk.left, finish, open, read)
+                    Spot.Late -> SidePage("밀린 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.late, ready, desk.left, finish, open, read)
+                    Spot.Tomorrow -> SidePage("내일 할 일", "일을 눌러 오늘로 옮기기", ready!!.lineup.tomorrow, ready, desk.left, finish, open, read)
+                    Spot.Finished -> FinishedPage(
+                        done = ready!!.lineup.done,
+                        putBack = {
+                            if (!desk.hushed) {
+                                desk.hush()
+                                repo.reopen(it.id)
+                            }
+                        },
+                        read = { read(it.id) },
+                    )
+                    Spot.Options -> WorkOptionsPage(
+                        options = options,
+                        allowed = hands.allowed(),
+                        set = { on ->
+                            repo.prefs.set(options.copy(notice = on))
+                            repo.arm()
+                            if (on && !hands.allowed()) hands.askNotice()
+                        },
+                        feel = repo::tryOut,
+                    )
                     Spot.Ask -> AskPage(
                         text = "AI에게 맡긴 일이 끝나면 진동으로 알려 드려요",
                         allow = {
@@ -285,7 +345,7 @@ fun WorkApp(repo: WorkRepo, desk: Desk, hands: WorkHands) {
                 }
             }
             Box(Modifier.fillMaxSize().veil())
-            val shown = pill?.item != null && nav.top == Spot.Main && desk.near
+            val shown = nav.top == Spot.Main && desk.near && ready?.lineup?.mine?.any { it.id == pill?.item } == true
             LaunchedEffect(shown) { if (shown) repo.clearPill() }
             Box(Modifier.fillMaxSize()) {
                 PillLayer(pill.takeUnless { shown }, undo = repo::takeBack, close = repo::clearPill) { id ->
@@ -347,6 +407,9 @@ private fun Main(repo: WorkRepo, home: WorkHome, list: @Composable (WorkHome.Rea
 private fun BoxScope.PillLayer(pill: Pill?, undo: (String) -> Unit, close: () -> Unit, open: (Long) -> Unit) {
     var last by remember { mutableStateOf<Pill?>(null) }
     if (pill != null) last = pill
+    AnimatedVisibility(pill != null, Modifier.align(Alignment.BottomCenter), fadeIn(tween(120)), fadeOut(tween(160))) {
+        Box(Modifier.fillMaxWidth().height(u(92)).background(Brush.verticalGradient(0f to Ink.Ground.copy(alpha = 0f), 0.42f to Ink.Ground.copy(alpha = 0.92f), 1f to Ink.Ground)))
+    }
     AnimatedVisibility(
         visible = pill != null,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = u(15)),
@@ -387,7 +450,7 @@ private fun PillCard(now: Pill, undo: (String) -> Unit, close: () -> Unit, open:
         } else {
             val rows = now.text.split("\n")
             if (now.item != null) Say(rows.first(), words(12.sp, FontWeight.Bold, Ink.GreenText), lines = 1)
-            Say(rows.last(), words(13.5.sp, FontWeight.Bold, Ink.White), lines = if (now.item != null) 1 else 2)
+            Say(rows.last(), words(13.5.sp, FontWeight.Bold, Ink.White), lines = 2)
         }
     }
 }

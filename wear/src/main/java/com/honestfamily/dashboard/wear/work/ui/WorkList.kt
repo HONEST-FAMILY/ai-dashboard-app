@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,7 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.work.Ai
 import com.honestfamily.dashboard.wear.work.Status
+import com.honestfamily.dashboard.wear.work.Step
 import com.honestfamily.dashboard.wear.work.Tone
 import com.honestfamily.dashboard.wear.work.WorkHome
 import com.honestfamily.dashboard.wear.work.WorkItem
@@ -86,7 +88,9 @@ import kotlinx.coroutines.delay
 class WorkMoves(
     val done: (WorkItem) -> Unit,
     val open: (WorkItem) -> Unit,
+    val read: (Long) -> Unit,
     val add: () -> Unit,
+    val others: () -> Unit,
     val late: () -> Unit,
     val tomorrow: () -> Unit,
     val finished: () -> Unit,
@@ -96,6 +100,7 @@ class WorkMoves(
 )
 
 object Hue {
+    val Plate = Color(0x73000000)
     val GreenCard = Color(0xFF0D7A4E)
     val AmberCard = Color(0xFF8A5A00)
     val CoralCard = Color(0xFFA83C24)
@@ -201,12 +206,13 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                 WorkRow(
                     item = item,
                     status = WorkText.status(item, ready.now, item.id in line.fresh),
-                    parts = WorkText.parts(item, ready.now),
+                    parts = listOfNotNull(WorkText.later(item, ready.now)),
                     first = item.id == rows.list.first().id,
                     leaving = item.id == rows.gone,
                     spec = spec,
                     done = { moves.done(item) },
                     open = { moves.open(item) },
+                    read = { moves.read(item.id) },
                 )
             }
             if (rows.list.isEmpty()) {
@@ -222,6 +228,9 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                     )
                 }
             }
+            if (line.others.isNotEmpty()) {
+                item(key = "others") { MenuCard(R.drawable.ic_check, "AI가 끝낸 다른 일 ${line.others.size}개", null, spec, moves.others) }
+            }
             if (line.busy.isNotEmpty()) {
                 item(key = "busy") {
                     Say(
@@ -231,7 +240,16 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
                     )
                 }
                 items(line.busy, key = { it.id }) { item ->
-                    BusyRow(item, WorkText.status(item, ready.now, false), item.project, spec) { moves.open(item) }
+                    BusyRow(item, WorkText.status(item, ready.now, false), spec, { moves.read(item.id) }) { moves.open(item) }
+                }
+            }
+            if (line.left > 0) {
+                item(key = "hint") {
+                    Say(
+                        "줄을 길게 누르면 본문이 보여요",
+                        words(12.sp, FontWeight.Normal, Ink.Faint),
+                        Modifier.fillMaxWidth().padding(horizontal = u(16), vertical = 4.dp).transformedHeight(this, spec),
+                    )
                 }
             }
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
@@ -260,7 +278,7 @@ fun WorkList(ready: WorkHome.Ready, link: WorkLink, left: Long?, lifted: Long?, 
 }
 
 @Composable
-fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome.Ready, left: Long?, done: (WorkItem) -> Unit, open: (WorkItem) -> Unit) {
+fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome.Ready, left: Long?, done: (WorkItem) -> Unit, open: (WorkItem) -> Unit, read: (Long) -> Unit) {
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
     val rows = rememberRows(items, left)
@@ -282,17 +300,17 @@ fun SidePage(title: String, text: String, items: List<WorkItem>, ready: WorkHome
             }
             items(rows.list, key = { it.id }) { item ->
                 val status = WorkText.status(item, ready.now, item.id in ready.lineup.fresh)
-                val day = WorkText.day(item, ready.lineup.today)
-                val parts = WorkText.parts(item, ready.now)
+                val day = WorkText.day(item, ready.lineup.today).takeIf { item !in ready.lineup.tomorrow }
                 WorkRow(
                     item = item,
                     status = status,
-                    parts = if (day == null || item in ready.lineup.tomorrow) parts else listOf(day) + parts,
+                    parts = listOfNotNull(day, WorkText.later(item, ready.now)),
                     first = false,
                     leaving = item.id == rows.gone,
                     spec = spec,
                     done = { done(item) },
                     open = { open(item) },
+                    read = { read(item.id) },
                 )
             }
         }
@@ -309,6 +327,7 @@ private fun TransformingLazyColumnItemScope.WorkRow(
     spec: TransformationSpec,
     done: () -> Unit,
     open: () -> Unit,
+    read: () -> Unit,
 ) {
     val touch = remember { MutableInteractionSource() }
     val ring = remember { MutableInteractionSource() }
@@ -330,7 +349,8 @@ private fun TransformingLazyColumnItemScope.WorkRow(
     val tone = status?.tone
     val ground = if (first) Hue.card(tone) else Ink.Card
     val busy = item.ai?.busy == true
-    val spoken = listOfNotNull(item.title, status?.text, parts.joinToString(", ").ifEmpty { null }).joinToString(", ")
+    val finish = if (item.loose) Step.CHECK else Step.DONE
+    val spoken = (listOfNotNull(item.project, item.title, status?.text) + parts).joinToString(", ")
 
     Box(
         modifier = Modifier
@@ -344,7 +364,15 @@ private fun TransformingLazyColumnItemScope.WorkRow(
                 alpha = (1f - slide.value * 0.7f) * (if (item.waiting) 0.55f else 1f)
             }
             .slab(ground, RoundedCornerShape(26.dp), SurfaceTransformation(spec))
-            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClickLabel = "열기", onClick = open)
+            .combinedClickable(
+                interactionSource = touch,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "열기",
+                onLongClickLabel = "본문 보기",
+                onLongClick = read,
+                onClick = open,
+            )
             .semantics { contentDescription = spoken },
     ) {
         Row(
@@ -362,6 +390,12 @@ private fun TransformingLazyColumnItemScope.WorkRow(
             ) { if (busy) AiMark() else CheckMark(first, tick.value, if (first) ground else Color(0xFF12161C)) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
+                if (first && item.project != null) {
+                    ProjectLine(item.project, tint(item.color), modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Hue.Plate).padding(horizontal = 7.dp, vertical = 2.dp))
+                    Spacer(Modifier.height(3.dp))
+                } else {
+                    ProjectLine(item.project, tint(item.color), none = if (first) Hue.soft(tone) else Ink.Faint)
+                }
                 Title(item.title, words(16.sp, FontWeight.Bold, Ink.White, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = if (first) 3 else 2)
                 if (status != null || parts.isNotEmpty()) {
                     Spacer(Modifier.height(1.dp))
@@ -375,8 +409,16 @@ private fun TransformingLazyColumnItemScope.WorkRow(
                     Modifier
                         .fillMaxHeight()
                         .width(50.dp)
-                        .clickable(interactionSource = ring, indication = null, role = Role.Checkbox, onClickLabel = "완료", onClick = done)
-                        .semantics { contentDescription = "${item.title} 완료" },
+                        .combinedClickable(
+                            interactionSource = ring,
+                            indication = null,
+                            role = Role.Checkbox,
+                            onClickLabel = finish.label,
+                            onLongClickLabel = "본문 보기",
+                            onLongClick = read,
+                            onClick = done,
+                        )
+                        .semantics { contentDescription = "${item.title} ${finish.label}" },
                 )
             }
         }
@@ -384,7 +426,7 @@ private fun TransformingLazyColumnItemScope.WorkRow(
 }
 
 @Composable
-private fun TransformingLazyColumnItemScope.BusyRow(item: WorkItem, status: Status?, project: String?, spec: TransformationSpec, open: () -> Unit) {
+private fun TransformingLazyColumnItemScope.BusyRow(item: WorkItem, status: Status?, spec: TransformationSpec, read: () -> Unit, open: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -392,15 +434,16 @@ private fun TransformingLazyColumnItemScope.BusyRow(item: WorkItem, status: Stat
             .animateItem()
             .transformedHeight(this, spec)
             .slab(Ink.CardSoft, RoundedCornerShape(24.dp), SurfaceTransformation(spec))
-            .clickable(role = Role.Button, onClickLabel = "열기", onClick = open)
+            .combinedClickable(role = Role.Button, onClickLabel = "열기", onLongClickLabel = "본문 보기", onLongClick = read, onClick = open)
             .heightIn(min = 52.dp)
             .padding(start = 12.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
     ) {
         AiMark(item.ai?.state == Ai.BOOK)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
+            ProjectLine(item.project, tint(item.color))
             Title(item.title, words(14.5.sp, FontWeight.Bold, Ink.Sub, TextAlign.Start, 1.2f), Modifier.fillMaxWidth(), lines = 2)
-            SubLine(status, listOfNotNull(project), null)
+            if (status != null) SubLine(status, emptyList(), null)
         }
     }
 }

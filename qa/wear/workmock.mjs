@@ -19,6 +19,7 @@ const BODIES = {
   5: '회원가입 화면에서 번호를 넣으면 멈춥니다.',
   21: '월요일과 수요일 시간표를 서로 바꾸기',
 }
+const LOOSE = 1000000000
 const REPORT = '첫 화면 사진 세 장을 새로 넣고 글자 크기를 키웠습니다. 휴대폰 세 종류에서 깨지지 않는 것을 확인했습니다.'
 
 export function makeWork(now) {
@@ -30,7 +31,7 @@ export function makeWork(now) {
 
   function reset(name = 'day') {
     const d = dayOf(now())
-    S = { name, runs: 0, next: 300, items: [], keys: {}, orders: [], acted: now() - 3 * HOUR, said: null }
+    S = { name, runs: 0, next: 300, items: [], others: [], keys: {}, orders: [], acted: now() - 3 * HOUR, said: null, old: false, rings: 3, look: null }
     if (name === 'empty') return
     if (name === 'one') {
       S.items = [item(1, '택배 보내기', 13)]
@@ -47,6 +48,11 @@ export function makeWork(now) {
       item(22, '사무실 정수기 필터 주문', null, { date: addDay(d, -3) }),
       item(31, '쿠폰 문자 문구 정하기', 11, { date: addDay(d, 1), issue: 531 }),
     ]
+    if (name === 'others') {
+      other({ issue: 701, title: '문의 답장 문구 다듬기', project: 13, minutes: 6 })
+      other({ issue: 702, title: '예약 확인 문자가 두 번 가는 것 고치기', project: 14, minutes: 22, end: 'part', more: { summary: '원인은 찾았고 고치는 것은 허락을 받아야 합니다.', todo: ['고쳐도 되는지 알려 주기'] } })
+      other({ issue: 703, title: '지난달 방문자 정리', project: null, minutes: 50 })
+    }
     if (name === 'soon') {
       const minute = seoul(now()).getUTCHours() * 60 + seoul(now()).getUTCMinutes() + 8
       Object.assign(S.items.find((i) => i.id === 6), { start: minute, end: minute + 60 })
@@ -64,6 +70,11 @@ export function makeWork(now) {
     }
   }
 
+  function other({ issue, title, project, minutes = 0, end = 'done', more = {} }) {
+    S.others = S.others.filter((i) => i.issue !== issue)
+    S.others.unshift(item(LOOSE + issue, title, project, { issue, position: 0, note: title + '을 부탁합니다.', ai: ended(minutes, { state: end, ...more }) }))
+  }
+
   const project = (id) => PROJECTS.find((p) => p.id === id)
   const body = (i) => BODIES[i.id] ?? i.note ?? null
   const report = (i) => (i.ai?.open && i.ai.summary ? `# 요약\n${i.ai.summary}\n# 조치\n- 첫 화면 사진 바꿈\n- 글자 크기 키움\n# 확인 링크\n링크(example.com)\n여기가 보고의 마지막 줄` : null)
@@ -72,14 +83,19 @@ export function makeWork(now) {
   const start = (i) => (i.start != null && i.end > i.start ? i.start : 9999)
   const order = (a, b) => a.date.localeCompare(b.date) || start(a) - start(b) || a.position - b.position || a.id - b.id
 
+  const shown = ({ done, ...i }) => ({ ...i, note: plain(body(i)), project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, rev: rev(i) })
+  const all = () => [...S.items, ...S.others]
+
   function board() {
     const d = dayOf(now())
     const open = S.items.filter((i) => !i.done && i.date <= addDay(d, 1)).sort(order)
+    const busy = S.items.some((i) => !i.done && ['work', 'wait'].includes(i.ai?.state))
     return {
       day: d,
       now: now(),
       acted_at: S.acted,
-      items: open.map(({ done, ...i }) => ({ ...i, note: plain(body(i)), project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, rev: rev(i) })),
+      ...(S.old ? {} : { look: S.look ?? (busy ? 60 : 300), rings: S.rings, others: S.others.map(shown) }),
+      items: open.map(shown),
       done: S.items.filter((i) => i.done).sort((a, b) => b.done - a.done).map((i) => ({ id: i.id, title: i.title, project: project(i.project_id)?.name ?? null, color: project(i.project_id)?.color ?? null, at: i.done, rev: rev(i) })),
       projects: PROJECTS.filter((p) => !p.hidden).map(({ id, name }) => ({ id, name })),
     }
@@ -89,6 +105,14 @@ export function makeWork(now) {
     const d = dayOf(now())
     if (S.keys[body.key]) return [200, { ...board(), said: null }]
     let said = null
+    if (body.type === 'order' && S.others.some((i) => i.id === body.id)) {
+      if (!body.text) return [422, null, '무엇을 시킬지 말해 주세요.']
+      S.orders.push({ id: body.id, text: body.text })
+      S.others = S.others.filter((i) => i.id !== body.id)
+      S.keys[body.key] = 1
+      S.acted = now()
+      return [200, { ...board(), said: 'AI가 시작했어요' }]
+    }
     const it = S.items.find((i) => i.id === body.id)
     if (body.type !== 'add' && !it) return [404, null, '지워졌거나 다른 사람에게 넘긴 일이에요.']
     if (body.type === 'done') it.done = body.at
@@ -126,10 +150,12 @@ export function makeWork(now) {
     if (cmd.set && it) Object.assign(it, cmd.set)
     if (cmd.drop) S.items = S.items.filter((i) => i.id !== cmd.drop)
     if (cmd.acted) S.acted = now() - cmd.acted * MIN
+    if (cmd.other) other(cmd.other)
+    for (const k of ['old', 'rings', 'look']) if (k in cmd) S[k] = cmd[k]
     return S
   }
 
-  const texts = (ids) => [200, { texts: S.items.filter((i) => ids.includes(i.id)).map((i) => ({ id: i.id, rev: rev(i), body: body(i), report: report(i), report_at: report(i) ? i.ai.until : null, cut: false })) }]
+  const texts = (ids) => [200, { texts: all().filter((i) => ids.includes(i.id)).map((i) => ({ id: i.id, rev: rev(i), body: body(i), report: report(i), report_at: report(i) ? i.ai.until : null, cut: false })) }]
 
   reset()
   return { reset, ctl, texts, state: () => S, handle: (method, body) => (method === 'GET' ? [200, board()] : act(body)) }

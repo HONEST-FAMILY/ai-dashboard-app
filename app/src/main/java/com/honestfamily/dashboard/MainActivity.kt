@@ -29,6 +29,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.honestfamily.dashboard.stretch.StretchGuide
 import com.honestfamily.dashboard.timer.TimerCenter
 import com.honestfamily.dashboard.timer.TimerNotices
 import com.honestfamily.dashboard.timer.TimerService
@@ -50,6 +51,9 @@ class MainActivity : AppCompatActivity() {
     private var touching = false
     private var swipeLocked = false
     private val timerChanged: () -> Unit = { runOnUiThread { sendTimer() } }
+    private val stretchAsked: (String) -> Unit = { word ->
+        runOnUiThread { webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('hf:stretch',{detail:'$word'}))", null) }
+    }
 
     private val fileChooser: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -122,6 +126,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progress.visibility = View.VISIBLE
+                StretchGuide.hide()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -202,10 +207,17 @@ class MainActivity : AppCompatActivity() {
         ConversationCollector.ensureScheduled(applicationContext)
         ReminderWorker.keep(applicationContext)
         TimerCenter.listen(timerChanged)
+        StretchGuide.ear = stretchAsked
     }
 
     override fun onDestroy() {
         TimerCenter.unlisten(timerChanged)
+        if (StretchGuide.ear === stretchAsked) {
+            StretchGuide.ear = null
+            StretchGuide.hide()
+        }
+        swipe.removeView(webView)
+        webView.destroy()
         super.onDestroy()
     }
 
@@ -345,6 +357,16 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun timerState(): String = TimerCenter.state(applicationContext).toString()
+
+        @JavascriptInterface
+        fun stretchShow(title: String?, text: String?, playing: Boolean) {
+            runOnUiThread { if (!isDestroyed) StretchGuide.show(applicationContext, title.orEmpty(), text.orEmpty(), playing) }
+        }
+
+        @JavascriptInterface
+        fun stretchHide() {
+            runOnUiThread { StretchGuide.hide() }
+        }
 
         @JavascriptInterface
         fun appInfo(): String = JSONObject()
