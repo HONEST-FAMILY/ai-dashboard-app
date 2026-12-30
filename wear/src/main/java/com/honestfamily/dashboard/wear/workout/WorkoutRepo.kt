@@ -499,7 +499,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         publish()
         val at = System.currentTimeMillis()
         val reply = try {
-            withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
+            if (unplugged()) WatchApi.Reply(-1, null, null) else withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
         } finally {
             fetching = false
         }
@@ -528,6 +528,12 @@ class WorkoutRepo private constructor(private val app: Context) {
             delay(RETRY_MS)
             if ((visible || timerState.value != null) && (trouble != null || !saved.outbox.empty)) kick(owed || homeState.value is Home.Trouble)
         }
+    }
+
+    private fun unplugged(): Boolean = try {
+        app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
+    } catch (e: Exception) {
+        false
     }
 
     private fun watchNetwork() {
