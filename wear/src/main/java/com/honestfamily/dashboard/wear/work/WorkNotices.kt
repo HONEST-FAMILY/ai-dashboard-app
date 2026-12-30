@@ -41,11 +41,11 @@ object WorkNotices {
 
     fun allowed(context: Context): Boolean = Notices.allowed(context)
 
-    fun ended(context: Context, items: List<WorkItem>, quiet: Boolean) {
+    fun ended(context: Context, items: List<WorkItem>, quiet: Boolean, pop: Pop? = null) {
         if (!allowed(context)) return
         channels(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet)) }
+        items.take(MANY).reversed().forEach { manager.notify(TAG, number(it.id), notice(context, it, quiet, pop?.takeIf { p -> p.id == it.id })) }
     }
 
     fun clear(context: Context, id: Long) {
@@ -62,7 +62,7 @@ object WorkNotices {
         manager.activeNotifications.filter { it.tag == LOST }.forEach { manager.cancel(LOST, it.id) }
     }
 
-    fun lost(context: Context, id: Long, title: String, why: String, quiet: Boolean) {
+    fun lost(context: Context, id: Long, title: String, why: String, quiet: Boolean, pop: Pop? = null) {
         if (!allowed(context)) return
         channels(context)
         val notice = NotificationCompat.Builder(context, if (quiet) CALM else LOUD)
@@ -74,6 +74,7 @@ object WorkNotices {
             .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open(context, 0))
             .setAutoCancel(true)
+            .apply { if (pop != null) setFullScreenIntent(WorkPop.pending(context, pop), true) }
             .build()
         context.getSystemService(NotificationManager::class.java).notify(LOST, number(id), notice)
     }
@@ -84,7 +85,7 @@ object WorkNotices {
         manager.activeNotifications.filter { it.tag == TAG && it.id !in numbers }.forEach { manager.cancel(TAG, it.id) }
     }
 
-    private fun notice(context: Context, item: WorkItem, quiet: Boolean): Notification {
+    private fun notice(context: Context, item: WorkItem, quiet: Boolean, pop: Pop?): Notification {
         val ai = item.ai
         val status = ai?.let { WorkText.ended(it).text } ?: ""
         val text = listOfNotNull(status, ai?.summary).joinToString("\n")
@@ -99,6 +100,7 @@ object WorkNotices {
             .setAutoCancel(true)
             .setWhen(ai?.until ?: System.currentTimeMillis())
             .setShowWhen(true)
+            .apply { if (pop != null) setFullScreenIntent(WorkPop.pending(context, pop), true) }
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, (if (item.loose) Step.CHECK else Step.DONE).label, send(context, WorkReceiver.DONE, item.id, false)).build())
             .addAction(
                 NotificationCompat.Action.Builder(R.drawable.ic_mic, "말로 시키기", send(context, WorkReceiver.ORDER, item.id, true))

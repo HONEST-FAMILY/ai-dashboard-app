@@ -502,8 +502,9 @@ class WorkRepo private constructor(private val app: Context) {
         lostState.value = lostState.value.filter { it.title != title } + Lost(title, why)
         if (visible) return
         val quiet = WorkNews.quiet(System.currentTimeMillis(), saved.lastAct)
-        WorkNotices.lost(app, id, title, why, quiet)
-        if (!quiet) ring(1)
+        val pop = Pop.lost(title, why).takeIf { !quiet && !WorkBuzz.silent(app) }
+        WorkNotices.lost(app, id, title, why, quiet, pop.takeIf { !training })
+        if (!quiet) ring(1) { if (pop != null) WorkPop.show(app, pop) }
     }
 
     private fun refused(code: Int): Boolean = code == 400 || code == 403 || code == 404 || code == 409 || code == 413 || code == 422
@@ -552,8 +553,11 @@ class WorkRepo private constructor(private val app: Context) {
             val first = news.first()
             news(Pill("${WorkText.ended(first.ai!!).text}\n${WorkText.named(first.project, first.title)}", item = first.id))
         } else {
-            WorkNotices.ended(app, news, quiet)
+            val pop = Pop.ended(news).takeIf { !quiet && !WorkBuzz.silent(app) }
+            WorkNotices.ended(app, news, quiet, pop.takeIf { !training })
             toldAt = SystemClock.elapsedRealtime()
+            if (!quiet) ring(rings) { if (pop != null) WorkPop.show(app, pop) }
+            return true
         }
         if (!quiet) ring(rings)
         return true
@@ -564,7 +568,10 @@ class WorkRepo private constructor(private val app: Context) {
         following = scope.launch { WorkoutRepo.get(app).follow(mark) }
     }
 
-    private fun ring(rounds: Int) {
+    private val training: Boolean
+        get() = WorkoutRepo.live?.timer?.value != null || StretchRepo.live?.run?.value?.held == false
+
+    private fun ring(rounds: Int, pop: () -> Unit = {}) {
         ringing?.cancel()
         ringing = scope.launch {
             val rest = WorkoutRepo.live?.timer
@@ -577,6 +584,7 @@ class WorkRepo private constructor(private val app: Context) {
                 delay(GAP_MS)
             }
             if (waited && !WorkNotices.shown(app)) return@launch
+            if (!visible) pop()
             ringEnds = SystemClock.elapsedRealtime() + WorkBuzz.ring(app, rounds)
         }
     }
