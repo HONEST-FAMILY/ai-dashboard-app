@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON('["slim"]') }}
+        part: ${{ fromJSON('["saver"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

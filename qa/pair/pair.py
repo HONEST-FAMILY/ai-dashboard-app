@@ -325,9 +325,35 @@ def slim():
     shot("p08_slim")
 
 
+def saver():
+    begin()
+    cases = [
+        ("절전 모드", "cmd power set-mode 1", "cmd power set-mode 0", "settings get global low_power"),
+        ("데이터 절약", "cmd netpolicy set restrict-background true", "cmd netpolicy set restrict-background false", "cmd netpolicy get restrict-background"),
+        ("드물게 쓰는 앱", f"am set-standby-bucket {PKG} restricted", f"am set-standby-bucket {PKG} active", f"am get-standby-bucket {PKG}"),
+        ("앱 배터리 제한", f"cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore", f"cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow", f"cmd appops get {PKG} RUN_ANY_IN_BACKGROUND"),
+        ("강제로 멈춘 앱", f"am force-stop {PKG}", "true", f"dumpsys package {PKG} | grep -m1 -o 'stopped=[a-z]*'"),
+    ]
+    want = "swim"
+    for name, on_, off, ask in cases:
+        ph("dumpsys battery unplug; dumpsys battery set level 40; input keyevent 223")
+        time.sleep(1)
+        ph(f"am kill {PKG}")
+        said = ph(on_)
+        time.sleep(3)
+        state = ph(ask)
+        ctl(scenario=want)
+        since = time.time()
+        look()
+        got = until(lambda: on_disk() == PLANS[want], 30, 0.5)
+        info(f"폰이 {name}일 때", ["됨" if got and via(asked(since)) else "안 됨", state.splitlines()[-1:], said[-60:], round(time.time() - since, 1), brief(asked(since))])
+        ph(off + "; input keyevent 224")
+        want = "strength" if want == "swim" else "swim"
+
+
 ready()
 try:
-    {"main": main, "rest": rest, "old": old, "slim": slim}[PART]()
+    {"main": main, "rest": rest, "old": old, "slim": slim, "saver": saver}[PART]()
 except Exception as e:
     check("시험이 끝까지 감", False, repr(e))
 open(OUT + "wearable_phone.txt", "w").write(ph("dumpsys activity service WearableService", 90))
