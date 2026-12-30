@@ -2,13 +2,13 @@
  "watch": [
   {
    "size": 454,
-   "part": "offline",
+   "part": "night",
    "os": "w6"
   },
   {
-   "size": 480,
-   "part": "offline",
-   "os": "w6"
+   "size": 384,
+   "part": "night",
+   "os": "w5"
   }
  ],
  "release": []
