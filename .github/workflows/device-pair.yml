@@ -14,15 +14,19 @@ permissions:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
-      PHONE: system-images;android-${{ matrix.phone }};google_apis;x86_64
+      FIRST: ${{ matrix.first }}
       WATCH: system-images;android-36;android-wear-signed;x86_64
+      WAY: ${{ matrix.way }}
     strategy:
       fail-fast: false
       matrix:
-        phone: ['36', '34']
+        include:
+          - { way: phone36, first: 'system-images;android-36;google_apis;x86_64' }
+          - { way: phone34, first: 'system-images;android-34;google_apis;x86_64' }
+          - { way: twins, first: 'system-images;android-36;android-wear-signed;x86_64' }
     steps:
       - uses: actions/checkout@v4
       - name: 준비
@@ -31,19 +35,17 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$S/sdkmanager" --list 2>/dev/null | grep -E "android-wear|google_apis;x86_64" | cut -c1-110 | sort -u | tail -40
-          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "$PHONE" "$WATCH" > /dev/null
-          "$ANDROID_HOME/emulator/emulator" -version | head -1
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          free -g | head -2; nproc
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "$FIRST" "$WATCH" > /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
       - name: 켜기
         run: |
           mkdir -p "$ANDROID_AVD_HOME" out
           M="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          echo no | "$M" create avd -n p -k "$PHONE" -d pixel_7 --force
+          D=pixel_7; R=4096; [ "$WAY" = twins ] && { D=wearos_large_round; R=2048; }
+          echo no | "$M" create avd -n p -k "$FIRST" -d $D --force
           echo no | "$M" create avd -n w -k "$WATCH" -d wearos_large_round --force
-          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/p.avd/config.ini"
-          printf 'hw.ramSize=2048\nhw.keyboard=no\nhw.mainKeys=yes\nhw.lcd.width=480\nhw.lcd.height=480\nhw.lcd.density=340\nhw.lcd.circular=true\ndisk.dataPartition.size=2G\n' >> "$ANDROID_AVD_HOME/w.avd/config.ini"
+          printf "hw.ramSize=$R\nhw.keyboard=yes\ndisk.dataPartition.size=4G\n" >> "$ANDROID_AVD_HOME/p.avd/config.ini"
+          printf 'hw.ramSize=2048\nhw.keyboard=no\ndisk.dataPartition.size=2G\n' >> "$ANDROID_AVD_HOME/w.avd/config.ini"
           [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
           adb start-server
           nohup emulator -avd p -port 5554 -timezone Asia/Seoul -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -no-audio > out/p.log 2>&1 &
@@ -51,10 +53,10 @@ jobs:
           for i in $(seq 1 60); do [ "$(adb devices | grep -c emulator)" = 2 ] && break; sleep 1; done
           adb devices
       - name: 살피기
-        run: timeout 900 python3 qa/pair/look.py
+        run: timeout 600 python3 qa/pair/$([ "$WAY" = twins ] && echo twins || echo look).py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pair-look-${{ matrix.phone }}
+          name: pair-${{ matrix.way }}
           path: out
           retention-days: 3

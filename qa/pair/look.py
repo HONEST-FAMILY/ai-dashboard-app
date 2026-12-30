@@ -1,66 +1,43 @@
-import re, subprocess, time
+from lib import *
 
-P, W = "emulator-5554", "emulator-5556"
-GMS = "com.google.android.gms"
-ASK = f"am broadcast -a {GMS}.wearable.EMULATOR --es operation get-pairing-status"
-FRESH = f"am broadcast -a {GMS}.wearable.EMULATOR --es operation refresh-emulator-connection"
+NAMES = ["com.google.android.apps.wear.companion", "com.google.android.wearable.app", "com.samsung.android.app.watchmanager"]
+JAR = os.environ["ANDROID_HOME"] + "/platforms/android-36/android.jar"
 
 
-def run(args, timeout=60):
-    try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-        return (p.stdout + p.stderr).strip()
-    except subprocess.TimeoutExpired:
-        return "TIMEOUT"
-
-
-def sh(who, command, timeout=60):
-    return run(["adb", "-s", who, "shell", command], timeout)
-
-
-def say(name, text, most=1800):
-    print(f"\n## {name}\n{text[:most]}", flush=True)
-
-
-def wait(who):
-    for _ in range(150):
-        if sh(who, "getprop sys.boot_completed", 20) == "1":
-            return True
-        time.sleep(2)
-    return False
+def dummy(name):
+    d = f"/tmp/{name}"
+    os.makedirs(d, exist_ok=True)
+    open(d + "/AndroidManifest.xml", "w").write(f'<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{name}" android:versionCode="900000000" android:versionName="9.0"><uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/><application android:hasCode="false" android:label="{name[-9:]}"/></manifest>')
+    if not os.path.exists("/tmp/k.jks"):
+        run(["keytool", "-genkeypair", "-keystore", "/tmp/k.jks", "-storepass", "android", "-alias", "a", "-keypass", "android", "-keyalg", "RSA", "-validity", "9999", "-dname", "CN=test"])
+    a = run(["aapt2", "link", "-o", d + "/u.apk", "-I", JAR, "--manifest", d + "/AndroidManifest.xml"])
+    b = run(["apksigner", "sign", "--ks", "/tmp/k.jks", "--ks-pass", "pass:android", "--out", d + "/s.apk", d + "/u.apk"])
+    return a + b, d + "/s.apk"
 
 
 t = time.time()
-print("켜짐", wait(P), wait(W), round(time.time() - t), flush=True)
-for who, name in ((P, "폰"), (W, "워치")):
-    say(name + " 꼴", sh(who, "getprop ro.build.type; getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.fingerprint; id"))
-    say(name + " 구글 서비스", sh(who, f"dumpsys package {GMS} | grep -m3 -E 'versionName|versionCode'"))
-    say(name + " root", run(["adb", "-s", who, "root"]))
-time.sleep(6)
-for who, name in ((P, "폰"), (W, "워치")):
-    run(["adb", "-s", who, "wait-for-device"])
-    say(name + " id", sh(who, "id; which sqlite3; ls -la /data/data/com.google.android.gms/databases | grep -i -E 'node|connection|wear' | head -40"))
-    say(name + " 짝 앱", sh(who, "pm list packages | grep -i -E 'wear|companion'; settings get secure cw.oem_companion_package; getprop ro.oem.companion_package"))
-    say(name + " 상태 처음", sh(who, ASK))
-say("이음", run(["adb", "-s", P, "forward", "tcp:5602", "tcp:5601"]) + run(["adb", "-s", W, "reverse", "tcp:5601", "tcp:5602"]))
-for who in (P, W):
-    say("새로 잇기 " + who, sh(who, FRESH))
-time.sleep(10)
-
-
-def tables(who, name):
-    for db in ("connectionconfig.db", "node.db"):
-        path = f"/data/data/{GMS}/databases/{db}"
-        say(f"{name} {db}", sh(who, f"ls -la {path}* 2>&1; sqlite3 {path} .schema 2>&1 | head -40"), 3000)
-    say(f"{name} 설정 줄", sh(who, f"sqlite3 -line /data/data/{GMS}/databases/connectionconfig.db 'select * from connectionConfigurations' 2>&1"), 3000)
-
-
-for who, name in ((P, "폰"), (W, "워치")):
-    say(name + " 상태", sh(who, ASK))
-    tables(who, name)
-    text = sh(who, "dumpsys activity service WearableService", 90)
-    open(f"out/wearable_{name}.txt", "w").write(text)
-    say(name + " WearableService", "\n".join(l for l in text.splitlines() if re.search(r"local:|peer|connect|config|emulator|network id|enabled|5601", l, re.I))[:4000], 4000)
-    say(name + " 듣는 곳", sh(who, "cat /proc/net/tcp /proc/net/tcp6 | grep -i ':15E1' | head"))
-    open(f"out/logcat_{name}.txt", "w").write(sh(who, "logcat -d -v time", 120))
-    say(name + " 로그", sh(who, "logcat -d -v time | grep -i -E 'wearable|WearableConn|emulator.*pair' | tail -25"), 5000)
+print("켜짐", boot(P), boot(W), round(time.time() - t), flush=True)
+say("폰 구글 서비스", sh(P, f"dumpsys package {GMS} | grep -m2 -E 'versionName|versionCode'"))
+run(["adb", "-s", P, "root"])
+time.sleep(4)
+run(["adb", "-s", P, "wait-for-device"])
+for name in NAMES:
+    out, apk = dummy(name)
+    say("이름만 있는 짝 앱 " + name, out + run(["adb", "-s", P, "install", apk], 120)[-200:])
+    sh(P, "logcat -c")
+    sh(P, f"am force-stop {GMS}")
+    time.sleep(1)
+    for _ in range(12):
+        sh(P, f"am broadcast -a {GMS}.INITIALIZE")
+        time.sleep(2)
+        if "Local:" in sh(P, ASK):
+            break
+    say("폰 상태", status(P))
+    say("폰 로그", sh(P, "logcat -d -v time | grep -E 'Wear_Controller|WearableService|OemCompanion' | tail -8"))
+    if "Local:" in sh(P, ASK):
+        break
+say("디비", sh(P, f"find /data/data/{GMS} /data/user_de/0/{GMS} -name '*.db' 2>/dev/null | grep -i -E 'node|conn|wear'"))
+for db in sh(P, f"find /data/data/{GMS} /data/user_de/0/{GMS} -iname '*connection*.db' -o -iname 'node*.db' 2>/dev/null").splitlines():
+    say(db, sh(P, f"sqlite3 {db} .schema | head -30; sqlite3 -line {db} 'select * from connectionConfigurations' 2>&1 | head -60"), 4000)
+service(P, "폰")
+open("out/logcat_phone.txt", "w").write(sh(P, "logcat -d -v time", 120))
