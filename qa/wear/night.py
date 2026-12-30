@@ -99,7 +99,7 @@ def next_morning():
     time.sleep(1.5)
     skip_rest()
     sent()
-    home()
+    away()
     ctl(scenario="strengthB")
     clock_to("07:00")
     front()

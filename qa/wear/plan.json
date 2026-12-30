@@ -1,9 +1,14 @@
 {
  "watch": [
   {
-   "size": 480,
-   "part": "work-a5",
+   "size": 454,
+   "part": "night",
    "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "night",
+   "os": "w5"
   }
  ],
  "release": []

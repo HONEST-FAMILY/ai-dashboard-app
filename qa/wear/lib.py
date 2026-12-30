@@ -277,6 +277,14 @@ def home():
     shell("input keyevent 3")
 
 
+def away():
+    home()
+    gone = until(lambda: "state=STOPPED" in shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='"), 15, 0.4)
+    if not gone:
+        info("체력훈련이 아직 뒤로 안 감", shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='")[:160])
+    return gone
+
+
 _size = None
 _api = None
 

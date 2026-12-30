@@ -64,14 +64,6 @@ def begin(gym="rest", more=None, work=True, workout=True, look_every=60):
         time.sleep(1)
 
 
-def away():
-    home()
-    gone = until(lambda: "state=STOPPED" in shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='"), 15, 0.4)
-    if not gone:
-        info("체력훈련이 아직 뒤로 안 감", shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='")[:160])
-    return gone
-
-
 def cut(word, wait=30):
     flight(True)
     front()
