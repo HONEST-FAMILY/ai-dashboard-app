@@ -253,7 +253,7 @@ def days():
     front()
     time.sleep(3)
     shot(P + "40_offline")
-    check(P + "인터넷이 없을 때 안내", find("인터넷이 안 돼요"), texts())
+    check(P + "인터넷이 없을 때 안내", find("폰과 끊겼어요"), texts())
     flight(False)
     check(P + "인터넷이 되면 저절로 목록", wait_text("남은 17개", 40), texts())
 

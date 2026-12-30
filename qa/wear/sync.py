@@ -6,12 +6,13 @@ RECEIVER = PKG + "/com.honestfamily.dashboard.wear.work.WorkReceiver"
 PART = sys.argv[1] if len(sys.argv) > 1 else "a"
 SCALE = 1.24 if PART.endswith("2") else 1.0
 REST = "오늘은 쉬는 날이에요"
-MISSED = "인터넷 없음 · 새로 못 받음"
+MISSED = "폰과 끊김 · 새로 못 받음"
+NO_NET = "인터넷 없음 · 새로 못 받음"
 PULL = "다음 운동 당겨서 하기"
 AGAIN = "다시 받기"
 HOW = "폰 블루투스나 와이파이 필요"
 CONNECT = "폰 블루투스나 와이파이를 켜 주세요"
-KEPT = "인터넷 없음 · 받아 둔 운동"
+KEPT = "폰과 끊김 · 받아 둔 운동"
 
 
 def gets(path, since=0.0):
@@ -205,7 +206,7 @@ def rest_page():
     took = round(time.time() - since)
     shot("s13_rest_to_swim")
     check("보고 있는 채로 인터넷이 되면 손대지 않아도 수영으로 바뀜", got, [took, texts()])
-    check("안내도 사라짐", not find("인터넷 없음") and not find(MISSED), texts())
+    check("안내도 사라짐", not find("인터넷 없음") and not find("폰과 끊김"), texts())
 
 
 def stay_put():
@@ -215,8 +216,8 @@ def stay_put():
     front()
     n = scroll_to(PULL)
     spot = whole(PULL)
-    early = find(MISSED) or find(AGAIN)
-    until(lambda: find(AGAIN) or find(MISSED), 25, 0.4)
+    early = find(NO_NET) or find(AGAIN)
+    until(lambda: find(AGAIN) or find(NO_NET), 25, 0.4)
     time.sleep(1.5)
     now_spot = whole(PULL)
     shot("s14_scrolled")
@@ -227,7 +228,7 @@ def stay_put():
         info("한 화면에 다 들어오는 크기라 아래로 밀림", [spot, now_spot, bool(early)])
     to_top()
     seen = texts()
-    check("위로 올리면 제목과 안내가 있음", REST in seen and MISSED in seen, seen)
+    check("위로 올리면 제목과 안내가 있음", REST in seen and NO_NET in seen, seen)
     ctl(fault="none", delay=0)
 
 
@@ -236,7 +237,7 @@ def tap_while_stuck():
     away()
     ctl(fault="refuse", faultPath="fitness")
     front()
-    until(lambda: find(MISSED), 25, 0.4)
+    until(lambda: find(NO_NET), 25, 0.4)
     bottom(AGAIN)
     ctl(fault="lost", delay=6000)
     since = time.time()
@@ -254,9 +255,9 @@ def rest_again():
     ctl(fault="refuse", faultPath="fitness")
     time.sleep(1)
     front()
-    until(lambda: find(MISSED), 25, 0.4)
+    until(lambda: find(NO_NET), 25, 0.4)
     time.sleep(1.2)
-    check("서버에 안 닿아도 같은 안내", find(REST) and find(MISSED), texts())
+    check("서버에 안 닿아도 같은 안내", find(REST) and find(NO_NET), texts())
     bottom(AGAIN)
     ctl(fault="none", scenario="swim")
     press(AGAIN)
@@ -331,11 +332,11 @@ def nothing_yet():
     begin(work=False, workout=False)
     flight(True)
     front()
-    until(lambda: find("인터넷이 안 돼요"), 25, 0.4)
+    until(lambda: find("폰과 끊겼어요"), 25, 0.4)
     time.sleep(1)
     seen = texts()
     shot("s35_nothing_yet")
-    check("받아 둔 것이 없으면 인터넷 안내", "인터넷이 안 돼요" in seen and CONNECT in seen, seen)
+    check("받아 둔 것이 없으면 인터넷 안내", "폰과 끊겼어요" in seen and CONNECT in seen, seen)
     flight(False)
     check("이어지면 저절로 열림", until(lambda: find(REST), 45, 0.5), texts())
 
@@ -348,7 +349,7 @@ def quiet_flash():
     front()
     late = []
     for _ in range(4):
-        late += [t for t in texts() if t in (MISSED, AGAIN, KEPT)]
+        late += [t for t in texts() if t in (MISSED, NO_NET, AGAIN, KEPT)]
     ctl(delay=0)
     check("인터넷이 되면 안내가 잠깐도 안 보임", not late, late)
 

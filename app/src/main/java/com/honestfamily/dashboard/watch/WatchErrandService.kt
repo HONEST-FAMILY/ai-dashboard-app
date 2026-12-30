@@ -1,5 +1,6 @@
 package com.honestfamily.dashboard.watch
 
+import android.os.PowerManager
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.wearable.WearableListenerService
@@ -16,11 +17,18 @@ class WatchErrandService : WearableListenerService() {
 
     private fun run(request: ByteArray): ByteArray {
         val errand = WatchErrand.read(request) ?: return WatchErrand.answer(WatchErrand.NOWHERE, null)
-        val got = Api.run(errand)
-        return WatchErrand.answer(got.code, got.body)
+        val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hf:watch-errand")
+        lock.acquire(AWAKE_MS)
+        try {
+            val got = Api.run(errand)
+            return WatchErrand.answer(got.code, got.body)
+        } finally {
+            if (lock.isHeld) lock.release()
+        }
     }
 
     companion object {
+        private const val AWAKE_MS = 20_000L
         private val hands = Executors.newFixedThreadPool(3)
     }
 }

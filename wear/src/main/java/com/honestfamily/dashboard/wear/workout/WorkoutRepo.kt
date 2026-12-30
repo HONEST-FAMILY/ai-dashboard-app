@@ -403,7 +403,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private suspend fun pass(fetch: Boolean, quick: Boolean = false): Boolean {
         if (fetch) owed = true
         val ok = travel(fetch, quick)
-        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { !PhoneLine.linked() }
+        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { PhoneLine.apart() }
         publish()
         if (!ok && !signedOut) {
             if (!saved.outbox.empty) WorkoutWork.send(app)

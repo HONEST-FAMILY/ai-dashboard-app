@@ -399,7 +399,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     private suspend fun pass(fetch: Boolean): Boolean {
         val ok = travel(fetch)
-        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { !PhoneLine.linked() }
+        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { PhoneLine.apart() }
         publish()
         if (ok) fill()
         if (!ok && !signedOut) {

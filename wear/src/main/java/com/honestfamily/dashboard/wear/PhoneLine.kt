@@ -38,10 +38,10 @@ object PhoneLine {
         false
     }
 
-    fun linked(): Boolean = try {
-        Tasks.await(Wearable.getNodeClient(app!!).connectedNodes, LOOK_MS, TimeUnit.MILLISECONDS).isNotEmpty()
+    fun apart(): Boolean = unplugged() && try {
+        Tasks.await(Wearable.getNodeClient(app!!).connectedNodes, LOOK_MS, TimeUnit.MILLISECONDS).isEmpty()
     } catch (e: Exception) {
-        false
+        true
     }
 
     fun ask(method: String, path: String, token: String, body: JSONObject?, quick: Boolean): WatchApi.Reply? {
