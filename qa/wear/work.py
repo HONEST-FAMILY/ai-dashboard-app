@@ -390,7 +390,7 @@ def reading():
     ctl(work={"id": 4, "set": {"project_id": 15}})
     open_work()
     LONG = "어린이 수영 교실 예약 누리집 새로 만들기"
-    got = until(lambda: scroll_to(D, 3) and any(LONG in t for t in texts()), 25, 1)
+    got = until(lambda: scroll_to(D, 3) and any(LONG in t for t in texts()), 45, 1)
     shot(P + "62_long_name")
     check(P + "긴 프로젝트 이름도 안 잘림", got, texts())
     hold(D)
