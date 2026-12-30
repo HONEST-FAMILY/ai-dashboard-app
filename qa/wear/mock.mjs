@@ -1,5 +1,6 @@
 import http from 'node:http'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import { makeWork } from './workmock.mjs'
 
 const PORT = Number(process.argv[2] || 18929)
@@ -141,7 +142,9 @@ function merge(l, inc) {
 const workoutBySlot = (slot) => { const cur = WORKOUTS[current()]; if (cur && cur.slot === slot) return cur; return Object.values(WORKOUTS).find((w) => w.slot === slot) }
 const pulled = () => (S.pulledOn === today() ? S.pulled : null)
 const current = () => pulled() || (S.sessions.some((s) => s.date === today()) ? null : (['rest', 'done', 'notstarted'].includes(S.scenario) ? null : S.scenario))
-const nextKey = () => NEXT[pulled() || S.scenario] || 'swim'
+const nextKey = () => S.next || NEXT[pulled() || S.scenario] || 'swim'
+const mark = () => (S.scenario === 'notstarted' ? null : createHash('sha1').update(JSON.stringify([today(), S.scenario, S.next, pulled(), S.sessions.length, Object.values(S.lives).map((l) => [l.date, l.slot, l.rev, l.finished])])).digest('hex').slice(0, 12))
+const marked = (data) => (S.nomark || !mark() ? data : { ...data, fitness_mark: mark() })
 
 function payload() {
   if (S.scenario === 'notstarted') return { setup_needed: true, defaults: {}, today: { setup_needed: true } }
@@ -150,14 +153,14 @@ function payload() {
   const done = S.sessions.filter((s) => s.date === d).map(({ slot, title, rating_label, adjustments }) => ({ slot, title, rating_label, adjustments }))
   if (S.scenario === 'done' && !done.length) done.push({ slot: 'weekday_strength', title: '근력 A', rating_label: '딱 좋았다', adjustments: ['근력: 다 해냈어요 → 다음엔 횟수 2개씩 더', '유산소: 마지막 계단 20분 → 25분'] })
   const mode = w ? 'workout' : done.length ? 'done' : 'rest'
-  return { setup_needed: false, today: {
+  return marked({ setup_needed: false, today: {
     date: d, label: label(d), mode,
     workout: w ? { slot: w.slot, title: w.title, rows: rowsOf(w, l?.state) } : null,
     preview: w ? null : { slot: n.slot, title: n.title, rows: rowsOf(n) },
     next: { date: nd, label: label(nd), slot: n.slot, title: n.title },
     live: l ? { date: l.date, slot: l.slot, rev: l.rev, finished: l.finished, state: l.state } : null,
     done, missed: [],
-  } }
+  } })
 }
 const livePayload = (d, slot) => { const l = live(d, slot); const w = planOf(l, slot); return { date: d, slot, rev: l?.rev || 0, finished: !!l?.finished, state: l?.state || blank(), rows: w ? rowsOf(w, l?.state) : [] } }
 
@@ -171,7 +174,7 @@ function api(method, url, body, auth) {
   }
   if (!S.tokens.some((t) => auth === `Bearer ${t}`)) return [401, null, 'unauthenticated']
   if (p === '/schedules') return [200, [{ title: '팀 회의', color: 2, start_minute: 600, end_minute: 660, is_done: false, project_name: '홈페이지' }, { title: '원고 확인', color: 4, start_minute: null, end_minute: null, is_done: false }]]
-  if (p === '/work/today') return work.handle(method, body)
+  if (p === '/work/today') { const [code, data, said] = work.handle(method, body); return [code, code < 300 ? marked(data) : data, said] }
   if (p === '/work/today/texts') return work.texts(url.searchParams.getAll('ids[]').map(Number))
   if (p === '/fitness' && method === 'GET') return [200, payload()]
   if (S.scenario === 'notstarted') return [409, null, '체력훈련을 먼저 시작해 주세요.']
@@ -213,7 +216,7 @@ http.createServer((req, res) => {
     if (url.pathname === '/ctl') {
       if (body.reset !== undefined) { S = fresh(body.reset || 'strength'); log = [] }
       if (body.work) work.ctl(body.work)
-      for (const k of ['scenario', 'fault', 'faultPath', 'faultCount', 'delay', 'linked', 'today', 'pulled']) if (k in body) S[k] = body[k]
+      for (const k of ['scenario', 'fault', 'faultPath', 'faultCount', 'delay', 'linked', 'today', 'pulled', 'next', 'nomark']) if (k in body) S[k] = body[k]
       if (body.shift !== undefined) shift = Math.round(body.shift)
       if (body.pulled) S.pulledOn = today()
       if (body.live) merge(live(today(), body.live.slot, true), body.live.state)

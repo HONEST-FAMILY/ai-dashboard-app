@@ -8,6 +8,8 @@ STRETCH = [(454, "a6"), (480, "a1"), (480, "a2"), (454, "a1"), (454, "a3"), (480
 WATCH += [{"size": size, "part": "stretch-" + part, "os": "w6"} for size, part in STRETCH]
 WATCH += [{"size": 384, "part": "stretch-a1", "os": "w5"}, {"size": 454, "part": "stretch-a5", "os": "w5"}, {"size": 454, "part": "stretch-a1", "os": "w4"}, {"size": 454, "part": "stretch-a3", "os": "w3"}]
 WATCH += [{"size": size, "part": part, "os": "w6"} for size in (454, 384) for part in PARTS]
+SYNC = [(454, "a", "w6"), (384, "a", "w6"), (454, "b", "w6"), (384, "b", "w6"), (480, "b", "w6"), (384, "b2", "w6"), (480, "b2", "w6"), (454, "c", "w6"), (384, "c", "w5"), (454, "a", "w5")]
+WATCH += [{"size": size, "part": "sync-" + part, "os": os_} for size, part, os_ in SYNC]
 WATCH += [
     {"size": 384, "part": "work-a1", "os": "w5"},
     {"size": 454, "part": "work-c3", "os": "w5"},
