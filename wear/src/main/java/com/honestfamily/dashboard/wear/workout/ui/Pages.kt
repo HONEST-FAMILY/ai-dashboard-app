@@ -190,16 +190,14 @@ internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: Transformati
             asked = busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이 필요", spec) {
         asked = true
         tap()
     }
 }
 
-private fun TransformingLazyColumnScope.missed(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) {
-    body("인터넷이 없어서 새로 못 받았어요", spec, Ink.Amber, "stale", side = 14)
-    again(busy, spec, tap)
-}
+private fun TransformingLazyColumnScope.missed(spec: TransformationSpec) =
+    body("인터넷 없음 · 새로 못 받음", spec, Ink.Amber, "stale", side = 14)
 
 @Composable
 fun MessagePage(title: String, text: String, action: String, busy: Boolean = false, onAction: () -> Unit) {
@@ -342,7 +340,10 @@ fun DonePage(
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
-        if (stale && outcome.sent) missed(link.busy, spec, again)
+        if (stale && outcome.sent) {
+            missed(spec)
+            again(link.busy, spec, again)
+        }
     }
 }
 
@@ -351,11 +352,12 @@ fun RestPage(next: NextDay?, today: String, canPull: Boolean, link: Link, again:
     val stale = rememberStale(link)
     Page(lead = stale) { spec ->
         head("오늘은 쉬는 날이에요", spec)
-        if (stale) missed(link.busy, spec, again)
+        if (stale) missed(spec)
         upcoming(next, today, spec)
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
+        if (stale) again(link.busy, spec, again)
     }
 }
 

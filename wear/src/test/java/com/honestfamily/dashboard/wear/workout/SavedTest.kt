@@ -15,6 +15,9 @@ class SavedTest {
 
     private fun open(payload: Payload = Sample.payload(), now: Long = morning) = Saved().received(payload, now)
 
+    private fun swim(at: Long, mark: String? = null) =
+        Sample.payload(workout = Sample.workout(Sample.SWIM, "수영", Sample.swim("free", "자유형 25m", 8, 30)), at = at, mark = mark)
+
     private fun Saved.sendHead(server: LiveState): Pair<Saved, LiveState> {
         val op = outbox.head as LiveOp
         val merged = mergeLive(server, op.state)
@@ -313,6 +316,39 @@ class SavedTest {
     }
 
     @Test
+    fun workoutStartedOnlyOnThePhoneFollowsTheChange() {
+        val phone = Sample.payload(live = Sample.live(Sample.STRENGTH, Sample.checks("warmup#1" to morning)))
+        val saved = open(phone)
+        assertTrue(saved.doc!!.started)
+        assertEquals(Sample.SWIM, saved.received(swim(morning + 9), morning + 9).doc!!.slot)
+        val mine = saved.checked("leg_press#1", true, morning + 5)
+        assertEquals(Sample.STRENGTH, mine.received(swim(morning + 9), morning + 9).doc!!.slot)
+    }
+
+    @Test
+    fun workoutDoneOnlyOnThePhoneIsNotAskedAboutTheNextMorning() {
+        for (keys in listOf(listOf("warmup#1"), Sample.strength.map { it.key })) {
+            val live = Sample.checks(*keys.map { it to morning }.toTypedArray())
+            val saved = open(Sample.payload(live = Sample.live(Sample.STRENGTH, live)))
+            assertEquals(keys.size, saved.doc!!.board.done.size)
+            val next = saved.settled(Sample.at(Sample.TOMORROW, 7))
+            assertNull(next.doc)
+            assertNull(next.late)
+            assertTrue(next.outbox.empty)
+        }
+    }
+
+    @Test
+    fun changedPlanWaitsForTheRunningTimer() {
+        val held = open().received(swim(morning + 9), morning + 9, busy = true)
+        assertEquals(Sample.STRENGTH, held.doc!!.slot)
+        assertEquals(Sample.SWIM, held.payload!!.workout!!.slot)
+        assertEquals(Sample.STRENGTH, held.settled(morning + 20, busy = true).doc!!.slot)
+        assertEquals(Sample.SWIM, held.settled(morning + 20).doc!!.slot)
+        assertEquals(Sample.STRENGTH, held.checked("warmup#1", true, morning + 15).settled(morning + 20).doc!!.slot)
+    }
+
+    @Test
     fun restDayTurnedIntoASwimOpensTheSwim() {
         val rest = Sample.payload(
             mode = "rest", workout = null,
@@ -323,8 +359,7 @@ class SavedTest {
         val before = Saved().received(rest, morning)
         assertNull(before.doc)
         assertEquals("a1", before.payload!!.mark)
-        val swim = Sample.payload(workout = Sample.workout(Sample.SWIM, "수영", Sample.swim("free", "자유형 25m", 8, 30)), at = morning + 9, mark = "b2")
-        val after = before.received(swim, morning + 9)
+        val after = before.received(swim(morning + 9, "b2"), morning + 9)
         assertEquals(Sample.SWIM, after.doc!!.slot)
         assertEquals(8, after.doc.board.left.size)
         assertEquals("b2", after.payload!!.mark)

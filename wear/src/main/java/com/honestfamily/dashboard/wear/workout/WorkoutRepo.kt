@@ -90,7 +90,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         scope.launch {
             val start = withContext(Dispatchers.IO) { disk.load() }
             val now = Now.moment(app)
-            val step = Flow.catchUp(start.saved.settled(now.wall), start.timer, now)
+            val step = Flow.catchUp(start.saved.settled(now.wall, start.timer != null), start.timer, now)
             loaded = true
             put(step, now)
             if (step.timer == null && start.timer != null) disk.timer(null)
@@ -154,7 +154,9 @@ class WorkoutRepo private constructor(private val app: Context) {
 
     fun undo() {
         val running = timerState.value ?: return
-        if (running.rest) putBack(running.key) else setTimer(null)
+        if (running.rest) return putBack(running.key)
+        setTimer(null)
+        settle()
     }
 
     fun skip() {
@@ -261,7 +263,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     }
 
     fun settle() {
-        val next = saved.settled(System.currentTimeMillis())
+        val next = saved.settled(System.currentTimeMillis(), timerState.value != null)
         if (next !== saved) update(next) else publish()
     }
 
@@ -499,7 +501,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         publish()
         val at = System.currentTimeMillis()
         val reply = try {
-            withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
+            if (unplugged()) WatchApi.Reply(-1, null, null) else withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
         } finally {
             fetching = false
         }
@@ -519,15 +521,21 @@ class WorkoutRepo private constructor(private val app: Context) {
         disk.payload(data, at)
         fetchedAt = at
         owed = false
-        return saved.received(fresh, System.currentTimeMillis())
+        return saved.received(fresh, System.currentTimeMillis(), timerState.value != null)
     }
 
     private fun later() {
         retry?.cancel()
         retry = scope.launch {
             delay(RETRY_MS)
-            if ((visible || timerState.value != null) && (trouble != null || !saved.outbox.empty)) kick(owed || homeState.value is Home.Trouble)
+            if ((visible || timerState.value != null) && (owed || trouble != null || !saved.outbox.empty)) kick(owed || homeState.value is Home.Trouble)
         }
+    }
+
+    private fun unplugged(): Boolean = try {
+        app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
+    } catch (e: Exception) {
+        false
     }
 
     private fun watchNetwork() {
@@ -537,6 +545,7 @@ class WorkoutRepo private constructor(private val app: Context) {
                     override fun onAvailable(network: Network) {
                         scope.launch(Dispatchers.Main) {
                             delay(400)
+                            wire.withLock { }
                             if (owed || trouble != null || !saved.outbox.empty) kick(owed || homeState.value is Home.Trouble)
                         }
                     }
