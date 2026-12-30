@@ -64,10 +64,6 @@ def begin(gym="rest", more=None, work=True, workout=True, look_every=60):
         time.sleep(1)
 
 
-def plain():
-    return [t.replace("\xa0", " ") for t in texts()]
-
-
 def away():
     home()
     gone = until(lambda: "state=STOPPED" in shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='"), 15, 0.4)
@@ -84,7 +80,7 @@ def cut(word, wait=30):
     took = round(time.time() - began, 1) if got else None
     check("인터넷이 없으면 안내가 곧바로 나옴", took and took < 7, took)
     time.sleep(1.2)
-    return plain()
+    return texts()
 
 
 def whole(text):
@@ -203,7 +199,7 @@ def rest_page():
     check("내리면 당겨서 하기가 있음", n, texts())
     n = bottom(AGAIN)
     shot("s12_rest_offline_end")
-    check("맨 아래에 다시 받기와 방법", n and HOW in plain(), texts())
+    check("맨 아래에 다시 받기와 방법", n and HOW in texts(), texts())
     press(AGAIN)
     shot("s12_trying")
     time.sleep(2.5)
@@ -238,7 +234,7 @@ def stay_put():
     else:
         info("한 화면에 다 들어오는 크기라 아래로 밀림", [spot, now_spot, bool(early)])
     to_top()
-    seen = plain()
+    seen = texts()
     check("위로 올리면 제목과 안내가 있음", REST in seen and MISSED in seen, seen)
     ctl(fault="none", delay=0)
 
@@ -310,7 +306,10 @@ def swim_page():
     shot("s25_swim_offline")
     check("수영 목록에는 안내와 버튼 설명이 함께 보임", KEPT in seen and "아래 버튼 = 체크" in seen, seen)
     first = first_row()
-    check("첫 줄이 화면 안에 다 들어옴", first and int(re.findall(r"-?\d+", first["bounds"])[3]) < size()[1] * 0.93, first and first["bounds"])
+    if size()[1] <= 384 and SCALE > 1:
+        check("작은 워치에 큰 글자면 첫 줄이 반 넘게 보임", first and middle(first)[1] < size()[1] * 0.82, first and first["bounds"])
+    else:
+        check("첫 줄이 화면 안에 다 들어옴", first and int(re.findall(r"-?\d+", first["bounds"])[3]) < size()[1] * 0.93, first and first["bounds"])
     side_button()
     time.sleep(1.2)
     check("안내가 있어도 아래 버튼으로 체크됨", len(checked()) == 1, checked())
@@ -322,7 +321,7 @@ def done_page():
     flight(True)
     front()
     time.sleep(4)
-    seen = plain()
+    seen = texts()
     shot("s30_done_offline")
     check("끝난 화면은 그대로", "수고하셨어요" in seen, seen)
     time.sleep(16)
@@ -342,7 +341,7 @@ def nothing_yet():
     front()
     until(lambda: find("인터넷이 안 돼요"), 25, 0.4)
     time.sleep(1)
-    seen = plain()
+    seen = texts()
     shot("s35_nothing_yet")
     check("받아 둔 것이 없으면 인터넷 안내", "인터넷이 안 돼요" in seen and CONNECT in seen, seen)
     flight(False)

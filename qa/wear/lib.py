@@ -404,7 +404,7 @@ def nodes(tries=3):
 
 
 def label(n):
-    return (n.get("text") or n.get("content-desc") or "").replace("\u2060", "")
+    return (n.get("text") or n.get("content-desc") or "").replace("\u2060", "").replace("\xa0", " ")
 
 
 def texts():
