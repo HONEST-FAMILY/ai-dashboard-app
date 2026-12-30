@@ -7,6 +7,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
+import com.honestfamily.dashboard.wear.Gap
+import com.honestfamily.dashboard.wear.PhoneLine
 import com.honestfamily.dashboard.wear.TokenListenerService
 import com.honestfamily.dashboard.wear.WatchApi
 import com.honestfamily.dashboard.wear.WatchPairing
@@ -45,6 +47,7 @@ class WorkRepo private constructor(private val app: Context) {
     private var signedOut = false
     private var pairFailed = false
     private var trouble: Trouble? = null
+    private var gap = Gap.INTERNET
     private var fetching = false
     private var job: Job? = null
     private var again = false
@@ -101,6 +104,7 @@ class WorkRepo private constructor(private val app: Context) {
     }
 
     init {
+        PhoneLine.open(app)
         WatchStore.prefs(app).registerOnSharedPreferenceChangeListener(onToken)
         scope.launch {
             saved = withContext(Dispatchers.IO) { disk.load() }
@@ -227,6 +231,11 @@ class WorkRepo private constructor(private val app: Context) {
         }
     }
 
+    suspend fun catchUp(): Boolean {
+        ready.await()
+        return saved.board != null && sync(true)
+    }
+
     suspend fun check() {
         if (visible) return
         val end = SystemClock.elapsedRealtime() + CHECK_MS
@@ -257,7 +266,8 @@ class WorkRepo private constructor(private val app: Context) {
         if (saved.board == null) return
         val now = System.currentTimeMillis()
         val notices = prefs.options.value.notice && WorkNotices.allowed(app) && !signedOut
-        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices, missed))
+        val near = trouble == Trouble.OFFLINE && gap == Gap.INTERNET
+        WorkAlarm.set(app, WorkBeat.next(saved.view, now, cellular(), saved.lastAct, notices, missed, near))
     }
 
     private val moving: Boolean get() = saved.view?.items?.any { it.ai?.moving == true } == true
@@ -337,6 +347,7 @@ class WorkRepo private constructor(private val app: Context) {
         linkState.value = WorkLink(
             waiting = !saved.box.empty,
             offline = trouble == Trouble.OFFLINE,
+            gap = gap,
             signedOut = signedOut,
             busy = fetching,
             fetchedAt = saved.fetchedAt,
@@ -390,6 +401,7 @@ class WorkRepo private constructor(private val app: Context) {
 
     private suspend fun pass(fetch: Boolean): Boolean {
         val ok = travel(fetch)
+        if (trouble == Trouble.OFFLINE) gap = withContext(Dispatchers.IO) { PhoneLine.gap() }
         publish()
         if (ok) fill()
         if (!ok && !signedOut) {
@@ -549,7 +561,6 @@ class WorkRepo private constructor(private val app: Context) {
 
     private fun follow(board: WorkBoard) {
         val mark = board.fitnessMark ?: return
-        if (following?.isActive == true) return
         following = scope.launch { WorkoutRepo.get(app).follow(mark) }
     }
 

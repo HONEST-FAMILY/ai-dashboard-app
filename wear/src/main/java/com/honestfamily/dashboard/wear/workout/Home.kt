@@ -1,5 +1,7 @@
 package com.honestfamily.dashboard.wear.workout
 
+import com.honestfamily.dashboard.wear.Gap
+
 sealed interface Home {
     data object Loading : Home
     data class Pair(val code: String?, val failed: Boolean) : Home
@@ -11,6 +13,12 @@ sealed interface Home {
     data class Rest(val next: NextDay?, val canPull: Boolean) : Home
 }
 
-data class Link(val waiting: Int = 0, val offline: Boolean = false, val signedOut: Boolean = false, val busy: Boolean = false)
+data class Link(
+    val waiting: Int = 0,
+    val offline: Boolean = false,
+    val gap: Gap = Gap.INTERNET,
+    val signedOut: Boolean = false,
+    val busy: Boolean = false,
+)
 
 data class Cue(val id: Long, val row: WorkoutRow?, val until: Long)

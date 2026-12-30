@@ -170,5 +170,24 @@
                     android:pathPrefix="/hf/token" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".PhoneNewsService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/hf/changed" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/hf_errand" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

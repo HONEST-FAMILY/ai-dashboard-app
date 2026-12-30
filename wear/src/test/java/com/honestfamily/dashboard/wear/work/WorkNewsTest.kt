@@ -105,6 +105,12 @@ class WorkNewsTest {
     }
 
     @Test
+    fun keepsLookingWhileOnlyTheInternetIsGone() {
+        val busy = board(work(1), look = 60)
+        assertEquals(listOf(1L, 1L, 1L, 2L, 2L, 2L), (0..5).map { WorkBeat.next(busy, now, false, now, true, it, near = true) / minute })
+    }
+
+    @Test
     fun wakesForBookedStarts() {
         val booked = board(work(1, ai = Ai(Ai.BOOK, from = at(14, 1))), look = 300)
         assertEquals(3 * minute, WorkBeat.next(booked, now, false, now, true))

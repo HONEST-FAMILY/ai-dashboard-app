@@ -1,5 +1,7 @@
 package com.honestfamily.dashboard.wear.work
 
+import com.honestfamily.dashboard.wear.Gap
+
 sealed interface WorkHome {
     data object Loading : WorkHome
     data class Pair(val code: String?, val failed: Boolean) : WorkHome
@@ -10,6 +12,7 @@ sealed interface WorkHome {
 data class WorkLink(
     val waiting: Boolean = false,
     val offline: Boolean = false,
+    val gap: Gap = Gap.INTERNET,
     val signedOut: Boolean = false,
     val busy: Boolean = false,
     val fetchedAt: Long = 0,

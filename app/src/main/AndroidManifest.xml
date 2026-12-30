@@ -153,6 +153,18 @@
             android:label="@string/watch_update_title"
             android:theme="@style/Theme.HFDashboard.WatchInstall" />
 
+        <service
+            android:name=".watch.WatchErrandService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/hf/errand" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".ShareToConversationActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"

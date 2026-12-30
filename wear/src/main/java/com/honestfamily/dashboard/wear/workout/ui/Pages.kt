@@ -59,6 +59,7 @@ import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.honestfamily.dashboard.wear.BuildConfig
+import com.honestfamily.dashboard.wear.Gap
 import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.workout.Board
 import com.honestfamily.dashboard.wear.workout.Day
@@ -182,22 +183,25 @@ internal fun rememberStale(link: Link): Boolean {
     return stale
 }
 
-internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
+internal fun TransformingLazyColumnScope.again(link: Link, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
     var asked by remember { mutableStateOf(false) }
-    LaunchedEffect(asked, busy) {
+    LaunchedEffect(asked, link.busy) {
         if (asked) {
             delay(TRY_MS)
-            asked = busy
+            asked = link.busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이\u00A0필요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", link.gap.need, spec) {
         asked = true
         tap()
     }
 }
 
-private fun TransformingLazyColumnScope.missed(spec: TransformationSpec) =
-    body("인터넷 없음 · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
+private fun TransformingLazyColumnScope.missed(link: Link, spec: TransformationSpec) =
+    body("${link.gap.why} · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
+
+@Composable
+fun OfflinePage(gap: Gap, busy: Boolean, retry: () -> Unit) = MessagePage(gap.title, gap.fix, "다시 시도", busy, retry)
 
 @Composable
 fun MessagePage(title: String, text: String, action: String, busy: Boolean = false, onAction: () -> Unit) {
@@ -341,8 +345,8 @@ fun DonePage(
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
         if (stale && outcome.sent) {
-            missed(spec)
-            again(link.busy, spec, again)
+            missed(link, spec)
+            again(link, spec, again)
         }
     }
 }
@@ -352,12 +356,12 @@ fun RestPage(next: NextDay?, today: String, canPull: Boolean, link: Link, again:
     val stale = rememberStale(link)
     Page(lead = stale) { spec ->
         head("오늘은 쉬는 날이에요", spec)
-        if (stale) missed(spec)
+        if (stale) missed(link, spec)
         upcoming(next, today, spec)
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
-        if (stale) again(link.busy, spec, again)
+        if (stale) again(link, spec, again)
     }
 }
 

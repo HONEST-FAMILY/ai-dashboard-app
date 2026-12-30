@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.honestfamily.dashboard.Api
 import com.honestfamily.dashboard.AppConfig
+import com.honestfamily.dashboard.watch.WatchCall
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArraySet
@@ -120,6 +121,7 @@ object TimerCenter {
             val body = JSONObject().put("date", date).put("slot", slot).put("device", "phone")
                 .put("state", JSONObject().put("checks", marks))
             val code = Api.post("/fitness/live", token, body.toString())
+            if (code in 200..299) WatchCall.changed(context)
             if (code in 200..299 || (code in 400..499 && code !in TRY_AGAIN)) markSent(context, items) else ok = false
         }
         return ok

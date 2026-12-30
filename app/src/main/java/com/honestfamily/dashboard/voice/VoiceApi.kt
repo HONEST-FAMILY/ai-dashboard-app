@@ -11,6 +11,7 @@ import com.honestfamily.dashboard.ReminderScheduler
 import com.honestfamily.dashboard.act.Did
 import com.honestfamily.dashboard.look.LookFile
 import com.honestfamily.dashboard.look.PhoneLook
+import com.honestfamily.dashboard.watch.WatchCall
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedOutputStream
@@ -366,7 +367,10 @@ object VoiceApi {
     }
 
     private fun took(context: Context, turn: VoiceTurn?): VoiceTurn? {
-        if (turn != null && turn.kind in MOVED) ReminderScheduler.sync(context)
+        if (turn != null && turn.kind in MOVED) {
+            ReminderScheduler.sync(context)
+            WatchCall.changed(context)
+        }
         turn?.send?.forEach { SendWorker.schedule(context, it, turn.order?.issueUrl) }
         return turn
     }
