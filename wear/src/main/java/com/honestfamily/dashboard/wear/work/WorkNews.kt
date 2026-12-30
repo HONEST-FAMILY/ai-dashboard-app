@@ -45,11 +45,11 @@ object WorkBeat {
 
     fun lost(missed: Int): Boolean = missed >= PATIENT
 
-    fun next(board: WorkBoard?, now: Long, cellular: Boolean, actedAt: Long, notices: Boolean, missed: Int = 0): Long {
+    fun next(board: WorkBoard?, now: Long, cellular: Boolean, actedAt: Long, notices: Boolean, missed: Int = 0, near: Boolean = false): Long {
         if (board == null || !notices) return HOUR
         if (WorkNews.quiet(now, actedAt)) return minOf(HOUR, WorkNews.untilLoud(now))
         val look = board.look?.times(SECOND) ?: if (board.items.any { it.ai?.moving == true }) MINUTE else 5 * MINUTE
-        val slow = (if (cellular) 3 else 1) shl (missed - PATIENT + 1).coerceIn(0, 4)
+        val slow = (if (cellular) 3 else 1) shl (missed - PATIENT + 1).coerceIn(0, if (near) 1 else 4)
         val booked = board.items.mapNotNull { it.ai?.takeIf { ai -> ai.state == Ai.BOOK }?.from }.map { it - now + 2 * MINUTE }
         return (booked.filter { it > 0 } + look * slow).min().coerceIn(LEAST, MOST)
     }

@@ -53,7 +53,7 @@ class WatchErrandTest {
         val big = Random(1).nextBytes(120_000).joinToString("") { (it.toInt() and 0xFF).toString(36) }
         val answer = WatchErrand.answer(200, big)
         assertTrue(answer.size < 200)
-        assertEquals(WatchErrand.NOWHERE, told(answer).getInt("code"))
+        assertEquals(WatchErrand.LOST, told(answer).getInt("code"))
         assertEquals(200, told(WatchErrand.answer(200, "가".repeat(300_000))).getInt("code"))
     }
 }

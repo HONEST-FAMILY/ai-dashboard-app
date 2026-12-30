@@ -1,5 +1,7 @@
 package com.honestfamily.dashboard.wear.workout
 
+import com.honestfamily.dashboard.wear.Gap
+
 sealed interface Home {
     data object Loading : Home
     data class Pair(val code: String?, val failed: Boolean) : Home
@@ -14,12 +16,9 @@ sealed interface Home {
 data class Link(
     val waiting: Int = 0,
     val offline: Boolean = false,
-    val apart: Boolean = false,
+    val gap: Gap = Gap.INTERNET,
     val signedOut: Boolean = false,
     val busy: Boolean = false,
-) {
-    val why: String get() = if (apart) "폰과 끊김" else "인터넷 없음"
-    val need: String get() = if (apart) "폰 블루투스나 와이파이" else "폰 데이터나 와이파이"
-}
+)
 
 data class Cue(val id: Long, val row: WorkoutRow?, val until: Long)

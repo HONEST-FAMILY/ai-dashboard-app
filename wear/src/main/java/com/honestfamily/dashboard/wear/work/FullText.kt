@@ -50,7 +50,7 @@ data class WorkTexts(val all: Map<Long, FullText> = emptyMap(), val failed: Bool
     private fun stale(id: Long, rev: String?): Boolean = id > 0 && rev != null && all[id]?.rev != rev
 
     companion object {
-        const val MOST = 40
+        const val MOST = 15
 
         fun list(json: JSONObject?): List<FullText> = json?.optJSONArray("texts").objects().mapNotNull { FullText.of(it) }
 
