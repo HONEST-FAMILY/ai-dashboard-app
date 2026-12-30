@@ -67,7 +67,7 @@ for turn in (1, 2):
     time.sleep(3)
     crash = sh("logcat -d -b crash")
     check(f"{turn}번째: 앱이 꺼지지 않음", sh(f"pidof {PKG}") and PKG not in crash, crash[-400:])
-who = sh(f"dumpsys package {PKG} | grep -A6 'wearable.REQUEST_RECEIVED'")
+who = sh(f"dumpsys package {PKG} | grep -B4 -A4 'wearable.REQUEST_RECEIVED'")
 check("워치 심부름을 받을 자리가 설치돼 있음", "WatchErrandService" in who, who[:300])
 with open(OUT + "phone.png", "wb") as f:
     subprocess.run(["adb", "-s", S, "exec-out", "screencap", "-p"], stdout=f, timeout=60)
