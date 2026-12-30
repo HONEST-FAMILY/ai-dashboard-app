@@ -49,18 +49,24 @@ def nudge(times=1):
 
 
 def begin(gym="rest", work=True):
-    if lib.flying:
-        flight(False)
-    wake_key()
-    stop()
-    shell(f"pm clear {PKG}")
-    shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-    ctl(reset=gym, fault="none", next="interval", work={"reset": "day", "look": 600})
-    put_file("shared_prefs/hf_wear.xml", xml_prefs({"token": "mock-token-1"}))
-    put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True}))
-    put_file("shared_prefs/hf_workout.xml", xml_prefs({"notice_asked": True}))
-    flight(True)
-    until(lambda: not nets(W), 30, 0.5)
+    for _ in range(4):
+        run(["adb", "-s", W, "wait-for-device"], 90)
+        if lib.flying:
+            flight(False)
+        wake_key()
+        stop()
+        shell(f"pm clear {PKG}")
+        shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+        ctl(reset=gym, fault="none", next="interval", work={"reset": "day", "look": 600})
+        put_file("shared_prefs/hf_wear.xml", xml_prefs({"token": "mock-token-1"}))
+        put_file("shared_prefs/hf_work.xml", xml_prefs({"asked": True}))
+        put_file("shared_prefs/hf_workout.xml", xml_prefs({"notice_asked": True}))
+        flight(True)
+        off = until(lambda: shell("getprop sys.boot_completed") == "1" and not nets(W), 30, 0.5)
+        if off and "mock-token-1" in (read_file("shared_prefs/hf_wear.xml") or ""):
+            break
+        info("준비가 안 돼서 다시 함", [off, linked()])
+        time.sleep(5)
     info("워치의 인터넷, 폰의 인터넷", [nets(W), nets(P)])
     since = time.time()
     front()
