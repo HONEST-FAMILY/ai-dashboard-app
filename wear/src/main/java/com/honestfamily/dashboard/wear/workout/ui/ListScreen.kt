@@ -95,6 +95,7 @@ fun ListScreen(
     val board = doc.board
     val stale = rememberStale(link) && !doc.started && timer == null
     val scroll = rememberTransformingLazyColumnState()
+    StayOnTop(scroll, stale)
     val spec = rememberTransformationSpec()
     var leaving by remember { mutableStateOf<Leaving?>(null) }
     val seen = remember { Seen(board.left) }

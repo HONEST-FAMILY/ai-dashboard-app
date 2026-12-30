@@ -380,7 +380,7 @@ class WorkoutRepo private constructor(private val app: Context) {
                 val ask = wantFetch
                 wantFetch = false
                 val ok = wire.withLock { pass(ask) }
-                if (!ok) break
+                if (!ok && !again) break
             } while (again)
         }
     }
