@@ -8,6 +8,7 @@ import android.net.Network
 import android.os.SystemClock
 import android.util.Log
 import com.honestfamily.dashboard.wear.BuildConfig
+import com.honestfamily.dashboard.wear.PhoneLine
 import com.honestfamily.dashboard.wear.TokenListenerService
 import com.honestfamily.dashboard.wear.WatchApi
 import com.honestfamily.dashboard.wear.WatchPairing
@@ -43,6 +44,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private var signedOut = false
     private var pairFailed = false
     private var trouble: Trouble? = null
+    private var apart = false
     private var fetching = false
     private var fetchedAt = 0L
     private var job: Job? = null
@@ -86,6 +88,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     }
 
     init {
+        PhoneLine.open(app)
         WatchStore.prefs(app).registerOnSharedPreferenceChangeListener(onToken)
         scope.launch {
             val start = withContext(Dispatchers.IO) { disk.load() }
@@ -257,9 +260,18 @@ class WorkoutRepo private constructor(private val app: Context) {
         ready.await()
         withContext(Dispatchers.Main) {
             wire.withLock {
-                if (mark != saved.payload?.mark && mark != followed && pass(true, quick = !visible)) followed = mark
+                if (mark != saved.payload?.mark && mark != followed) {
+                    if (pass(true, quick = !visible)) followed = mark
+                } else if (!saved.outbox.empty) {
+                    pass(false)
+                }
             }
         }
+    }
+
+    suspend fun catchUp(all: Boolean) {
+        ready.await()
+        if (all || owed || !saved.outbox.empty) sync(all || owed)
     }
 
     fun settle() {
@@ -323,6 +335,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         linkState.value = Link(
             waiting = saved.outbox.waiting,
             offline = trouble == Trouble.OFFLINE,
+            apart = apart,
             signedOut = signedOut,
             busy = fetching,
         )
@@ -390,6 +403,7 @@ class WorkoutRepo private constructor(private val app: Context) {
     private suspend fun pass(fetch: Boolean, quick: Boolean = false): Boolean {
         if (fetch) owed = true
         val ok = travel(fetch, quick)
+        if (visible && trouble == Trouble.OFFLINE) apart = withContext(Dispatchers.IO) { !PhoneLine.linked() }
         publish()
         if (!ok && !signedOut) {
             if (!saved.outbox.empty) WorkoutWork.send(app)
@@ -501,7 +515,7 @@ class WorkoutRepo private constructor(private val app: Context) {
         publish()
         val at = System.currentTimeMillis()
         val reply = try {
-            if (unplugged()) WatchApi.Reply(-1, null, null) else withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
+            withContext(Dispatchers.IO) { WatchApi.get("/fitness", key, quick) }
         } finally {
             fetching = false
         }
@@ -530,12 +544,6 @@ class WorkoutRepo private constructor(private val app: Context) {
             delay(RETRY_MS)
             if ((visible || timerState.value != null) && (owed || trouble != null || !saved.outbox.empty)) kick(owed || homeState.value is Home.Trouble)
         }
-    }
-
-    private fun unplugged(): Boolean = try {
-        app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
-    } catch (e: Exception) {
-        false
     }
 
     private fun watchNetwork() {

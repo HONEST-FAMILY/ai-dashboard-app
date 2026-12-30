@@ -62,8 +62,25 @@ object WatchApi {
 
     fun post(path: String, token: String, body: JSONObject): Reply = call("POST", path, token, body)
 
+    fun reply(code: Int, text: String?): Reply {
+        val json = try {
+            if (text.isNullOrBlank()) null else JSONObject(text)
+        } catch (e: Exception) {
+            null
+        }
+        return Reply(code, json?.optJSONObject("data"), json?.optString("message")?.ifBlank { null })
+    }
+
     private fun call(method: String, path: String, token: String, body: JSONObject?, quick: Boolean = false): Reply {
+        val leans = PhoneLine.leans()
+        if (leans) PhoneLine.ask(method, path, token, body, quick)?.let { return it }
+        if (!PhoneLine.unplugged()) direct(method, path, token, body, quick)?.let { return it }
+        return (if (leans) null else PhoneLine.ask(method, path, token, body, quick)) ?: Reply(-1, null, null)
+    }
+
+    private fun direct(method: String, path: String, token: String, body: JSONObject?, quick: Boolean): Reply? {
         var conn: HttpURLConnection? = null
+        var sent = false
         return try {
             conn = (URL(BASE_API + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
@@ -76,18 +93,15 @@ object WatchApi {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
             }
-            if (body != null) conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                sent = true
+            }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }
-            val json = try {
-                if (text.isNullOrBlank()) null else JSONObject(text)
-            } catch (e: Exception) {
-                null
-            }
-            Reply(code, json?.optJSONObject("data"), json?.optString("message")?.ifBlank { null })
+            reply(code, stream?.bufferedReader()?.use { it.readText() })
         } catch (e: Exception) {
-            Reply(-1, null, null)
+            if (sent) Reply(-1, null, null) else null
         } finally {
             conn?.disconnect()
         }

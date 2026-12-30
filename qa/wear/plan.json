@@ -1,0 +1,15 @@
+{
+ "watch": [
+  {
+   "size": 454,
+   "part": "night",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "night",
+   "os": "w5"
+  }
+ ],
+ "release": []
+}

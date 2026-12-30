@@ -144,7 +144,7 @@ fun ListScreen(
                         Head(doc.title, board.left.size, board.share)
                     }
                     if (stale) {
-                        Say("인터넷 없음 · 받아 둔 운동", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 3.dp), lines = 1)
+                        Say("${link.why} · 받아 둔 운동", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 3.dp), lines = 1)
                     }
                     if (swim && board.next != null) {
                         Say(
@@ -195,7 +195,7 @@ fun ListScreen(
             item(key = "options") {
                 MenuCard(R.drawable.ic_gear, "설정", null, spec, actions.options)
             }
-            if (stale) again(link.busy, spec, actions.send)
+            if (stale) again(link, spec, actions.send)
             if (link.signedOut) {
                 item(key = "link") {
                     MenuCard(R.drawable.ic_undo, "다시 연결하기", "연결이 풀렸어요", spec, actions.connect)
