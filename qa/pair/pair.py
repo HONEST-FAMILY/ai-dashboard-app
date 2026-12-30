@@ -314,13 +314,14 @@ def slim():
     check("배포판: 업무 완료도 폰을 거쳐 서버로 감", got and via(asked(since, "POST")), brief(asked(since)))
     home()
     joint.cut()
+    time.sleep(20)
     ctl(scenario="strength")
     since = time.time()
     back = joint.tie()
     got = until(lambda: asked(since, "GET", "/fitness"), 60, 0.5)
     check("배포판: 끊겼다 이어지면 앱을 안 열어도 받음", back and got and via(got), [back, round(time.time() - since, 1), brief(asked(since))])
     front()
-    check("배포판: 열면 바뀐 운동", wait_text("근력 A", 20), texts()[:5])
+    check("배포판: 워치에서 이미 시작한 운동은 그대로 둠", wait_text("남은 24개", 20), texts()[:5])
     shot("p08_slim")
 
 
