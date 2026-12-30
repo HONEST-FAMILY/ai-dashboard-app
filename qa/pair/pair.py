@@ -69,17 +69,37 @@ def begin(gym="rest", work=True):
         time.sleep(1)
 
 
+def put(who, apk):
+    said = ""
+    for _ in range(4):
+        run(["adb", "-s", who, "wait-for-device"], 90)
+        said = run(["adb", "-s", who, "install", "-r", "-g", "-t", apk], 240)
+        if "Success" in said:
+            break
+        time.sleep(6)
+    check("설치 " + apk, "Success" in said, said[-90:])
+
+
+def wire():
+    for who, port in ((P, 5611), (W, 5612)):
+        run(["adb", "-s", who, "wait-for-device"], 90)
+        info("이음", run(["adb", "-s", who, "reverse", "tcp:5601", f"tcp:{port}"]))
+
+
 def ready():
     ok = until(lambda: ph("getprop sys.boot_completed", 20) == "1", 300, 2)
     check("가상 기기 두 대가 켜짐", boot_wait(clock=None) and ok)
     ph("settings put system screen_off_timeout 1800000; input keyevent 224; dumpsys battery unplug; dumpsys battery set level 80")
     global joint
     joint = Joint()
-    info("이음", [run(["adb", "-s", P, "reverse", "tcp:5601", "tcp:5611"]), run(["adb", "-s", W, "reverse", "tcp:5601", "tcp:5612"])])
-    took = joint.tie(150)
-    check("두 기기가 폰과 워치처럼 이어짐", took, [took, joint.met, status(P), status(W)])
+    wire()
+    joint.tie(150)
     for who, apk in ((P, "apk/phone.apk"), (P, "apk/nudge.apk"), (W, APK)):
-        info("설치 " + apk, run(["adb", "-s", who, "install", "-r", "-g", "-t", apk], 240).splitlines()[-1])
+        put(who, apk)
+    if not linked():
+        wire()
+        joint.tie(150)
+    check("두 기기가 폰과 워치처럼 이어짐", linked(), [joint.met, status(P), status(W)])
     ph("svc wifi disable")
     time.sleep(4)
     check("폰은 와이파이 없이 데이터만 켜져 있음", nets(P) and not any("WIFI" in n for n in nets(P)), nets(P))
