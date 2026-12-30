@@ -88,7 +88,7 @@ data class Saved(
         )
     }
 
-    fun received(fresh: Payload, now: Long): Saved {
+    fun received(fresh: Payload, now: Long, busy: Boolean = false): Saved {
         var next = copy(payload = fresh)
         val open = doc
         val plan = fresh.workout
@@ -109,19 +109,19 @@ data class Saved(
                 next = next.copy(outcome = waiting.copy(lines = result.lines, next = fresh.after(waiting.date), sent = true, refusal = null))
             }
         }
-        return next.settled(now)
+        return next.settled(now, busy)
     }
 
-    fun settled(now: Long): Saved {
+    fun settled(now: Long, busy: Boolean = false): Saved {
         val today = Day.of(now)
-        return leftBehind(today, now).replaced(today).opened(today)
+        return leftBehind(today, now).replaced(today, busy).opened(today)
     }
 
     private fun leftBehind(today: String, now: Long): Saved {
         val open = doc ?: return this
         if (open.date == today) return this
         if (open.closed) return if (abs(now - open.closedAt) < RESULT_MS) this else copy(doc = null, outcome = null)
-        if (!open.started) return copy(doc = null)
+        if (!open.started || open.touchedAt == 0L) return copy(doc = null)
         if (now - open.touchedAt < CARRY_MS) return this
         if (open.board.finished) {
             return copy(doc = null, outbox = outbox.finish(open.date, open.slot, null, UUID.randomUUID().toString()))
@@ -129,7 +129,7 @@ data class Saved(
         return copy(doc = null, late = open)
     }
 
-    private fun replaced(today: String): Saved {
+    private fun replaced(today: String, busy: Boolean): Saved {
         val open = doc ?: return this
         val fresh = payload ?: return this
         if (open.date != today || fresh.date != today || fresh.setupNeeded) return this
@@ -139,8 +139,8 @@ data class Saved(
             return if (plan != null && fresh.at > open.closedAt) copy(doc = null, outcome = null) else this
         }
         val over = fresh.done.any { it.slot == open.slot } && plan?.slot != open.slot
-        val other = plan?.slot != open.slot
-        return if (over || (other && !open.started)) copy(doc = null, outcome = null) else this
+        val other = plan?.slot != open.slot && !busy && (!open.started || open.touchedAt == 0L)
+        return if (over || other) copy(doc = null, outcome = null) else this
     }
 
     private fun opened(today: String): Saved {

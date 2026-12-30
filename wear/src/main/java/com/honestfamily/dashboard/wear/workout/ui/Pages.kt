@@ -190,7 +190,7 @@ internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: Transformati
             asked = busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이 필요", spec) {
         asked = true
         tap()
     }
