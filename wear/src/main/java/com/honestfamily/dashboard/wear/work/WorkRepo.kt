@@ -58,6 +58,7 @@ class WorkRepo private constructor(private val app: Context) {
     private var tileFace: TileFace? = null
     private var tileJob: Job? = null
     private var reading: Job? = null
+    private var following: Job? = null
     private var ringing: Job? = null
     private var ringEnds = 0L
     private var toldAt = -SELF_MS
@@ -219,7 +220,11 @@ class WorkRepo private constructor(private val app: Context) {
 
     suspend fun sync(fetch: Boolean): Boolean {
         ready.await()
-        return withContext(Dispatchers.Main) { wire.withLock { pass(fetch) } || signedOut }
+        return withContext(Dispatchers.Main) {
+            val ok = wire.withLock { pass(fetch) }
+            following?.join()
+            ok || signedOut
+        }
     }
 
     suspend fun check() {
@@ -526,6 +531,7 @@ class WorkRepo private constructor(private val app: Context) {
         disk.board(fresh, at)
         val ended = WorkNews.of(fresh, saved.board, saved.heard, at)
         update(saved.received(fresh, at).copy(heard = WorkNews.heard(fresh, saved.heard)))
+        follow(fresh)
         WorkNotices.keep(app, fresh.all.filter { WorkNews.mark(it) != null }.map { it.id }.toSet())
         val news = ended.filter { saved.view?.item(it.id)?.ai?.busy == false }
         if (news.isEmpty() || !prefs.options.value.notice) return true
@@ -539,6 +545,12 @@ class WorkRepo private constructor(private val app: Context) {
         }
         if (!quiet) ring(rings)
         return true
+    }
+
+    private fun follow(board: WorkBoard) {
+        val mark = board.fitnessMark ?: return
+        if (following?.isActive == true) return
+        following = scope.launch { WorkoutRepo.get(app).follow(mark) }
     }
 
     private fun ring(rounds: Int) {

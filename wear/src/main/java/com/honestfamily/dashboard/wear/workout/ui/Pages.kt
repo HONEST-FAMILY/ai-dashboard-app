@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,11 +63,16 @@ import com.honestfamily.dashboard.wear.R
 import com.honestfamily.dashboard.wear.workout.Board
 import com.honestfamily.dashboard.wear.workout.Day
 import com.honestfamily.dashboard.wear.workout.Doc
+import com.honestfamily.dashboard.wear.workout.Link
 import com.honestfamily.dashboard.wear.workout.NextDay
 import com.honestfamily.dashboard.wear.workout.Options
 import com.honestfamily.dashboard.wear.workout.Outcome
 import com.honestfamily.dashboard.wear.workout.RowText
 import com.honestfamily.dashboard.wear.workout.WorkoutRow
+import kotlinx.coroutines.delay
+
+private const val STALE_MS = 1_200L
+private const val TRY_MS = 900L
 
 @Composable
 fun Page(
@@ -152,6 +159,37 @@ internal fun TransformingLazyColumnScope.body(
         words(13.5.sp, FontWeight.Normal, color, line = 1.34f),
         Modifier.fillMaxWidth().padding(horizontal = u(side)).transformedHeight(this, spec),
     )
+}
+
+@Composable
+internal fun rememberStale(link: Link): Boolean {
+    var stale by remember { mutableStateOf(false) }
+    LaunchedEffect(link.offline) {
+        if (link.offline) delay(STALE_MS)
+        stale = link.offline
+    }
+    return stale
+}
+
+internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
+    var tries by remember { mutableIntStateOf(0) }
+    var trying by remember { mutableStateOf(false) }
+    LaunchedEffect(tries) {
+        if (tries > 0) {
+            trying = true
+            delay(TRY_MS)
+            trying = false
+        }
+    }
+    MenuCard(R.drawable.ic_undo, if (busy || trying) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
+        tries++
+        tap()
+    }
+}
+
+private fun TransformingLazyColumnScope.missed(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) {
+    body("인터넷이 없어서 새로 못 받았어요", spec, Ink.Amber, "stale", side = 14)
+    again(busy, spec, tap)
 }
 
 @Composable
@@ -255,10 +293,12 @@ fun DonePage(
     next: NextDay?,
     today: String,
     canPull: Boolean,
-    unlinked: Boolean,
+    link: Link,
     connect: () -> Unit,
+    again: () -> Unit,
     pull: () -> Unit,
 ) {
+    val stale = rememberStale(link)
     Page { spec ->
         item(key = "badge") {
             Box(
@@ -283,7 +323,7 @@ fun DonePage(
             }
         } else if (outcome.refusal != null) {
             body("이 운동은 기록되지 않았어요.\n${outcome.refusal}", spec)
-        } else if (unlinked) {
+        } else if (link.signedOut && !outcome.sent) {
             body("폰과 연결이 풀려서 기록을 아직 못 보냈어요", spec)
             item(key = "link") { MenuCard(R.drawable.ic_undo, "다시 연결하기", null, spec, connect) }
         } else if (!outcome.sent) {
@@ -293,13 +333,16 @@ fun DonePage(
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
+        if (stale && outcome.sent) missed(link.busy, spec, again)
     }
 }
 
 @Composable
-fun RestPage(next: NextDay?, today: String, canPull: Boolean, pull: () -> Unit) {
+fun RestPage(next: NextDay?, today: String, canPull: Boolean, link: Link, again: () -> Unit, pull: () -> Unit) {
+    val stale = rememberStale(link)
     Page { spec ->
         head("오늘은 쉬는 날이에요", spec)
+        if (stale) missed(link.busy, spec, again)
         upcoming(next, today, spec)
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
