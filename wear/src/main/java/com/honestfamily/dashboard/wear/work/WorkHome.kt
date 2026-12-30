@@ -10,6 +10,7 @@ sealed interface WorkHome {
 data class WorkLink(
     val waiting: Boolean = false,
     val offline: Boolean = false,
+    val apart: Boolean = false,
     val signedOut: Boolean = false,
     val busy: Boolean = false,
     val fetchedAt: Long = 0,

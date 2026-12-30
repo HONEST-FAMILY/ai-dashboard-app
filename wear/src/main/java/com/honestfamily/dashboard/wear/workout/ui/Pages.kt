@@ -182,22 +182,31 @@ internal fun rememberStale(link: Link): Boolean {
     return stale
 }
 
-internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
+internal fun TransformingLazyColumnScope.again(link: Link, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
     var asked by remember { mutableStateOf(false) }
-    LaunchedEffect(asked, busy) {
+    LaunchedEffect(asked, link.busy) {
         if (asked) {
             delay(TRY_MS)
-            asked = busy
+            asked = link.busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이\u00A0필요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "${link.need}\u00A0필요", spec) {
         asked = true
         tap()
     }
 }
 
-private fun TransformingLazyColumnScope.missed(spec: TransformationSpec) =
-    body("인터넷 없음 · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
+private fun TransformingLazyColumnScope.missed(link: Link, spec: TransformationSpec) =
+    body("${link.why} · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
+
+@Composable
+fun OfflinePage(apart: Boolean, busy: Boolean, retry: () -> Unit) = MessagePage(
+    if (apart) "폰과 끊겼어요" else "인터넷이 안 돼요",
+    if (apart) "폰 블루투스나 와이파이를 켜\u00A0주세요" else "폰 데이터나 와이파이를 켜\u00A0주세요",
+    "다시 시도",
+    busy,
+    retry,
+)
 
 @Composable
 fun MessagePage(title: String, text: String, action: String, busy: Boolean = false, onAction: () -> Unit) {
@@ -341,8 +350,8 @@ fun DonePage(
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
         if (stale && outcome.sent) {
-            missed(spec)
-            again(link.busy, spec, again)
+            missed(link, spec)
+            again(link, spec, again)
         }
     }
 }
@@ -352,12 +361,12 @@ fun RestPage(next: NextDay?, today: String, canPull: Boolean, link: Link, again:
     val stale = rememberStale(link)
     Page(lead = stale) { spec ->
         head("오늘은 쉬는 날이에요", spec)
-        if (stale) missed(spec)
+        if (stale) missed(link, spec)
         upcoming(next, today, spec)
         if (canPull) {
             item(key = "pull") { MenuCard(R.drawable.ic_play, "다음 운동 당겨서 하기", null, spec, pull) }
         }
-        if (stale) again(link.busy, spec, again)
+        if (stale) again(link, spec, again)
     }
 }
 
