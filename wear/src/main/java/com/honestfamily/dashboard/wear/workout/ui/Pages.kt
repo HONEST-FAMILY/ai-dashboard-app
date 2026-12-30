@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -172,17 +171,15 @@ internal fun rememberStale(link: Link): Boolean {
 }
 
 internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
-    var tries by remember { mutableIntStateOf(0) }
-    var trying by remember { mutableStateOf(false) }
-    LaunchedEffect(tries) {
-        if (tries > 0) {
-            trying = true
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(asked, busy) {
+        if (asked) {
             delay(TRY_MS)
-            trying = false
+            asked = busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (busy || trying) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
-        tries++
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
+        asked = true
         tap()
     }
 }
