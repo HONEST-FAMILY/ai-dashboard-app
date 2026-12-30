@@ -12,7 +12,7 @@ class PhoneErrandTest {
     @Test
     fun asksWithEverythingThePhoneNeeds() {
         val errand = asked("{\"slot\":\"수영\"}", true)
-        assertEquals(setOf("method", "path", "token", "agent", "body", "quick"), errand.keySet())
+        assertEquals(setOf("method", "path", "token", "agent", "body", "quick"), errand.keys().asSequence().toSet())
         assertEquals("{\"slot\":\"수영\"}", errand.getString("body"))
         assertTrue(errand.getBoolean("quick"))
         assertTrue(asked(null, false).isNull("body"))
