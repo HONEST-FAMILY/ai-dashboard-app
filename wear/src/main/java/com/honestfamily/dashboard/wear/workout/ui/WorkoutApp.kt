@@ -209,7 +209,7 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
         }
         is Home.Pair -> PairPage(home.code, home.failed) { repo.retry() }
         is Home.Trouble -> if (home.offline) {
-            MessagePage("인터넷이 안 돼요", "폰이나 와이파이가 연결됐는지 봐\u00A0주세요", "다시 시도", home.busy) { repo.retry() }
+            MessagePage("인터넷이 안 돼요", "폰 블루투스나 와이파이를 켜\u00A0주세요", "다시 시도", home.busy) { repo.retry() }
         } else {
             MessagePage("운동을 못 불러왔어요", "잠시 뒤에 다시 눌러 주세요", "다시 시도", home.busy) { repo.retry() }
         }
@@ -220,14 +220,15 @@ private fun Main(repo: WorkoutRepo, face: Face, home: Home, tap: (WorkoutRow) ->
             link.busy,
         ) { repo.retry() }
         is Home.Late -> LatePage(home.doc, today, repo::finishLate, repo::dropLate)
-        is Home.Rest -> RestPage(home.next, today, home.canPull) { repo.pull() }
+        is Home.Rest -> RestPage(home.next, today, home.canPull, link, repo::retry, repo::pull)
         is Home.Done -> DonePage(
             outcome = home.outcome,
             next = home.more,
             today = today,
             canPull = home.canPull,
-            unlinked = link.signedOut && !home.outcome.sent,
+            link = link,
             connect = connect,
+            again = repo::retry,
             pull = repo::pull,
         )
         is Home.Work -> if (home.doc.board.finished) {

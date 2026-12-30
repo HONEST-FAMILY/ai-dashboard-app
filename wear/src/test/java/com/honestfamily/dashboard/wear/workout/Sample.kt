@@ -55,6 +55,7 @@ object Sample {
         done: JSONArray = JSONArray(),
         completed: JSONObject? = null,
         at: Long = at(date, 9),
+        mark: String? = null,
     ): Payload {
         val today = JSONObject()
             .put("date", date).put("mode", mode)
@@ -65,6 +66,7 @@ object Sample {
             .put("done", done)
         val data = JSONObject().put("today", today)
         if (completed != null) data.put("completed", completed)
+        if (mark != null) data.put("fitness_mark", mark)
         return Payload.of(JSONObject(data.toString()), at)!!
     }
 

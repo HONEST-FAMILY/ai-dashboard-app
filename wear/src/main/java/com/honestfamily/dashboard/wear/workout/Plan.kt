@@ -112,6 +112,7 @@ data class Payload(
     val done: List<Session>,
     val completed: Session?,
     val at: Long,
+    val mark: String? = null,
 ) {
     fun after(day: String): NextDay? =
         if (workout != null && date > day) NextDay(date, workout.slot, workout.title) else next?.takeIf { it.date > day }
@@ -139,6 +140,7 @@ data class Payload(
                 done = today.optJSONArray("done").objects().mapNotNull { Session.of(it) },
                 completed = Session.of(data.optJSONObject("completed")),
                 at = at,
+                mark = data.text("fitness_mark"),
             )
         }
     }

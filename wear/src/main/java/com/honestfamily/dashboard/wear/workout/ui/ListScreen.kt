@@ -93,7 +93,9 @@ fun ListScreen(
     actions: ListActions,
 ) {
     val board = doc.board
+    val stale = rememberStale(link) && !doc.started && timer == null
     val scroll = rememberTransformingLazyColumnState()
+    StayOnTop(scroll, stale)
     val spec = rememberTransformationSpec()
     var leaving by remember { mutableStateOf<Leaving?>(null) }
     val seen = remember { Seen(board.left) }
@@ -140,6 +142,9 @@ fun ListScreen(
                         MiniTimer(timer, board.row(timer.key), actions.timer)
                     } else {
                         Head(doc.title, board.left.size, board.share)
+                    }
+                    if (stale) {
+                        Say("인터넷 없음 · 받아 둔 운동", words(11.5.sp, FontWeight.Medium, Ink.Amber), Modifier.padding(top = 3.dp), lines = 1)
                     }
                     if (swim && board.next != null) {
                         Say(
@@ -190,6 +195,7 @@ fun ListScreen(
             item(key = "options") {
                 MenuCard(R.drawable.ic_gear, "설정", null, spec, actions.options)
             }
+            if (stale) again(link.busy, spec, actions.send)
             if (link.signedOut) {
                 item(key = "link") {
                     MenuCard(R.drawable.ic_undo, "다시 연결하기", "연결이 풀렸어요", spec, actions.connect)

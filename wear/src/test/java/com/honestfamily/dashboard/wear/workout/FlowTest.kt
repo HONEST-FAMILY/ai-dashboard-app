@@ -149,6 +149,21 @@ class FlowTest {
     }
 
     @Test
+    fun timerKeepsItsWorkoutWhenThePlanChangedWhileTheAppWasGone() {
+        val swim = Sample.payload(workout = Sample.workout(Sample.SWIM, "수영", Sample.swim("free", "자유형 25m", 8, 30)), at = wall + 5_000)
+        val before = open(interval)
+        val timer = Flow.work(before, "interval#1", now())!!
+        val back = Saved.of(before.toJson(), swim)
+        val during = now(60_000)
+        assertTrue(Flow.stands(Flow.catchUp(back.settled(during.wall, true), timer, during).saved, timer))
+        val after = now(500_000)
+        val step = Flow.catchUp(back.settled(after.wall, true), timer, after)
+        assertTrue(step.saved.doc!!.live.isOn("interval#1"))
+        assertEquals("interval#2", step.timer!!.key)
+        assertEquals(Sample.STRENGTH, step.saved.settled(after.wall).doc!!.slot)
+    }
+
+    @Test
     fun workTimerStandsUntilItsRowIsRemoved() {
         val saved = open(Sample.strength).added("x_abcd", Extra("버티기", 1, 0, 30, false, wall), wall)
         val timer = Flow.work(saved, "x_abcd#1", now())!!
