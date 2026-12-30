@@ -313,6 +313,25 @@ class SavedTest {
     }
 
     @Test
+    fun restDayTurnedIntoASwimOpensTheSwim() {
+        val rest = Sample.payload(
+            mode = "rest", workout = null,
+            preview = Sample.workout(Sample.INTERVAL, "심폐 인터벌", Sample.phases("i", Triple("워밍업", 60, false))),
+            next = Sample.next(Sample.TOMORROW, Sample.INTERVAL, "심폐 인터벌"),
+            at = Sample.at(Sample.TODAY, 4, 28), mark = "a1",
+        )
+        val before = Saved().received(rest, morning)
+        assertNull(before.doc)
+        assertEquals("a1", before.payload!!.mark)
+        val swim = Sample.payload(workout = Sample.workout(Sample.SWIM, "수영", Sample.swim("free", "자유형 25m", 8, 30)), at = morning + 9, mark = "b2")
+        val after = before.received(swim, morning + 9)
+        assertEquals(Sample.SWIM, after.doc!!.slot)
+        assertEquals(8, after.doc.board.left.size)
+        assertEquals("b2", after.payload!!.mark)
+        assertNull(after.received(rest.copy(at = morning + 99, mark = "c3"), morning + 99).doc)
+    }
+
+    @Test
     fun setupNeededHasNoWorkout() {
         val payload = Payload.of(JSONObject("""{"setup_needed":true,"today":{"setup_needed":true}}"""), morning)!!
         val saved = Saved().received(payload, morning)

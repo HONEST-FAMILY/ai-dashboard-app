@@ -71,11 +71,12 @@ class WorkOpTest {
 
     @Test
     fun theBoardKeepsItsOtherJobsOnDisk() {
-        val b = board(work(1), others = listOf(other(900, ended(at(13)))), look = 60).copy(rings = 3)
+        val b = board(work(1), others = listOf(other(900, ended(at(13)))), look = 60).copy(rings = 3, fitnessMark = "a1")
         assertEquals(b, WorkBoard.of(JSONObject(b.toJson().toString())))
         val old = board(work(1))
         assertEquals(old, WorkBoard.of(JSONObject(old.toJson().toString())))
         assertNull(WorkBoard.of(JSONObject(old.toJson().toString()))!!.others)
+        assertNull(WorkBoard.of(JSONObject(old.toJson().toString()))!!.fitnessMark)
     }
 
     @Test

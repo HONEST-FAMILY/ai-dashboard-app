@@ -165,6 +165,7 @@ data class WorkBoard(
     val others: List<WorkItem>? = null,
     val look: Int? = null,
     val rings: Int? = null,
+    val fitnessMark: String? = null,
 ) {
     val all: List<WorkItem> get() = items + others.orEmpty()
 
@@ -176,6 +177,7 @@ data class WorkBoard(
         .put("acted_at", actedAt)
         .put("look", look ?: JSONObject.NULL)
         .put("rings", rings ?: JSONObject.NULL)
+        .put("fitness_mark", fitnessMark ?: JSONObject.NULL)
         .put("items", JSONArray(items.map { it.toJson() }))
         .put("others", others?.let { list -> JSONArray(list.map { it.toJson() }) } ?: JSONObject.NULL)
         .put("done", JSONArray(done.map { it.toJson() }))
@@ -198,6 +200,7 @@ data class WorkBoard(
                 others = json.optJSONArray("others")?.let { list -> list.objects().mapNotNull { WorkItem.of(it)?.copy(loose = true) } },
                 look = json.int("look"),
                 rings = json.int("rings"),
+                fitnessMark = json.text("fitness_mark"),
             )
         }
     }
