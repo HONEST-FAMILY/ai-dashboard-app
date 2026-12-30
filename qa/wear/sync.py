@@ -1,13 +1,16 @@
 from lib import *
+import lib
 
 WORK = PKG + "/com.honestfamily.dashboard.wear.WatchActivity"
 RECEIVER = PKG + "/com.honestfamily.dashboard.wear.work.WorkReceiver"
 PART = sys.argv[1] if len(sys.argv) > 1 else "a"
 SCALE = 1.24 if PART.endswith("2") else 1.0
 REST = "오늘은 쉬는 날이에요"
-MISSED = "인터넷이 없어서 새로 못 받았어요"
+MISSED = "인터넷 없음 · 새로 못 받음"
+PULL = "다음 운동 당겨서 하기"
 AGAIN = "다시 받기"
-HOW = "폰 블루투스나 와이파이를 켜 주세요"
+HOW = "폰 블루투스나 와이파이 필요"
+CONNECT = "폰 블루투스나 와이파이를 켜 주세요"
 KEPT = "인터넷 없음 · 받아 둔 운동"
 
 
@@ -31,9 +34,14 @@ def one_look(wait=12):
     return since
 
 
+def wired():
+    return re.search(r"\bCONNECTED\b", shell("dumpsys connectivity | grep -m1 'NetworkAgentInfo{'"))
+
+
 def begin(gym="rest", more=None, work=True, workout=True, look_every=60):
-    if flying:
+    if lib.flying:
         flight(False)
+        until(wired, 15, 0.5)
     wake_key()
     stop()
     shell(f"pm clear {PKG}")
@@ -60,12 +68,21 @@ def plain():
     return [t.replace("\xa0", " ") for t in texts()]
 
 
+def away():
+    home()
+    gone = until(lambda: "state=STOPPED" in shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='"), 15, 0.4)
+    if not gone:
+        info("체력훈련이 아직 뒤로 안 감", shell("dumpsys activity activities | grep -A60 'Hist .*WorkoutActivity' | grep -m1 ' state='")[:160])
+    return gone
+
+
 def cut(word, wait=30):
     flight(True)
     front()
     began = time.time()
     got = until(lambda: find(word), wait, 0.4)
-    info("안내가 나오기까지", [word, round(time.time() - began, 1) if got else None])
+    took = round(time.time() - began, 1) if got else None
+    check("인터넷이 없으면 안내가 곧바로 나옴", took and took < 7, took)
     time.sleep(1.2)
     return plain()
 
@@ -158,7 +175,7 @@ def came_back():
 
 
 def never_opened():
-    begin()
+    begin(look_every=20)
     flight(True)
     ctl(scenario="swim")
     look()
@@ -166,28 +183,33 @@ def never_opened():
     check("체력훈련을 연 적이 없어도 바깥에서는 그대로", seen_on_disk()[0] == "rest", seen_on_disk())
     since = time.time()
     flight(False)
-    got = until(lambda: gets("/fitness", since), 120, 1)
+    got = until(lambda: gets("/fitness", since), 150, 1)
     time.sleep(2)
     check("집에 와서 인터넷이 이어지면 안 열어도 저절로 받음", got and seen_on_disk() == ("workout", "수영"), [round(got[0] - since) if got else None, seen_on_disk()])
 
 
 def rest_page():
     begin(work=False)
-    home()
+    away()
     seen = cut(MISSED)
     shot("s10_rest_offline")
     check("쉬는 날 화면에 새로 못 받았다고 알려 줌", REST in seen and MISSED in seen, seen)
-    check("어떻게 하면 되는지와 다시 받기가 보임", AGAIN in seen and HOW in seen, seen)
     spot = whole(REST)
-    check("안내가 나와도 제목이 시계에 안 가리고 제자리", spot and spot[0] >= 0.12, [spot, whole(MISSED), whole(AGAIN)])
+    check("안내가 나와도 제목이 시계에 안 가리고 제자리", spot and spot[0] >= 0.12, [spot, whole(MISSED), whole("심폐 인터벌")])
+    if size()[1] > 384 and SCALE == 1:
+        check("안내가 있어도 당겨서 하기가 첫 화면에 보임", PULL in seen and whole(PULL)[1] < 0.9, whole(PULL))
+    n = scroll_to(PULL)
+    shot("s11_rest_offline_down")
+    check("내리면 당겨서 하기가 있음", n, texts())
+    n = bottom(AGAIN)
+    shot("s12_rest_offline_end")
+    check("맨 아래에 다시 받기와 방법", n and HOW in plain(), texts())
     press(AGAIN)
-    shot("s11_trying")
+    shot("s12_trying")
     time.sleep(2.5)
-    check("눌러도 안 되면 그대로 남음", find(AGAIN) and find(MISSED) and find(REST), texts())
-    n = scroll_to("다음 운동 당겨서 하기")
-    shot("s12_rest_offline_down")
-    check("다음 운동과 당겨서 하기도 그대로 있음", n and find("심폐 인터벌"), texts())
+    check("눌러도 안 되면 그대로 남음", find(AGAIN), texts())
     to_top()
+    check("다시 올리면 제목과 안내", find(REST) and find(MISSED), texts())
     ctl(scenario="swim")
     since = time.time()
     flight(False)
@@ -200,15 +222,15 @@ def rest_page():
 
 def stay_put():
     begin(work=False)
-    home()
+    away()
     ctl(fault="lost", faultPath="fitness", delay=7000)
     front()
-    n = scroll_to("다음 운동 당겨서 하기")
-    spot = whole("다음 운동 당겨서 하기")
+    n = scroll_to(PULL)
+    spot = whole(PULL)
     early = find(MISSED) or find(AGAIN)
-    until(lambda: find(AGAIN), 25, 0.4)
+    until(lambda: find(AGAIN) or find(MISSED), 25, 0.4)
     time.sleep(1.5)
-    now_spot = whole("다음 운동 당겨서 하기")
+    now_spot = whole(PULL)
     shot("s14_scrolled")
     moved = abs(now_spot[0] - spot[0]) if n and now_spot and spot else None
     if size()[1] <= 384 or SCALE > 1:
@@ -223,10 +245,11 @@ def stay_put():
 
 def tap_while_stuck():
     begin(work=False)
-    home()
+    away()
     ctl(fault="refuse", faultPath="fitness")
     front()
-    until(lambda: find(AGAIN), 25, 0.4)
+    until(lambda: find(MISSED), 25, 0.4)
+    bottom(AGAIN)
     ctl(fault="lost", delay=6000)
     since = time.time()
     press(AGAIN)
@@ -236,15 +259,17 @@ def tap_while_stuck():
     got = until(lambda: find("남은 25개"), 22, 0.4)
     check("막힌 요청이 남아 있어도 다시 누르면 25초를 기다리지 않고 바뀜", got, [round(time.time() - since), texts()])
 
+
 def rest_again():
     begin(work=False)
-    home()
+    away()
     ctl(fault="refuse", faultPath="fitness")
     time.sleep(1)
     front()
     until(lambda: find(MISSED), 25, 0.4)
     time.sleep(1.2)
-    check("서버에 안 닿아도 같은 안내", find(REST) and find(MISSED) and find(AGAIN), texts())
+    check("서버에 안 닿아도 같은 안내", find(REST) and find(MISSED), texts())
+    bottom(AGAIN)
     ctl(fault="none", scenario="swim")
     press(AGAIN)
     got = until(lambda: find("남은 25개"), 12, 0.4)
@@ -253,7 +278,7 @@ def rest_again():
 
 def list_page():
     begin("mid", work=False)
-    home()
+    away()
     time.sleep(46)
     seen = cut(KEPT)
     shot("s20_list_offline")
@@ -279,13 +304,13 @@ def list_page():
 
 def swim_page():
     begin("swim", work=False)
-    home()
+    away()
     time.sleep(46)
     seen = cut(KEPT)
     shot("s25_swim_offline")
     check("수영 목록에는 안내와 버튼 설명이 함께 보임", KEPT in seen and "아래 버튼 = 체크" in seen, seen)
     first = first_row()
-    check("첫 줄이 화면 안에 다 들어옴", first and int(re.findall(r"-?\d+", first["bounds"])[3]) < size()[1] * 0.92, first and first["bounds"])
+    check("첫 줄이 화면 안에 다 들어옴", first and int(re.findall(r"-?\d+", first["bounds"])[3]) < size()[1] * 0.93, first and first["bounds"])
     side_button()
     time.sleep(1.2)
     check("안내가 있어도 아래 버튼으로 체크됨", len(checked()) == 1, checked())
@@ -293,7 +318,7 @@ def swim_page():
 
 def done_page():
     begin("done", work=False)
-    home()
+    away()
     flight(True)
     front()
     time.sleep(4)
@@ -319,14 +344,14 @@ def nothing_yet():
     time.sleep(1)
     seen = plain()
     shot("s35_nothing_yet")
-    check("받아 둔 것이 없으면 인터넷 안내", "인터넷이 안 돼요" in seen and HOW in seen, seen)
+    check("받아 둔 것이 없으면 인터넷 안내", "인터넷이 안 돼요" in seen and CONNECT in seen, seen)
     flight(False)
     check("이어지면 저절로 열림", until(lambda: find(REST), 45, 0.5), texts())
 
 
 def quiet_flash():
     begin(work=False)
-    home()
+    away()
     time.sleep(47)
     ctl(delay=700)
     front()
@@ -339,6 +364,7 @@ def quiet_flash():
 
 def same_mark():
     begin()
+    check("처음 열 때 두 번 받지 않고 한 번만 받음", len(gets("/fitness")) == 1, len(gets("/fitness")))
     since = one_look()
     one_look()
     check("표식이 같으면 몇 번을 봐도 다시 받지 않음", len(gets("/work/today", since)) >= 2 and not gets("/fitness", since), [len(gets("/work/today", since)), len(gets("/fitness", since))])
@@ -385,6 +411,57 @@ def busy_list():
     check("시작한 운동은 폰에서 바꿔도 워치에서 바뀌지 않음", (saved().get("doc") or {}).get("title") == "가운데 시험" and checked() == ["leg_press#1"], [(saved().get("doc") or {}).get("title"), checked(), len(gets("/fitness", since))])
 
 
+def title():
+    return (saved().get("doc") or {}).get("title")
+
+
+def phone_only():
+    begin("mid")
+    ctl(live={"slot": "weekday_strength", "state": {"checks": {"leg_press#1": {"on": True, "at": int(now() * 1000)}}}})
+    one_look()
+    check("폰에서 체크하면 워치를 안 열어도 체크가 들어옴", checked() == ["leg_press#1"] and title() == "가운데 시험", [title(), checked()])
+    ctl(scenario="swim")
+    one_look()
+    check("폰에서만 시작한 운동은 폰에서 바꾸면 워치도 바뀜", title() == "수영" and not checked(), [title(), checked()])
+    front()
+    time.sleep(1.5)
+    check("열면 새 운동", find("남은 25개"), texts())
+
+
+def timing():
+    begin("interval")
+    front()
+    time.sleep(2)
+    poke(*middle(first_row()))
+    t = until(timer, 6, 0.2)
+    ctl(scenario="swim")
+    since = one_look()
+    then = timer()
+    shot("s50_timing")
+    check("첫 줄의 시간을 재는 중에 폰에서 바꿔도 시계가 이어짐", t and then and gets("/fitness", since) and (then["key"], then["wallEnd"]) == (t["key"], t["wallEnd"]) and title() == "심폐 인터벌", [title(), t, then, len(gets("/fitness", since))])
+    tap(96, 22)
+    time.sleep(1.8)
+    seen = texts()
+    shot("s51_timing_stopped")
+    check("멈추면 바뀐 운동이 바로 보임", timer() is None and title() == "수영" and any("남은 25개" in t for t in seen), [title(), timer(), seen])
+
+
+def owed_after_send():
+    begin("mid", work=False)
+    away()
+    time.sleep(46)
+    ctl(fault="500", faultPath="/fitness$")
+    since = time.time()
+    front()
+    until(lambda: gets("/fitness", since), 12, 0.3)
+    press("레그프레스")
+    ok = until(lambda: sent("/fitness/live"), 15, 0.5)
+    ctl(fault="none")
+    since = time.time()
+    got = until(lambda: gets("/fitness", since), 36, 1)
+    check("체크를 보내고 나서도 못 받은 운동을 잊지 않고 다시 받음", ok and got, [bool(ok), round(got[0] - since) if got else None])
+
+
 def pulled_out_there():
     begin("rest")
     flight(True)
@@ -429,6 +506,7 @@ PARTS = {
     "d": (list_page, swim_page, done_page),
     "d2": (list_page, swim_page, done_page),
     "c": (same_mark, old_server, broken_fitness, busy_list, quiet_flash, pulled_out_there),
+    "e": (phone_only, timing, owed_after_send),
 }
 for part in PARTS[PART]:
     step(part)

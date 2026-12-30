@@ -228,7 +228,7 @@ http.createServer((req, res) => {
     if (url.pathname === '/ctl/work') return send(200, work.state())
     if (url.pathname === '/ctl/state') return send(200, { ...S, today: today() })
     if (url.pathname === '/ctl/log') return send(200, log)
-    const faulty = S.fault !== 'none' && (!S.faultPath || url.pathname.includes(S.faultPath))
+    const faulty = S.fault !== 'none' && (S.faultPath.endsWith('$') ? url.pathname.endsWith(S.faultPath.slice(0, -1)) : url.pathname.includes(S.faultPath))
     if (faulty && S.faultCount > 0 && --S.faultCount === 0) setTimeout(() => { S.fault = 'none' }, 0)
     let out
     if (faulty && S.fault === '500') out = [500, null, 'internal error']
