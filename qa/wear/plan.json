@@ -2,195 +2,214 @@
  "watch": [
   {
    "size": 454,
-   "part": "sync-a",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "sync-a",
+   "part": "work-a1",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "sync-a",
-   "os": "w5"
+   "part": "work-a2",
+   "os": "w6"
   },
   {
    "size": 454,
-   "part": "sync-b",
+   "part": "work-a3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-a4",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-a5",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "sync-b",
+   "part": "work-b5",
    "os": "w6"
   },
   {
    "size": 480,
-   "part": "sync-b",
+   "part": "work-a5",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-a6",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "sync-b2",
+   "part": "work-b6",
    "os": "w6"
   },
   {
    "size": 480,
-   "part": "sync-b2",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "sync-d",
+   "part": "work-a6",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "sync-d",
+   "part": "work-b1",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-b2",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-b3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-b1",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-b3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c1",
+   "os": "w6"
+  },
+  {
+   "size": 384,
+   "part": "work-c2",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c3",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c4",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c6",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c7",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c8",
+   "os": "w6"
+  },
+  {
+   "size": 454,
+   "part": "work-c9",
    "os": "w6"
   },
   {
    "size": 480,
-   "part": "sync-d",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "sync-d2",
+   "part": "work-a1",
    "os": "w6"
   },
   {
    "size": 480,
-   "part": "sync-d2",
+   "part": "work-a4",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "sync-c",
+   "part": "stretch-a6",
    "os": "w6"
   },
   {
-   "size": 384,
-   "part": "sync-c",
+   "size": 480,
+   "part": "stretch-a1",
    "os": "w6"
   },
   {
-   "size": 454,
-   "part": "sync-e",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "sync-e",
+   "size": 480,
+   "part": "stretch-a2",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "tour-a",
+   "part": "stretch-a1",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "tour-b",
+   "part": "stretch-a3",
+   "os": "w6"
+  },
+  {
+   "size": 480,
+   "part": "stretch-a4",
    "os": "w6"
   },
   {
    "size": 454,
-   "part": "timer",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "offline",
-   "os": "w6"
-  },
-  {
-   "size": 454,
-   "part": "life",
+   "part": "stretch-a5",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "tour-a",
+   "part": "stretch-b1",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "tour-b",
+   "part": "stretch-b2",
    "os": "w6"
   },
   {
    "size": 384,
-   "part": "timer",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "offline",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "life",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "tour-a",
+   "part": "stretch-a1",
    "os": "w5"
   },
   {
    "size": 454,
-   "part": "timer",
+   "part": "stretch-a5",
    "os": "w5"
   },
   {
    "size": 454,
-   "part": "life",
-   "os": "w5"
-  },
-  {
-   "size": 384,
-   "part": "offline",
-   "os": "w5"
-  },
-  {
-   "size": 454,
-   "part": "night",
-   "os": "w6"
-  },
-  {
-   "size": 384,
-   "part": "night",
-   "os": "w5"
-  },
-  {
-   "size": 454,
-   "part": "timer",
+   "part": "stretch-a1",
    "os": "w4"
   },
   {
    "size": 454,
-   "part": "timer",
+   "part": "stretch-a3",
    "os": "w3"
-  }
- ],
- "release": [
-  {
-   "size": 454,
-   "part": "release",
-   "os": "w6"
   },
   {
    "size": 384,
-   "part": "release",
-   "os": "w6"
+   "part": "work-a1",
+   "os": "w5"
   },
   {
-   "size": 480,
-   "part": "release",
-   "os": "w6"
+   "size": 454,
+   "part": "work-c3",
+   "os": "w5"
+  },
+  {
+   "size": 454,
+   "part": "work-c7",
+   "os": "w5"
+  },
+  {
+   "size": 384,
+   "part": "work-c4",
+   "os": "w5"
   }
- ]
+ ],
+ "release": []
 }
