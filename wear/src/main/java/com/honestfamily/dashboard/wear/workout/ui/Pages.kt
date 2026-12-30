@@ -190,14 +190,14 @@ internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: Transformati
             asked = busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이 필요", spec) {
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이\u00A0필요", spec) {
         asked = true
         tap()
     }
 }
 
 private fun TransformingLazyColumnScope.missed(spec: TransformationSpec) =
-    body("인터넷 없음 · 새로 못 받음", spec, Ink.Amber, "stale", side = 14)
+    body("인터넷 없음 · 새로\u00A0못\u00A0받음", spec, Ink.Amber, "stale", side = 14)
 
 @Composable
 fun MessagePage(title: String, text: String, action: String, busy: Boolean = false, onAction: () -> Unit) {
