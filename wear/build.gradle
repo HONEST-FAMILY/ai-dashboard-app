@@ -14,8 +14,8 @@ android {
         applicationId "com.honestfamily.dashboard"
         minSdk 30
         targetSdk 36
-        versionCode 105
-        versionName "4.2"
+        versionCode 106
+        versionName "4.3"
         buildConfigField 'String', 'API_BASE', "\"${testApi ?: liveApi}\""
         manifestPlaceholders = [cleartext: testApi ? 'true' : 'false']
         if (testApi) {

@@ -39,6 +39,7 @@ import com.honestfamily.dashboard.voice.VoiceOfferActivity
 import com.honestfamily.dashboard.voice.VoicePrefs
 import com.honestfamily.dashboard.voice.VoiceService
 import com.honestfamily.dashboard.voice.VoiceSettingsActivity
+import com.honestfamily.dashboard.watch.WatchCall
 import com.honestfamily.dashboard.watch.WatchInstallActivity
 import org.json.JSONObject
 
@@ -383,6 +384,9 @@ class MainActivity : AppCompatActivity() {
         fun openWatchInstall() {
             runOnUiThread { startActivity(Intent(this@MainActivity, WatchInstallActivity::class.java)) }
         }
+
+        @JavascriptInterface
+        fun watchChanged() = WatchCall.changed(applicationContext)
 
         @JavascriptInterface
         fun voiceStatus(): String = VoiceCenter.status(applicationContext).toString()
