@@ -23,8 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,9 +82,11 @@ fun Page(
     onAction: () -> Unit = {},
     veil: Boolean = false,
     tone: Color = Ink.Blue,
+    lead: Boolean = false,
     content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
 ) {
     val scroll = rememberTransformingLazyColumnState()
+    StayOnTop(scroll, lead)
     val spec = rememberTransformationSpec()
     val padding = PaddingValues(start = u(12), end = u(12), top = u(26), bottom = u(44))
     val list: @Composable (PaddingValues) -> Unit = { inner ->
@@ -119,6 +121,15 @@ fun Page(
             list(it)
             if (veil) Veil(scroll)
         }
+    }
+}
+
+@Composable
+internal fun StayOnTop(scroll: TransformingLazyColumnState, lead: Boolean) {
+    val last = remember { booleanArrayOf(lead) }
+    SideEffect {
+        if (last[0] != lead && !scroll.canScrollBackward) scroll.requestScrollToItem(0)
+        last[0] = lead
     }
 }
 
@@ -172,17 +183,15 @@ internal fun rememberStale(link: Link): Boolean {
 }
 
 internal fun TransformingLazyColumnScope.again(busy: Boolean, spec: TransformationSpec, tap: () -> Unit) = item(key = "again") {
-    var tries by remember { mutableIntStateOf(0) }
-    var trying by remember { mutableStateOf(false) }
-    LaunchedEffect(tries) {
-        if (tries > 0) {
-            trying = true
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(asked, busy) {
+        if (asked) {
             delay(TRY_MS)
-            trying = false
+            asked = busy
         }
     }
-    MenuCard(R.drawable.ic_undo, if (busy || trying) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
-        tries++
+    MenuCard(R.drawable.ic_undo, if (asked) "받는 중" else "다시 받기", "폰 블루투스나 와이파이를 켜 주세요", spec) {
+        asked = true
         tap()
     }
 }
@@ -340,7 +349,7 @@ fun DonePage(
 @Composable
 fun RestPage(next: NextDay?, today: String, canPull: Boolean, link: Link, again: () -> Unit, pull: () -> Unit) {
     val stale = rememberStale(link)
-    Page { spec ->
+    Page(lead = stale) { spec ->
         head("오늘은 쉬는 날이에요", spec)
         if (stale) missed(link.busy, spec, again)
         upcoming(next, today, spec)
