@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (RingService.running == null) Before.back(this)
+        if (Voice.fell(this)) Voice.set(this, false)
         if (Voice.on(this) && Voice.allowed(this)) EarService.start(this)
         Notices(this).cared()
         render()

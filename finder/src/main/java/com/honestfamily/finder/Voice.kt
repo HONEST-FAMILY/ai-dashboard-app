@@ -14,11 +14,25 @@ import androidx.core.content.ContextCompat
 
 object Voice {
     private const val KEY = "voice"
+    private const val TRYING = "voice_trying"
     private const val REST_MS = 15_000L
+
+    @Volatile private var trying = false
 
     fun on(context: Context): Boolean = Shelf.of(context).getBoolean(KEY, false)
 
-    fun set(context: Context, on: Boolean) = Shelf.of(context).edit().putBoolean(KEY, on).apply()
+    fun set(context: Context, on: Boolean) = Shelf.of(context).edit().putBoolean(KEY, on).remove(TRYING).apply()
+
+    fun fell(context: Context): Boolean = !trying && Shelf.of(context).getBoolean(TRYING, false)
+
+    fun <T> tried(context: Context, act: () -> T): T {
+        trying = true
+        Shelf.of(context).edit().putBoolean(TRYING, true).commit()
+        return act().also {
+            Shelf.of(context).edit().remove(TRYING).commit()
+            trying = false
+        }
+    }
 
     fun allowed(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

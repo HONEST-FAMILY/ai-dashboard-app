@@ -16,6 +16,11 @@ class CallEar(read: (String) -> ByteArray) : AutoCloseable {
     private val maybe = book.getJSONObject("limits").getDouble("maybe").toFloat()
     private val around = rules.getLong("aroundMs") * 16
 
+    init {
+        watch.warm()
+        model.look(ShortArray(RATE))
+    }
+
     fun accept(pcm: ShortArray, length: Int, nowMs: Long): Heard? {
         var heard: Heard? = null
         stream.accept(pcm, 0, length) { start, look, from, to ->
