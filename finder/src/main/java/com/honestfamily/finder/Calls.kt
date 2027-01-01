@@ -7,7 +7,7 @@ import android.telephony.TelephonyManager
 
 object Calls {
     private const val KEY = "calls"
-    private const val SLACK_MS = 5_000L
+    private const val SLACK_MS = 15_000L
 
     fun rang(context: Context, number: String) {
         val person = Family.find(context, number) ?: return
@@ -15,7 +15,7 @@ object Calls {
         val now = System.currentTimeMillis()
         val logged = CallBook.since(context, now - CallRun.WINDOW_MS).filter { Numbers.same(it.number, person.number) }
         val before = kept(context)
-        val next = before.rang(now, logged)
+        val next = before.rang(now, person.number, logged)
         keep(context, next)
         if (next.last != before.last && next.enough && Quiet.now(context)) Ring.start(context, Why.CALL, person.name)
     }
@@ -32,11 +32,13 @@ object Calls {
 
     fun forget(context: Context) = keep(context, kept(context).forget(System.currentTimeMillis()))
 
+    fun settled(context: Context): Boolean = talking(context) || refused(context, System.currentTimeMillis())
+
     fun refused(context: Context, since: Long): Boolean = CallBook.since(context, since - SLACK_MS).lastOrNull()?.refused == true
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    private fun ringing(context: Context): Boolean = try {
+    fun ringing(context: Context): Boolean = try {
         (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState == TelephonyManager.CALL_STATE_RINGING
     } catch (e: SecurityException) {
         true

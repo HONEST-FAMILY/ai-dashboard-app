@@ -34,6 +34,7 @@ class Notices(private val context: Context) {
             .setOngoing(true)
             .setFullScreenIntent(found, true)
             .setContentIntent(Ring.stopIntent(context))
+            .setDeleteIntent(Ring.stopIntent(context))
             .addAction(0, context.getString(R.string.found), Ring.stopIntent(context))
             .build()
     }
@@ -64,6 +65,7 @@ class Notices(private val context: Context) {
                 .setContentText(words)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(words))
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(home())
                 .build(),
         )

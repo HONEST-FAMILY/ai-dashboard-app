@@ -101,6 +101,7 @@ def nodes():
         said = shell("rm -f /data/local/tmp/u.xml; uiautomator dump /data/local/tmp/u.xml", 40)
         text = shell("cat /data/local/tmp/u.xml")
         if "<hierarchy" in text:
+            text = text.replace("\u2060", "").replace("&#8288;", "")
             root = ET.fromstring(text[text.index("<hierarchy"):text.rindex(">") + 1])
             return [n.attrib for n in root.iter("node")]
         time.sleep(0.6)

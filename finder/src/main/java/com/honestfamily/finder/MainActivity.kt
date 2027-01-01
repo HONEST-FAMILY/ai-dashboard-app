@@ -37,13 +37,14 @@ class MainActivity : AppCompatActivity() {
     private val screens = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { render() }
 
     private val contact = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) picked(result.data)
+        if (result.resultCode == Activity.RESULT_OK && !picked(result.data)) type()
         render()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        Words.whole(findViewById<View>(android.R.id.content))
         findViewById<View>(R.id.button_pick).setOnClickListener { pick() }
         findViewById<View>(R.id.button_type).setOnClickListener { type() }
         findViewById<View>(R.id.button_add).setOnClickListener { pick() }
@@ -102,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         show(R.id.row_add, family.isNotEmpty())
         family.forEach { person ->
             val row = LayoutInflater.from(this).inflate(R.layout.row_person, rows, false)
-            row.findViewById<TextView>(R.id.text_name).text = person.name
+            row.findViewById<TextView>(R.id.text_name).text = Words.whole(person.name)
             row.findViewById<TextView>(R.id.text_number).text = Numbers.pretty(person.number)
             row.findViewById<View>(R.id.button_remove).apply {
                 contentDescription = getString(R.string.remove_who, person.name)
@@ -114,7 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun remove(person: Person) {
         AlertDialog.Builder(this)
-            .setMessage(getString(R.string.remove_ask, person.name))
+            .setMessage(Words.whole(getString(R.string.remove_ask, person.name)))
             .setPositiveButton(R.string.remove) { _, _ ->
                 Family.remove(this, person.number)
                 render()
@@ -149,12 +150,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun picked(data: Intent?) {
+    private fun picked(data: Intent?): Boolean {
         val wanted = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
-        val found = contentResolver.query(data?.data ?: return, wanted, null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0).orEmpty() to it.getString(1).orEmpty() else null
-        } ?: return
+        val found = try {
+            contentResolver.query(data?.data ?: return false, wanted, null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0).orEmpty() to it.getString(1).orEmpty() else null
+            }
+        } catch (e: RuntimeException) {
+            null
+        } ?: return false
         added(found.first, found.second)
+        return true
     }
 
     private fun type() {
@@ -186,7 +192,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun text(id: Int, words: String) {
-        findViewById<TextView>(id).text = words
+        findViewById<TextView>(id).text = Words.whole(words)
     }
 
     private companion object {

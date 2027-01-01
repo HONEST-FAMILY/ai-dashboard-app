@@ -29,6 +29,7 @@ class FoundActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
         setContentView(R.layout.activity_found)
+        Words.whole(findViewById<View>(R.id.found))
         findViewById<View>(R.id.button_found).setOnClickListener { found() }
         here = this
     }
@@ -41,13 +42,12 @@ class FoundActivity : AppCompatActivity() {
             return
         }
         shown = true
-        findViewById<TextView>(R.id.text_reason).text = ring.words
-        val back = findViewById<View>(R.id.found)
+        findViewById<TextView>(R.id.text_reason).text = Words.whole(ring.words)
         glow = ValueAnimator.ofObject(ArgbEvaluator(), getColor(R.color.signal), getColor(R.color.paper)).apply {
             duration = GLOW_MS
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { back.setBackgroundColor(it.animatedValue as Int) }
+            addUpdateListener { paint(it.animatedValue as Int) }
             start()
         }
     }
@@ -72,6 +72,13 @@ class FoundActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) found()
         return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun paint(color: Int) {
+        findViewById<View>(R.id.found).setBackgroundColor(color)
+        window.statusBarColor = color
+        window.navigationBarColor = color
     }
 
     private fun found() {

@@ -19,6 +19,10 @@
     <string name="alone_text">폰을 찾고 있어요</string>
     <string name="care_title">폰 찾기가 지금은 못 울려요</string>
     <string name="care_text">꺼진 설정이 있어요. 눌러서 다시 켜 주세요.</string>
+    <string name="loud_title">알람 소리가 커진 채로 있어요</string>
+    <string name="loud_text">울리던 중에 폰이 꺼졌어요. 한 번 누르면 원래 크기로 돌아가요.</string>
+    <string name="last_title">폰 찾기 준비가 한 단계 남았어요</string>
+    <string name="last_text">오래 안 쓰면 폰이 이 앱을 꺼 버려요. 눌러서 마지막 단계를 마쳐 주세요.</string>
     <string name="care_voice">마이크가 꺼져서 부르는 소리를 못 들어요. 눌러서 다시 켜 주세요.</string>
     <string name="rest_title">폰 찾기를 한 번 눌러 주세요</string>
     <string name="rest_text">지금은 부르는 소리를 못 들어요. 한 번 누르면 다시 들어요.</string>
@@ -43,7 +47,7 @@
     <string name="ready_title">준비됐어요</string>
     <string name="ready_text">아래 가족이 두 번 이어서 전화하면 무음이어도 크게 울려요. 카톡 통화 말고 일반 전화로 걸어야 해요.</string>
     <string name="ready_try">지금 울려 보기</string>
-    <string name="ready_stop">전화를 받거나 화면의 \'찾았어요\'를 누르면 바로 꺼져요. 집어 들면 소리가 작아져요.</string>
+    <string name="ready_stop">전화를 받거나 거절하거나, 화면의 \'찾았어요\'를 누르면 바로 꺼져요. 집어 들면 소리가 작아져요.</string>
 
     <string name="family_title">전화하면 울리는 가족</string>
     <string name="family_none">아직 없어요</string>

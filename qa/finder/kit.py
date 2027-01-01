@@ -313,6 +313,29 @@ def ready(family=(("아들", SON),), voice=False, grant=True):
     home()
 
 
+def typed(name="Son", number=SON):
+    launch()
+    tap(find(rid="button_type"))
+    time.sleep(1)
+    tap(find(rid="edit_name"))
+    shell(f"input text {name}")
+    tap(find(rid="edit_number"))
+    shell(f"input text {number}")
+    shell("input keyevent 111")
+    time.sleep(0.5)
+    tap(find(rid="button1") or find("넣기"))
+    time.sleep(1)
+
+
+def flat():
+    adb("emu", "sensor", "set", "acceleration", "0:0:9.81")
+
+
+def pick_up():
+    adb("emu", "sensor", "set", "acceleration", "0:8.5:4.9")
+    time.sleep(1.5)
+
+
 def scene(name):
     def wrap(act):
         try:

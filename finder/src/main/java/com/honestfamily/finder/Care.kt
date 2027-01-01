@@ -10,9 +10,12 @@ object Care {
 
     fun check(context: Context) {
         val notices = Notices(context)
+        val left = Needs.left(context)
         when {
-            Family.all(context).isEmpty() -> Unit
-            Needs.left(context).isNotEmpty() -> notices.care(R.string.care_title, R.string.care_text)
+            Need.FAMILY in left -> Unit
+            left.any { it != Need.KEPT } -> notices.care(R.string.care_title, R.string.care_text)
+            Before.waiting(context) -> notices.care(R.string.loud_title, R.string.loud_text)
+            Need.KEPT in left -> notices.care(R.string.last_title, R.string.last_text)
             Voice.on(context) && !Voice.allowed(context) -> notices.care(R.string.care_title, R.string.care_voice)
             Voice.on(context) && EarService.running == null -> notices.care(R.string.rest_title, R.string.rest_text)
             else -> notices.cared()

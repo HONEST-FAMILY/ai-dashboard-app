@@ -29,17 +29,19 @@ class RingService : Service() {
     private var startedAt = 0L
     private var locked = false
     private var ringing = false
+    private var lifted = false
 
     var words = ""
         private set
 
     private val pressed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            android.util.Log.i("finder-probe", "told ${intent.action?.substringAfterLast('.')} stream ${intent.getIntExtra(STREAM, -1)} value ${intent.getIntExtra(VALUE, -1)} ringing $ringing lifted $lifted shown ${FoundActivity.shownJustNow}")
             if (!ringing || SystemClock.elapsedRealtime() - startedAt < UNTOUCHED_MS) return
             when (intent.action) {
                 VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop(true)
                 Intent.ACTION_USER_PRESENT -> if (locked) stop(true)
-                Intent.ACTION_SCREEN_OFF -> if (FoundActivity.shownJustNow) stop(true)
+                Intent.ACTION_SCREEN_OFF -> if (lifted && FoundActivity.shownJustNow) stop(true)
             }
         }
     }
@@ -49,7 +51,10 @@ class RingService : Service() {
         running = this
         loudly = Loudly(this)
         light = Light(this)
-        lift = Lift(this) { held -> loudly.soften(held) }
+        lift = Lift(this) { held ->
+            if (held) lifted = true
+            loudly.soften(held)
+        }
         keys = Keys(this) { stop(true) }
         val events = IntentFilter().apply {
             addAction(VOLUME_CHANGED)
@@ -72,9 +77,14 @@ class RingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!ringing && why == Why.CALL && Calls.settled(this)) {
+            stop(false)
+            return START_NOT_STICKY
+        }
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ stop(false) }, LENGTH_MS)
         if (!ringing) begin()
+        if (why == Why.CALL && !Calls.ringing(this)) callEnded()
         return START_NOT_STICKY
     }
 
@@ -88,16 +98,20 @@ class RingService : Service() {
 
     fun callEnded() {
         if (!ringing) return
-        val since = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - startedAt)
-        handler.postDelayed({ if (why == Why.CALL && Calls.refused(this, since)) stop(true) else showAgain() }, WRITTEN_MS)
+        handler.postDelayed({ if (refused()) stop(true) else showAgain() }, WRITTEN_MS)
+        handler.postDelayed({ if (refused()) stop(true) }, WRITTEN_LATE_MS)
     }
 
     fun stop(found: Boolean) {
+        android.util.Log.i("finder-probe", "stop $found ringing $ringing " + Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName })
         if (found) Calls.forget(this)
         end()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+
+    private fun refused(): Boolean =
+        why == Why.CALL && Calls.refused(this, System.currentTimeMillis() - (SystemClock.elapsedRealtime() - startedAt))
 
     private fun show() {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -112,6 +126,7 @@ class RingService : Service() {
 
     private fun begin() {
         ringing = true
+        lifted = false
         startedAt = SystemClock.elapsedRealtime()
         locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -144,6 +159,7 @@ class RingService : Service() {
         const val LENGTH_MS = 60_000L
         private const val UNTOUCHED_MS = 1_200L
         private const val WRITTEN_MS = 1_500L
+        private const val WRITTEN_LATE_MS = 4_000L
         private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE"
         private const val VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE"

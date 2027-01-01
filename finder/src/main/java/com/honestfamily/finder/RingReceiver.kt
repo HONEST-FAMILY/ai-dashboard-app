@@ -10,6 +10,7 @@ class RingReceiver : BroadcastReceiver() {
             RingService.running?.stop(true)
             return
         }
+        if (!Ring.due(context, intent)) return
         try {
             context.startForegroundService(Intent(context, RingService::class.java).putExtras(intent))
         } catch (e: Exception) {

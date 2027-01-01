@@ -9,11 +9,13 @@ import org.junit.Test
 class CallRunTest {
     private val start = 1_000_000_000L
 
+    private fun CallRun.rang(at: Long, logged: List<Logged> = emptyList()) = rang(at, SON, logged)
+
     private fun CallRun.call(at: Long) = rang(at).ended()
 
-    private fun missed(at: Long) = Logged("01000001234", at, CallLog.Calls.MISSED_TYPE)
+    private fun missed(at: Long) = Logged(SON, at, CallLog.Calls.MISSED_TYPE)
 
-    private fun refused(at: Long) = Logged("01000001234", at, CallLog.Calls.REJECTED_TYPE)
+    private fun refused(at: Long) = Logged(SON, at, CallLog.Calls.REJECTED_TYPE)
 
     @Test
     fun `one call is not enough and the second one is`() {
@@ -114,5 +116,34 @@ class CallRunTest {
         val again = found.rang(start + 60_000, listOf(missed(start), missed(start + 30_000)))
         assertFalse(again.enough)
         assertTrue(again.ended().rang(start + 90_000, listOf(missed(start), missed(start + 30_000), missed(start + 60_000))).enough)
+    }
+
+    @Test
+    fun `one call each from two people is not two calls`() {
+        val one = CallRun().call(start)
+        val other = one.rang(start + 20_000, DAUGHTER)
+        assertFalse(other.enough)
+        assertTrue(other.ended().rang(start + 40_000, DAUGHTER).enough)
+        assertTrue(other.ended().rang(start + 40_000, listOf(missed(start))).enough)
+    }
+
+    @Test
+    fun `another person calling while the last call is still open is a new call`() {
+        assertEquals(start + 5_000, CallRun().rang(start).rang(start + 5_000, DAUGHTER).last)
+    }
+
+    @Test
+    fun `text messages in the call list say nothing and talks do`() {
+        assertFalse(Logged(SON, start, CallLog.Calls.INCOMING_TYPE, 0).telling)
+        assertTrue(Logged(SON, start, CallLog.Calls.INCOMING_TYPE, 12).telling)
+        assertTrue(missed(start).telling)
+        assertTrue(refused(start).telling)
+        val talked = Logged(SON, start + 10_000, CallLog.Calls.INCOMING_TYPE, 12)
+        assertFalse(CallRun().call(start).rang(start + 60_000, listOf(missed(start), talked)).enough)
+    }
+
+    private companion object {
+        const val SON = "01000001234"
+        const val DAUGHTER = "01000005678"
     }
 }

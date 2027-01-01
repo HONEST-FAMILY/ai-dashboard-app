@@ -13,6 +13,8 @@ object Before {
         shelf.edit().putInt(STREAM, stream).putInt(VOLUME, volume).commit()
     }
 
+    fun waiting(context: Context): Boolean = RingService.running == null && Shelf.of(context).contains(VOLUME)
+
     fun back(context: Context) {
         val shelf = Shelf.of(context)
         if (!shelf.contains(VOLUME)) return

@@ -34,7 +34,13 @@ def press_down():
 
 
 API = start(korean=False)
-ready()
+if API < 28:
+    install()
+    free()
+    typed()
+    home()
+else:
+    ready()
 info("넣은 것", (saved(), shell(f"ls -laZ /data/user_de/0/{APP} /data/user_de/0/{APP}/shared_prefs")))
 check("폰이 무음으로 바뀜", (press_down() if API < 28 else mute(0)) not in ("NORMAL", ""), ringer())
 before = high()
