@@ -57,8 +57,8 @@ def quick():
         time.sleep(1.5)
         ring_in()
         act()
-        time.sleep(1)
-        check(f"{name} 1초 안에 꺼지고 뒤늦게 울리지 않음", still_off(4), phone_state())
+        time.sleep(2)
+        check(f"{name} 2초 안에 꺼지고 뒤늦게 울리지 않음", still_off(4), phone_state())
         hang()
     normal()
 

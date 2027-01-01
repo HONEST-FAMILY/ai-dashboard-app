@@ -98,7 +98,6 @@ def level(name, good, detail, sounding=None):
     if not good and card_faults() > faults[0]:
         info(name + " — 가상 폰 소리 장치가 고장 나 크기로는 못 봄", (detail, card_faults() - faults[0], sounding))
         return
-    faults[0] = card_faults()
     check(name, good, detail)
 
 
@@ -406,6 +405,7 @@ def pick_up():
 
 def scene(name):
     def wrap(act):
+        faults[0] = card_faults()
         try:
             act()
         except Exception as e:
