@@ -30,6 +30,7 @@ class RingService : Service() {
     private var locked = false
     private var ringing = false
     private var lifted = false
+    private var caring = false
 
     var words = ""
         private set
@@ -73,6 +74,10 @@ class RingService : Service() {
         why = Why.entries.firstOrNull { it.name == intent?.getStringExtra(Ring.WHY) } ?: Why.TRY
         who = intent?.getStringExtra(Ring.WHO).orEmpty()
         words = Notices(this).reason(why, who)
+        if (Notices(this).caring() && android.provider.Settings.Global.getInt(contentResolver, "finder_keep", 0) == 0) {
+            caring = true
+            Notices(this).cared()
+        }
         try {
             show()
         } catch (e: Exception) {
@@ -97,6 +102,7 @@ class RingService : Service() {
         if (running === this) running = null
         super.onDestroy()
         EarService.running?.look()
+        if (caring) Care.check(this)
     }
 
     fun callEnded() {
@@ -122,6 +128,7 @@ class RingService : Service() {
         (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked || !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
     private fun show() {
+        android.util.Log.i("finder-probe", "show $place $why")
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, place, Notices(this).ringing(why, who), type)
     }

@@ -4,7 +4,7 @@ from kit import *
 def listening():
     raw = shell("dumpsys audio | sed -n '/RecordActivityMonitor dump/,/^$/p'")
     now = raw.split("Events log")[0]
-    return APP in now
+    return APP in now or "(running)" in shell(f"cmd appops get {APP} RECORD_AUDIO")
 
 
 def waits(on, seconds=32):
@@ -48,6 +48,8 @@ def rings_when_called(name, said):
         info(said + " — 가상 폰 마이크가 끊겨 못 봄", broken)
     else:
         check(said, went, (went, broken))
+    if went:
+        check("울리면 '찾았어요' 화면도 뜸", until(lambda: top() == "FoundActivity", 6, 0.3), top())
     return went
 
 
@@ -121,10 +123,6 @@ def asleep():
     rings_when_called(CALLS[0], "깊이 잠든 폰도 부르면 울림")
     shell("dumpsys deviceidle unforce")
     quiet_again()
-
-
-def asks():
-    return [r for r in notices() if r["id"] == "13"]
 
 
 def hissing():

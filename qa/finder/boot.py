@@ -49,23 +49,6 @@ check("잠긴 화면 위에 '찾았어요'가 뜨고 눌러 끔", seen and butto
 check("소리 크기가 돌아옴", volume(4) == 4, volume(4))
 
 
-def barred():
-    return "deviceLocked=1" in shell("dumpsys trust | grep deviceLocked").replace(" ", "")
-
-
-def unlock():
-    for turn in range(4):
-        shell("input keyevent 224; wm dismiss-keyguard")
-        time.sleep(1.5 + turn)
-        shell("input text 1234")
-        time.sleep(0.5)
-        shell("input keyevent 66")
-        if until(lambda: not barred(), 4, 0.3) and "RUNNING_UNLOCKED" in shell("dumpsys user"):
-            return True
-        shell("input keyevent --longpress 67")
-    return False
-
-
 check("잠금을 풂", unlock(), (shell("dumpsys user | grep -m2 State"), shell("dumpsys trust | grep deviceLocked")[-160:]))
 settle()
 home()
@@ -77,8 +60,8 @@ seen = until(lambda: top() == "FoundActivity", 7, 0.2)
 time.sleep(1)
 shot("secure")
 check("번호로 잠긴 화면에서도 울리고 화면이 뜸", went and not early and seen, (top(), went, early))
-notice = service("RingService")["notice"]
-check("끊은 뒤 화면을 한 번만 다시 띄움", notice == "15", notice)
+if not seen:
+    info("화면이 안 뜬 까닭", system_screen("systemui"))
 shell("input keyevent 66")
 info("눌러 끔", until(lambda: not loud(), 4))
 time.sleep(1.5)

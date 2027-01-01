@@ -53,6 +53,38 @@ def secure(on):
     return shell("locksettings set-pin 1234" if on else "locksettings clear --old 1234")
 
 
+def barred():
+    return "deviceLocked=1" in shell("dumpsys trust | grep deviceLocked").replace(" ", "")
+
+
+def unlock():
+    for turn in range(4):
+        shell("input keyevent 224; wm dismiss-keyguard")
+        time.sleep(1.5 + turn)
+        shell("input text 1234")
+        time.sleep(0.5)
+        shell("input keyevent 66")
+        if until(lambda: not barred(), 4, 0.3) and "RUNNING_UNLOCKED" in shell("dumpsys user"):
+            return True
+        shell("input keyevent --longpress 67")
+    return False
+
+
+def system_screen(name):
+    said = shell("dumpsys activity service com.android.systemui/.SystemUIService", 90)
+    write_text(name + ".txt", said)
+    return [l.strip()[:220] for l in said.splitlines() if APP in l and ("FSI" in l or "nterrupt" in l or "ull" in l)][-12:]
+
+
+def write_text(name, words):
+    with open(OUT + name, "w") as f:
+        f.write(words)
+
+
+def asks():
+    return [r for r in notices() if r["id"] == "13"]
+
+
 def crashes():
     said = shell("logcat -d -s AndroidRuntime:E", 60)
     return [b[:900] for b in said.split("FATAL EXCEPTION")[1:] if f"Process: {APP}" in b[:400]]

@@ -71,6 +71,8 @@ class Notices(private val context: Context) {
         )
     }
 
+    fun caring(): Boolean = manager.activeNotifications.any { it.id == CARE_ID }
+
     fun cared() = manager.cancel(CARE_ID)
 
     fun alone() {
