@@ -22,3 +22,15 @@ Android Studio(또는 JDK 17 + Android SDK 34)로 이 폴더를 열고 `assemble
 `gradle :popote:assembleRelease :popote:lintRelease`로 검증한다. main 푸시 시 뽀뽀뜨 전용 자동 빌드가 기존 서명 설정을 사용하고 `popote-latest` 릴리스에 `popote-dashboard.apk`를 공개한다. 기존 어니스트 앱과 설치 식별자가 달라 함께 설치할 수 있다. 설치 안내는 `https://popote.honest-family.com/install/mobile`이다.
 
 되돌릴 때는 뽀뽀뜨 모듈과 자동 빌드 추가 변경만 `git revert`하여 main에 푸시한다. 기존 어니스트 앱과 최신 릴리스는 유지한다. 운영 계정과 업무 DB는 변경하지 않는다.
+
+## 폰 찾기 앱
+
+`finder` 폴더는 무음으로 둔 폰을 집에서 찾는 별도 앱이다. 다른 모듈과 이어져 있지 않고 `finder` 폴더에서 따로 빌드한다.
+
+- 정해 둔 가족이 5분 안에 두 번 전화하면 폰이 무음, 진동, 방해금지이거나 벨소리가 아주 작을 때 알람 소리로 1분 동안 크게 울린다. 벨소리가 들리는 폰에서는 아무것도 하지 않는다.
+- "내 폰 찾아줘"나 "내 폰 어디 있어?" 하고 두 번 이어 부르는 소리에도 울리게 켤 수 있다. 처음에는 꺼져 있다. 폰 안에서만 알아듣고 저장하지 않는다. 인터넷 권한이 없다.
+- 전화를 받거나 거절하거나 화면의 '찾았어요'를 누르면 꺼진다. 건 사람이 끊은 뒤에는 옆의 소리 단추나 '찾았어요' 화면 아무 데나 눌러도 꺼진다. 집어 들면 소리가 작아진다. 꺼지면 알람 소리 크기를 원래대로 돌려놓고, 무음과 방해금지는 처음부터 바꾸지 않는다.
+
+`cd finder && gradle :testDebugUnitTest :assembleRelease :lintRelease`로 검증한다. main에 `finder` 변경을 푸시하면 전용 자동 빌드가 기존 서명 설정으로 `finder-latest` 릴리스에 `finder.apk`를 올린다. 설치 식별자가 달라 다른 앱과 함께 설치할 수 있다.
+
+되돌릴 때는 `finder` 폴더와 전용 자동 빌드를 넣은 커밋만 `git revert`하여 main에 푸시하고 `finder-latest` 릴리스의 설치 파일을 내린다. 다른 앱과 최신 릴리스는 그대로다.

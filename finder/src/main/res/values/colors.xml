@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#141414</color>
+    <color name="soft">#5C5C58</color>
+    <color name="line">#E3E3DF</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="plate">#F4F4F1</color>
+    <color name="signal">#FFD60A</color>
+    <color name="ink_pressed">#33FFFFFF</color>
+    <color name="paper_pressed">#1F000000</color>
+</resources>

@@ -1,0 +1,69 @@
+name: 폰 찾기 앱 빌드
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'finder/**'
+      - '.github/workflows/build-finder-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finder-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+      - name: 안드로이드 빌드 도구 준비
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+      - name: 서명 준비
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: 시험하고 앱 만들기
+        working-directory: finder
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: gradle :testDebugUnitTest :assembleRelease :lintRelease --no-daemon --console=plain
+      - name: 설치 파일 확인
+        run: |
+          B="$ANDROID_HOME/build-tools/37.0.0"
+          cp finder/build/outputs/apk/release/finder-release.apk finder.apk
+          "$B/apksigner" verify --print-certs finder.apk | tee certs.txt
+          grep -q "O=Honest Family" certs.txt
+          "$B/aapt2" dump badging finder.apk | tee package.txt
+          grep -q "package: name='com.honestfamily.finder'" package.txt
+          grep -q "application-label:'폰 찾기'" package.txt
+          if grep -q "android.permission.INTERNET" package.txt; then exit 1; fi
+          ls -l finder.apk
+      - name: 설치 파일 공개
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: finder-latest
+          name: 폰 찾기
+          make_latest: false
+          body: |
+            무음으로 둔 폰을 집에서 찾는 안드로이드 앱입니다.
+            정해 둔 가족이 두 번 이어서 전화하면 무음이어도 크게 울립니다.
+            켜 두면 "내 폰 찾아줘" 하고 두 번 이어 부르는 소리에도 울립니다.
+            안드로이드 8 이상에서 씁니다. 인터넷 권한이 없어 폰 밖으로 아무것도 보내지 않습니다.
+          files: finder.apk
+          fail_on_unmatched_files: true
