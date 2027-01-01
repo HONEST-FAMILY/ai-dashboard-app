@@ -57,6 +57,11 @@ class TalkWatch(model: ByteArray, rules: JSONObject) : AutoCloseable {
         }
     }
 
+    fun warm() {
+        detector.accept(ShortArray(SpeechDetector.FRAME), SpeechDetector.FRAME) {}
+        detector.reset(louder)
+    }
+
     fun reset() {
         filled = 0
         count = 0

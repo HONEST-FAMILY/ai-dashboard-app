@@ -17,6 +17,7 @@ object Care {
             Before.waiting(context) -> notices.care(R.string.loud_title, R.string.loud_text)
             Need.KEPT in left -> notices.care(R.string.last_title, R.string.last_text)
             Voice.on(context) && !Voice.allowed(context) -> notices.care(R.string.care_title, R.string.care_voice)
+            Voice.on(context) && Voice.fell(context) -> notices.care(R.string.fell_title, R.string.fell_text)
             Voice.on(context) && EarService.running?.deaf != false -> notices.care(R.string.rest_title, R.string.rest_text)
             else -> notices.cared()
         }

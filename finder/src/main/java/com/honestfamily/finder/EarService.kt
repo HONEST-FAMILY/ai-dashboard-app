@@ -45,9 +45,13 @@ class EarService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        try {
+        val ready = try {
             ServiceCompat.startForeground(this, Notices.EAR, Notices(this).listening(), type)
+            !Voice.fell(this)
         } catch (e: Exception) {
+            false
+        }
+        if (!ready) {
             running = null
             Care.check(this)
             stopSelf()
@@ -96,7 +100,7 @@ class EarService : Service() {
     @Synchronized
     private fun fresh() {
         heardAt = SystemClock.elapsedRealtime()
-        ear = ear?.also { it.reset() } ?: CallEar { name -> assets.open(name).use { it.readBytes() } }
+        ear = ear?.also { it.reset() } ?: Voice.tried(this) { CallEar { name -> assets.open(name).use { it.readBytes() } } }
     }
 
     @Synchronized

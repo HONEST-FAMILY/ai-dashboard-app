@@ -87,7 +87,8 @@ def asks():
 
 def crashes():
     said = shell("logcat -d -s AndroidRuntime:E", 60)
-    return [b[:900] for b in said.split("FATAL EXCEPTION")[1:] if f"Process: {APP}" in b[:400]]
+    hard = [l[:300] for l in shell("logcat -d -s libc:F", 60).splitlines() if "Fatal signal" in l and (APP[-15:] in l or "finder-mic" in l)]
+    return [b[:900] for b in said.split("FATAL EXCEPTION")[1:] if f"Process: {APP}" in b[:400]] + hard
 
 
 faults = [0]

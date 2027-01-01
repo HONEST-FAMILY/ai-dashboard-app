@@ -40,7 +40,6 @@ class RingService : Service() {
 
     private val pressed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            android.util.Log.i("finder-probe", "told ${intent.action?.substringAfterLast('.')} stream ${intent.getIntExtra(STREAM, -1)} value ${intent.getIntExtra(VALUE, -1)} ringing $ringing lifted $lifted shown ${FoundActivity.shownJustNow}")
             if (!ringing || SystemClock.elapsedRealtime() - startedAt < UNTOUCHED_MS) return
             when (intent.action) {
                 VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop(true)
@@ -74,7 +73,7 @@ class RingService : Service() {
         why = Why.entries.firstOrNull { it.name == intent?.getStringExtra(Ring.WHY) } ?: Why.TRY
         who = intent?.getStringExtra(Ring.WHO).orEmpty()
         words = Notices(this).reason(why, who)
-        if (Notices(this).caring() && android.provider.Settings.Global.getInt(contentResolver, "finder_keep", 0) == 0) {
+        if (Notices(this).caring()) {
             caring = true
             Notices(this).cared()
         }
@@ -114,7 +113,6 @@ class RingService : Service() {
     }
 
     fun stop(found: Boolean) {
-        android.util.Log.i("finder-probe", "stop $found ringing $ringing " + Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName })
         if (found) Calls.forget(this)
         end()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -128,7 +126,6 @@ class RingService : Service() {
         (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked || !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
     private fun show() {
-        android.util.Log.i("finder-probe", "show $place $why")
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, place, Notices(this).ringing(why, who), type)
     }

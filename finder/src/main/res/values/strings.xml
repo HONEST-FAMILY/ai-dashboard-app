@@ -24,6 +24,8 @@
     <string name="last_title">폰 찾기 준비가 한 단계 남았어요</string>
     <string name="last_text">오래 안 쓰면 폰이 이 앱을 꺼 버려요. 눌러서 마지막 단계를 마쳐 주세요.</string>
     <string name="care_voice">마이크가 꺼져서 부르는 소리를 못 들어요. 눌러서 다시 켜 주세요.</string>
+    <string name="fell_title">부르는 소리 듣기를 껐어요</string>
+    <string name="fell_text">이 폰에서는 듣는 동안 앱이 멈춰요. 가족이 두 번 전화하면 그대로 크게 울려요.</string>
     <string name="rest_title">폰 찾기를 한 번 눌러 주세요</string>
     <string name="rest_text">지금은 부르는 소리를 못 들어요. 한 번 누르면 다시 들어요.</string>
 
