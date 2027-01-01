@@ -6,6 +6,8 @@ class Tape(private val keep: Int) {
     var count = 0L
         private set
 
+    val first: Long get() = (count - keep).coerceAtLeast(0)
+
     fun put(pcm: ShortArray, from: Int, length: Int) {
         var at = (count % keep).toInt()
         for (i in from until from + length) {
@@ -15,10 +17,10 @@ class Tape(private val keep: Int) {
         count += length
     }
 
-    fun latest(length: Int): ShortArray {
-        val size = minOf(length.toLong(), count, keep.toLong()).toInt()
-        val start = count - size
-        return ShortArray(size) { ring[((start + it) % keep).toInt()] }
+    fun piece(from: Long, to: Long): ShortArray {
+        val start = from.coerceAtLeast(first)
+        val end = to.coerceAtMost(count)
+        return ShortArray((end - start).coerceAtLeast(0).toInt()) { ring[((start + it) % keep).toInt()] }
     }
 
     fun clear() {

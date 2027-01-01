@@ -21,6 +21,7 @@ class RingService : Service() {
     private lateinit var loudly: Loudly
     private lateinit var light: Light
     private lateinit var lift: Lift
+    private lateinit var keys: Keys
     private var wake: PowerManager.WakeLock? = null
     private var why = Why.TRY
     private var who = ""
@@ -49,6 +50,7 @@ class RingService : Service() {
         loudly = Loudly(this)
         light = Light(this)
         lift = Lift(this) { held -> loudly.soften(held) }
+        keys = Keys(this) { stop(true) }
         val events = IntentFilter().apply {
             addAction(VOLUME_CHANGED)
             addAction(Intent.ACTION_USER_PRESENT)
@@ -120,6 +122,7 @@ class RingService : Service() {
         loudly.start()
         light.start()
         lift.start()
+        keys.start()
         if (why == Why.TRY) startActivity(FoundActivity.intent(this))
     }
 
@@ -127,6 +130,7 @@ class RingService : Service() {
         handler.removeCallbacksAndMessages(null)
         if (!ringing) return
         ringing = false
+        keys.stop()
         lift.stop()
         light.stop()
         loudly.stop()

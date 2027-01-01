@@ -27,6 +27,7 @@ def start(korean=True, root=True):
     shell("dumpsys battery unplug; dumpsys battery set level 80")
     shell("svc power stayon false; input keyevent 224; wm dismiss-keyguard")
     shell("logcat -G 8M")
+    lock(True)
     settle()
     return API
 
@@ -39,7 +40,45 @@ def settle():
         said = "timeout"
     if "nknown command" in said or "Error" in said[:40]:
         time.sleep(60)
-    info("밀린 일이 끝날 때까지", (round(time.time() - began, 1), said[-80:]))
+    idle = round(time.time() - began, 1)
+    info("밀린 일이 끝날 때까지", (idle, said[-60:], calm(150, 0.3)))
+
+
+def lock(on):
+    shell(f"locksettings set-disabled {'false' if on else 'true'}")
+    return shell("locksettings get-disabled")
+
+
+def crashes():
+    said = shell("logcat -d -s AndroidRuntime:E", 60)
+    return [b[:900] for b in said.split("FATAL EXCEPTION")[1:] if f"Process: {APP}" in b[:400]]
+
+
+faults = [0]
+
+
+def level(name, good, detail, sounding=None):
+    if not good and card_faults() > faults[0]:
+        info(name + " — 가상 폰 소리 장치가 고장 나 크기로는 못 봄", (detail, card_faults() - faults[0], sounding))
+        return
+    faults[0] = card_faults()
+    check(name, good, detail)
+
+
+def card_faults():
+    return int(shell("logcat -d | grep -c 'pcm_writei failed'", 60) or 0)
+
+
+def player():
+    said = shell("dumpsys audio", 60)
+    uid = shell(f"stat -c %u /data/user_de/0/{APP}")
+    rows = [l.strip() for l in said.splitlines() if "AudioPlaybackConfiguration" in l and f"u/pid:{uid}/" in l and "state:started" in l]
+    return rows
+
+
+def playing():
+    rows = player()
+    return bool(rows) and not any(re.search(r"mutedState:\s*(?!none)\w", r) for r in rows)
 
 
 def install(path="app.apk", grant=True):
@@ -150,7 +189,7 @@ def forget():
     gsm("accept", SON)
     until(lambda: "2" in phone_state(), 6, 0.15)
     hang(SON)
-    time.sleep(0.6)
+    time.sleep(2.2)
 
 
 def volume(stream, to=None):

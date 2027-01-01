@@ -14,9 +14,15 @@ class Notices(private val context: Context) {
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun ringing(why: Why, who: String): Notification {
-        channel(RINGING, R.string.channel_ringing, NotificationManager.IMPORTANCE_HIGH)
+        val trying = why == Why.TRY
+        val channel = if (trying) TRYING else RINGING
+        if (trying) {
+            channel(TRYING, R.string.channel_trying, NotificationManager.IMPORTANCE_LOW)
+        } else {
+            channel(RINGING, R.string.channel_ringing, NotificationManager.IMPORTANCE_HIGH)
+        }
         val found = PendingIntent.getActivity(context, 3, FoundActivity.intent(context), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(context, RINGING)
+        return NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notice)
             .setColor(context.getColor(R.color.ink))
             .setContentTitle(context.getString(R.string.here))
@@ -116,6 +122,7 @@ class Notices(private val context: Context) {
         private const val CARE_ID = 13
         private const val ALONE_ID = 14
         private const val RINGING = "ringing"
+        private const val TRYING = "trying"
         private const val LISTENING = "listening"
         private const val CARE = "care"
         private const val ALONE = "alone"

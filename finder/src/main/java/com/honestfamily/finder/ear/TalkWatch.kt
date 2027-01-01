@@ -1,9 +1,15 @@
 package com.honestfamily.finder.ear
 
 import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sqrt
 
 class TalkWatch(model: ByteArray, rules: JSONObject) : AutoCloseable {
+    fun interface Look {
+        fun at(upTo: Int, over: Boolean)
+    }
+
     private val detector = SpeechDetector(model)
     private val least = rules.getDouble("quietest")
     private val most = rules.getDouble("loudest")
@@ -16,17 +22,23 @@ class TalkWatch(model: ByteArray, rules: JSONObject) : AutoCloseable {
     private val block = ShortArray(BLOCK)
     private var filled = 0
     private var gate = SoundGate(least, most, over)
+    private var bright = 0.0
+    private var dark = 0.0
     private var awake = 0
+    private var open = false
     private var spoken = 0L
     private var since = 0L
     private var quiet = 0L
-    private var due = false
+    private var count = 0L
+
+    var began = 0L
+        private set
 
     init {
         reset()
     }
 
-    fun accept(pcm: ShortArray, from: Int, length: Int, look: (Int) -> Unit) {
+    fun accept(pcm: ShortArray, from: Int, length: Int, look: Look) {
         var at = from
         val end = from + length
         while (at < end) {
@@ -36,13 +48,18 @@ class TalkWatch(model: ByteArray, rules: JSONObject) : AutoCloseable {
             at += take
             if (filled == BLOCK) {
                 filled = 0
-                if (listen()) look(at)
+                listen(at, look)
+                count += BLOCK
             }
         }
     }
 
     fun reset() {
         filled = 0
+        count = 0
+        began = 0
+        bright = 0.0
+        dark = 0.0
         gate = SoundGate(least, most, over)
         rest()
     }
@@ -52,53 +69,62 @@ class TalkWatch(model: ByteArray, rules: JSONObject) : AutoCloseable {
     private fun rest() {
         detector.reset(louder)
         awake = 0
-        spoken = 0
-        since = 0
+        open = false
         quiet = 0
     }
 
-    private fun listen(): Boolean {
+    private fun listen(at: Int, look: Look) {
         if (gate.opens(loudness())) {
             awake = HOLD
         } else if (awake > 0 && --awake == 0) {
-            val missed = spoken >= enough
+            val missed = open && spoken >= enough
             rest()
-            return missed
+            if (missed) look.at(at, true)
+            return
         }
-        if (awake == 0) return false
-        due = false
+        if (awake == 0) return
         detector.accept(block, BLOCK, ::frame)
-        return due
+        if (!open) return
+        if (quiet >= after) {
+            open = false
+            if (spoken >= enough) look.at(at, true)
+        } else if (since >= every) {
+            since = 0
+            look.at(at, false)
+        }
     }
 
     private fun frame(chance: Float) {
-        since += SpeechDetector.FRAME_MS
         if (chance >= speech) {
+            if (!open) {
+                open = true
+                began = count
+                spoken = 0
+                since = 0
+            }
             spoken += SpeechDetector.FRAME_MS
             quiet = 0
         } else {
             quiet += SpeechDetector.FRAME_MS
         }
-        if (spoken >= enough && (quiet >= after || since >= every)) {
-            due = true
-            spoken = 0
-            since = 0
-        }
+        since += SpeechDetector.FRAME_MS
     }
 
     private fun loudness(): Double {
-        var sum = 0.0
         var all = 0.0
         for (one in block) {
-            sum += one
-            all += one.toDouble() * one
+            bright += (one - bright) * BRIGHT
+            dark += (bright - dark) * DARK
+            val voice = bright - dark
+            all += voice * voice
         }
-        val mean = sum / BLOCK
-        return sqrt((all / BLOCK - mean * mean).coerceAtLeast(0.0))
+        return sqrt(all / BLOCK)
     }
 
     private companion object {
         const val BLOCK = 1_280
         const val HOLD = 12
+        val BRIGHT = 1 - exp(-2 * PI * 2_000 / 16_000)
+        val DARK = 1 - exp(-2 * PI * 200 / 16_000)
     }
 }

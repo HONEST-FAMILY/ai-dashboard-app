@@ -37,6 +37,14 @@ class MainActivity : AppCompatActivity() {
     private val screens = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { render() }
 
     private val contact = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        android.util.Log.i("finder-probe", "code ${result.resultCode} uri ${result.data?.data} flags ${result.data?.flags} type ${result.data?.type} extras ${result.data?.extras?.keySet()}")
+        result.data?.data?.let { uri ->
+            try {
+                contentResolver.query(uri, null, null, null, null)?.use { rows -> android.util.Log.i("finder-probe", "rows ${rows.count} columns ${rows.columnNames.take(60)}") } ?: android.util.Log.i("finder-probe", "no cursor")
+            } catch (e: Exception) {
+                android.util.Log.i("finder-probe", "failed $e")
+            }
+        }
         if (result.resultCode == Activity.RESULT_OK) picked(result.data)
         render()
     }
@@ -77,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         val first = need == Need.FAMILY
         text(R.id.text_step_count, getString(R.string.step_count, need.ordinal + 1, Need.entries.size))
         text(R.id.text_step_title, getString(titles.getValue(need)))
-        text(R.id.text_step_why, getString(reasons.getValue(need)))
+        text(R.id.text_step_why, getString(if (need == Need.KEPT && Build.VERSION.SDK_INT == 30) R.string.step_kept_why_11 else reasons.getValue(need)))
         show(R.id.button_pick, first)
         show(R.id.button_type, first)
         show(R.id.button_next, !first)

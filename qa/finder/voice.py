@@ -104,5 +104,5 @@ def off():
     check("다시 켜면 바로 뜸", until(lambda: service("EarService")["front"], 6))
 
 
-check("죽은 적 없음", "FATAL EXCEPTION" not in shell("logcat -d -s AndroidRuntime:E"), shell("logcat -d -s AndroidRuntime:E | head -20"))
+check("죽은 적 없음", not crashes(), crashes()[:1])
 finish()

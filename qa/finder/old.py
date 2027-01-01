@@ -2,12 +2,17 @@ from kit import *
 
 
 def mute(mode):
-    shell(f"settings put global mode_ringer {mode}; setprop ctl.restart zygote")
+    shell(f"settings put global mode_ringer {mode}")
+    time.sleep(12)
+    shell("setprop ctl.restart zygote")
     time.sleep(8)
     until(lambda: shell("getprop sys.boot_completed") == "1", 180, 2)
     boot_wait(180)
     time.sleep(6)
     shell("dumpsys battery unplug; input keyevent 224; wm dismiss-keyguard")
+    info("다시 켠 뒤", (free(), ringer(), shell("settings get global mode_ringer"), saved()))
+    launch()
+    home()
     settle()
     return ringer()
 
@@ -19,6 +24,7 @@ def high():
 
 API = start(korean=False)
 ready()
+info("넣은 것", (saved(), shell(f"ls -laZ /data/user_de/0/{APP} /data/user_de/0/{APP}/shared_prefs")))
 check("폰이 무음으로 바뀜", mute(0) not in ("NORMAL", ""), ringer())
 before = high()
 home()
@@ -69,5 +75,5 @@ shot("try")
 check("'지금 울려 보기'가 됨", loud() and top() == "FoundActivity", top())
 shell("input tap 500 400")
 check("아무 데나 눌러도 꺼짐", until(lambda: not loud(), 4, 0.1))
-check("죽은 적 없음", "FATAL EXCEPTION" not in shell("logcat -d -s AndroidRuntime:E"), shell("logcat -d -s AndroidRuntime:E | head -20"))
+check("죽은 적 없음", not crashes(), crashes()[:1])
 finish()

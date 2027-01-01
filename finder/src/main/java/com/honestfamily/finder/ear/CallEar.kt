@@ -4,28 +4,30 @@ import org.json.JSONObject
 
 class CallEar(read: (String) -> ByteArray) : AutoCloseable {
     private val book = JSONObject(String(read("$FOLDER/call.json"), Charsets.UTF_8))
-    private val window = (book.getDouble("windowSeconds") * RATE).toInt()
-    private val tape = Tape(window)
+    private val rules = book.getJSONObject("score")
+    private val phrases = CallGraph(book.getJSONArray("phrases"))
     private val watch = TalkWatch(read("$FOLDER/${book.getString("speech")}"), book.getJSONObject("watch"))
     private val model = SoundModel(read("$FOLDER/${book.getString("sounds")}"))
-    private val spotter = book.getJSONObject("score").let { CallSpotter(CallGraph.of(book), it.getDouble("reward").toFloat(), it.getDouble("worst").toFloat(), it.getInt("rest")) }
+    private val tape = Tape(KEEP)
+    private val stream = TalkStream(watch, model, tape, book.getJSONObject("stream"))
+    private val scout = CallScout(phrases, rules)
+    private val proof = CallProof(phrases, CallGraph(book.getJSONArray("others")), rules)
     private val judge = CallJudge(book.getJSONObject("limits"))
+    private val maybe = book.getJSONObject("limits").getDouble("maybe").toFloat()
+    private val around = rules.getLong("aroundMs") * 16
 
     fun accept(pcm: ShortArray, length: Int, nowMs: Long): Heard? {
         var heard: Heard? = null
-        var put = 0
-        watch.accept(pcm, 0, length) { upTo ->
-            tape.put(pcm, put, upTo - put)
-            put = upTo
-            heard = look(nowMs) ?: heard
+        stream.accept(pcm, 0, length) { start, look, from, to ->
+            val hint = scout.hear(look.chances, (start / SoundModel.STEP).toInt(), from, to)
+            if (hint != null && hint.score >= maybe) heard = check(hint, nowMs) ?: heard
         }
-        tape.put(pcm, put, length - put)
         return heard
     }
 
     fun reset() {
-        tape.clear()
-        watch.reset()
+        stream.reset()
+        scout.reset()
         judge.reset()
     }
 
@@ -34,19 +36,20 @@ class CallEar(read: (String) -> ByteArray) : AutoCloseable {
         model.close()
     }
 
-    private fun look(nowMs: Long): Heard? {
-        val sound = tape.latest(window)
-        if (sound.size < SHORTEST) return null
-        val find = spotter.best(model.chances(sound)) ?: return null
-        val start = tape.count - sound.size
-        val from = start + find.from * SoundModel.STEP
-        val to = start + find.to * SoundModel.STEP
-        return judge.judge(find.score, from, to, nowMs)?.let { Heard(it, find.score) }
+    private fun check(hint: CallScout.Hint, nowMs: Long): Heard? {
+        val start = (hint.from.toLong() * SoundModel.STEP - around).coerceAtLeast(tape.first)
+        val look = model.look(tape.piece(start, hint.to.toLong() * SoundModel.STEP + around + AFTER))
+        val facts = proof.of(look, hint.score) ?: return null
+        val score = judge.score(facts.values)
+        val from = start + facts.from * SoundModel.STEP
+        val to = start + facts.to * SoundModel.STEP
+        return judge.judge(score, from, to, nowMs)?.let { Heard(it, score) }
     }
 
     companion object {
         const val RATE = 16_000
+        const val KEEP = 7 * RATE
+        const val AFTER = 720
         private const val FOLDER = "ear"
-        private const val SHORTEST = 8_000
     }
 }

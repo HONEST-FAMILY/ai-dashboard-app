@@ -98,8 +98,8 @@ def shot(name):
 
 def nodes():
     for _ in range(5):
-        said = shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", 40)
-        text = shell("cat /sdcard/u.xml")
+        said = shell("rm -f /data/local/tmp/u.xml; uiautomator dump /data/local/tmp/u.xml", 40)
+        text = shell("cat /data/local/tmp/u.xml")
         if "<hierarchy" in text:
             root = ET.fromstring(text[text.index("<hierarchy"):text.rindex(">") + 1])
             return [n.attrib for n in root.iter("node")]

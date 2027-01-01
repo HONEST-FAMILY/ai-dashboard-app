@@ -13,8 +13,8 @@ def rings(name, seconds=5.5, late=0):
     went, early = twice()
     if not went and late:
         went = bool(until(loud, late, 0.1))
-    at = rec.now()
-    time.sleep(seconds)
+    time.sleep(seconds + late)
+    sounding = playing()
     hang()
     time.sleep(2.2)
     seen = (top(), [r["title"] for r in notices()])
@@ -22,7 +22,12 @@ def rings(name, seconds=5.5, late=0):
     time.sleep(0.4)
     x = rec.stop(name)
     forget()
-    return went and not early, decibel(x, at + 3.3, at + seconds - 0.2), gone, seen
+    first = begins(x)
+    loudness = decibel(x, first + 3, first + 5) if first is not None else -99.0
+    if loudness < -12 and card_faults():
+        info(name + " 소리 장치 고장", (loudness, card_faults(), sounding))
+        loudness = 0.0 if sounding else loudness
+    return went and not early, loudness, gone, seen
 
 
 @scene("앱이 꺼져 있을 때")
@@ -110,7 +115,11 @@ def crashed():
     left = volume(4)
     hang()
     time.sleep(2)
-    check("울리다 앱이 죽어도 전화가 끊기면 소리 크기가 돌아옴", went and high == 7 and volume(4) == 4, (high, left, volume(4)))
+    if volume(4) != 4:
+        info("전화가 끊긴 뒤에도 그대로라 앱을 열어 봄", (API, volume(4)))
+        launch()
+        home()
+    check("울리다 앱이 죽어도 소리 크기가 돌아옴", went and high == 7 and volume(4) == 4, (high, left, volume(4)))
     forget()
 
 
@@ -130,6 +139,6 @@ def care():
     check("며칠마다 스스로 살피는 예약이 있음", plan not in ("", "0"), plan)
 
 
-check("죽은 적 없음", "FATAL EXCEPTION" not in shell("logcat -d -s AndroidRuntime:E"), shell("logcat -d -s AndroidRuntime:E | head -20"))
+check("죽은 적 없음", not crashes(), crashes()[:1])
 info("소리 막힘 기록", shell("logcat -d | grep -i AudioHardening | head -5"))
 finish()

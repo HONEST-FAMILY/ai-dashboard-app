@@ -53,5 +53,5 @@ for name, width, height, density, font in VIEWS:
     until(lambda: not loud(), 4)
     home()
 shell("wm size reset; wm density reset; settings put system font_scale 1.0")
-check("죽은 적 없음", "FATAL EXCEPTION" not in shell("logcat -d -s AndroidRuntime:E"), shell("logcat -d -s AndroidRuntime:E | head -20"))
+check("죽은 적 없음", not crashes(), crashes()[:1])
 finish()

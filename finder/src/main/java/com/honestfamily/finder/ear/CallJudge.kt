@@ -2,13 +2,21 @@ package com.honestfamily.finder.ear
 
 import org.json.JSONObject
 
-class CallJudge(limits: JSONObject) {
+class CallJudge(rules: JSONObject) {
     private class Near(val from: Long, val to: Long, val at: Long)
 
-    private val clear = limits.getDouble("clear").toFloat()
-    private val weak = limits.getDouble("weak").toFloat()
-    private val within = limits.getLong("withinMs")
+    private val base = rules.getDouble("base").toFloat()
+    private val weights = rules.getJSONObject("weights").let { all -> FloatArray(CallProof.NAMES.size) { all.optDouble(CallProof.NAMES[it], 0.0).toFloat() } }
+    private val clear = rules.getDouble("clear").toFloat()
+    private val weak = rules.getDouble("weak").toFloat()
+    private val within = rules.getLong("withinMs")
     private var near: Near? = null
+
+    fun score(facts: FloatArray): Float {
+        var sum = base
+        for (i in weights.indices) sum += weights[i] * facts[i]
+        return sum
+    }
 
     fun judge(score: Float, from: Long, to: Long, nowMs: Long): Kind? {
         if (score >= clear) {

@@ -9,6 +9,7 @@
   {"part": "old", "api": "28"},
   {"part": "old", "api": "30"},
   {"part": "setup", "api": "30"},
+  {"part": "setup", "api": "31"},
   {"part": "setup", "api": "34"},
   {"part": "setup", "api": "36"},
   {"part": "setup", "api": "37.0"},
@@ -16,5 +17,6 @@
   {"part": "deep", "api": "34"},
   {"part": "deep", "api": "37.0"},
   {"part": "boot", "api": "34"},
-  {"part": "boot", "api": "37.0"}
+  {"part": "boot", "api": "37.0"},
+  {"part": "looks", "api": "36"}
 ]
