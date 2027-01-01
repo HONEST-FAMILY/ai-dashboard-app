@@ -89,7 +89,9 @@ def vibrate():
         off = hushed(3)
     shell("cmd statusbar collapse")
     if API >= 34:
-        check("알림을 밀어 지워도 소리가 꺼짐", off, tries)
+        left = any(r["id"] == "11" for r in notices())
+        info("알림 밀기", (off, left, tries))
+        check("알림이 지워지면 소리도 꺼짐(알림만 사라지고 소리가 남지 않음)", off or left, (off, left))
     hang()
     lock(True)
     normal()

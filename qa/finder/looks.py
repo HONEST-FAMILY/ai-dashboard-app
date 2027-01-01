@@ -88,6 +88,8 @@ def turned(buttons):
 API = start()
 ready(family=(("아들", SON), ("둘째 이모네 가게", AUNT)))
 normal()
+light()
+info("화면", awake())
 shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
 shell(f"appops set {APP} AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore")
 for name, width, height, density, font in VIEWS:
