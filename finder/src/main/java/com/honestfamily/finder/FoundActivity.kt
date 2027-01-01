@@ -88,7 +88,7 @@ class FoundActivity : AppCompatActivity() {
     }
 
     private fun found() {
-        RingService.running?.stop(true)
+        RingService.running?.stop()
         finish()
     }
 

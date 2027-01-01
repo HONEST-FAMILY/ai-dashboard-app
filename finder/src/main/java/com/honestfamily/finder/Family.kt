@@ -27,7 +27,7 @@ object Family {
         Shelf.of(context).edit().putString(KEY, rows.toString()).apply()
     }
 
-    private fun read(text: String?): List<Person> {
+    fun read(text: String?): List<Person> {
         val rows = JSONArray(text ?: return emptyList())
         return (0 until rows.length()).map { rows.getJSONObject(it) }.map { Person(it.getString("name"), it.getString("number")) }
     }

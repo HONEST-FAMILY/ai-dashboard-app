@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.button_try).setOnClickListener { Ring.start(this, Why.TRY) }
         findViewById<View>(R.id.row_voice).setOnClickListener { voice(!Voice.on(this)) }
         Care.plan(this)
+        Given.take(this)
     }
 
     override fun onResume() {
@@ -77,7 +78,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun step(need: Need) {
         val first = need == Need.FAMILY
-        text(R.id.text_step_count, getString(R.string.step_count, need.ordinal + 1, Need.entries.size))
+        val done = if (!first && Given.some(this)) 1 else 0
+        text(R.id.text_step_count, getString(R.string.step_count, need.ordinal + 1 - done, Need.entries.size - done))
         text(R.id.text_step_title, getString(titles.getValue(need)))
         text(R.id.text_step_why, getString(if (need == Need.KEPT && Build.VERSION.SDK_INT == 30) R.string.step_kept_why_11 else reasons.getValue(need)))
         show(R.id.button_pick, first)
@@ -105,7 +107,10 @@ class MainActivity : AppCompatActivity() {
         family.forEach { person ->
             val row = LayoutInflater.from(this).inflate(R.layout.row_person, rows, false)
             row.findViewById<TextView>(R.id.text_name).text = Words.whole(person.name)
-            row.findViewById<TextView>(R.id.text_number).text = Numbers.pretty(person.number)
+            row.findViewById<TextView>(R.id.text_number).apply {
+                text = Numbers.pretty(person.number)
+                visibility = if (text == person.name) View.GONE else View.VISIBLE
+            }
             row.findViewById<View>(R.id.button_remove).apply {
                 contentDescription = getString(R.string.remove_who, person.name)
                 setOnClickListener { remove(person) }

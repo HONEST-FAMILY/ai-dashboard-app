@@ -7,7 +7,7 @@ import android.content.Intent
 class RingReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Ring.STOP) {
-            RingService.running?.stop(true)
+            RingService.running?.stop()
             return
         }
         if (!Ring.due(context, intent)) return

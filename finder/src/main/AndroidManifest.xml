@@ -71,7 +71,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="rings a lost phone loudly when a family member calls twice or the owner calls out for it" />
+                android:value="rings a lost phone loudly when a family member calls or the owner calls out for it" />
         </service>
 
         <service
