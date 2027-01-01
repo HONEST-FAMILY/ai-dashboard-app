@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="22dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="22dp"
+    android:paddingBottom="4dp">
+
+    <EditText
+        android:id="@+id/edit_name"
+        style="@style/Field"
+        android:autofillHints=""
+        android:hint="@string/family_name"
+        android:imeOptions="actionNext"
+        android:inputType="textPersonName" />
+
+    <EditText
+        android:id="@+id/edit_number"
+        style="@style/Field"
+        android:layout_marginTop="8dp"
+        android:autofillHints=""
+        android:hint="@string/family_number"
+        android:imeOptions="actionDone"
+        android:inputType="phone" />
+</LinearLayout>

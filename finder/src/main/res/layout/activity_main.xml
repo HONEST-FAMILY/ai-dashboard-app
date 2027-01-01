@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/paper"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/side"
+        android:paddingTop="26dp"
+        android:paddingEnd="@dimen/side"
+        android:paddingBottom="44dp">
+
+        <TextView
+            style="@style/Words.Head"
+            android:text="@string/app_name" />
+
+        <LinearLayout
+            android:id="@+id/card_step"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/plate"
+            android:orientation="vertical"
+            android:padding="22dp">
+
+            <TextView
+                android:id="@+id/text_step_count"
+                style="@style/Words.Soft"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/text_step_title"
+                style="@style/Words.Head"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:id="@+id/text_step_why"
+                style="@style/Words"
+                android:layout_marginTop="10dp" />
+
+            <Button
+                android:id="@+id/button_next"
+                style="@style/Press"
+                android:layout_marginTop="20dp" />
+
+            <Button
+                android:id="@+id/button_pick"
+                style="@style/Press"
+                android:layout_marginTop="20dp"
+                android:text="@string/family_pick" />
+
+            <Button
+                android:id="@+id/button_type"
+                style="@style/Press.Line"
+                android:layout_marginTop="10dp"
+                android:text="@string/family_type" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/card_ready"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/plate_signal"
+            android:orientation="vertical"
+            android:padding="22dp">
+
+            <TextView
+                style="@style/Words.Head"
+                android:text="@string/ready_title" />
+
+            <TextView
+                style="@style/Words"
+                android:layout_marginTop="8dp"
+                android:text="@string/ready_text" />
+
+            <Button
+                android:id="@+id/button_try"
+                style="@style/Press"
+                android:layout_marginTop="20dp"
+                android:text="@string/ready_try" />
+
+            <TextView
+                style="@style/Words"
+                android:layout_marginTop="14dp"
+                android:text="@string/ready_stop"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Words.Part"
+            android:text="@string/family_title" />
+
+        <TextView
+            android:id="@+id/text_no_family"
+            style="@style/Words.Soft"
+            android:layout_marginTop="8dp"
+            android:text="@string/family_none" />
+
+        <LinearLayout
+            android:id="@+id/rows_family"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:id="@+id/row_add"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/button_add"
+                style="@style/Press.Line"
+                android:text="@string/family_pick" />
+
+            <Button
+                android:id="@+id/button_add_type"
+                style="@style/Press.Line"
+                android:layout_marginTop="10dp"
+                android:text="@string/family_type" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Words.Part"
+            android:text="@string/voice_title" />
+
+        <LinearLayout
+            android:id="@+id/row_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/touch"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
+            android:orientation="horizontal"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                style="@style/Words"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/voice_what"
+                android:textSize="18sp" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switch_voice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:clickable="false"
+                android:focusable="false"
+                android:scaleX="1.2"
+                android:scaleY="1.2" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Words.Soft"
+            android:text="@string/voice_how" />
+
+        <LinearLayout
+            android:id="@+id/part_past"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Words.Part"
+                android:text="@string/past_title" />
+
+            <TextView
+                android:id="@+id/text_past"
+                style="@style/Words"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_disturb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Words.Part"
+                android:text="@string/disturb_title" />
+
+            <TextView
+                style="@style/Words.Soft"
+                android:layout_marginTop="6dp"
+                android:text="@string/disturb_text" />
+
+            <Button
+                android:id="@+id/button_disturb"
+                style="@style/Press.Line"
+                android:layout_marginTop="14dp"
+                android:text="@string/disturb_go" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

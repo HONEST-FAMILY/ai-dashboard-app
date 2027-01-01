@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">폰 찾기</string>
+    <string name="here">여기 있어요</string>
+    <string name="found">찾았어요</string>
+    <string name="found_hint">아무 데나 눌러도 꺼져요</string>
+
+    <string name="ring_call">%s 전화가 두 번 왔어요</string>
+    <string name="ring_voice">부르는 소리를 들었어요</string>
+    <string name="ring_try">무음이어도 이렇게 울려요</string>
+
+    <string name="channel_ringing">크게 울릴 때</string>
+    <string name="channel_listening">부르는 소리를 듣는 동안</string>
+    <string name="channel_care">다시 켜야 할 것이 있을 때</string>
+    <string name="channel_alone">화면을 못 띄우고 울릴 때</string>
+    <string name="listening_title">부르면 울려요</string>
+    <string name="listening_text">\"내 폰 어디 있어?\" 하고 불러 보세요</string>
+    <string name="alone_text">폰을 찾고 있어요</string>
+    <string name="care_title">폰 찾기가 지금은 못 울려요</string>
+    <string name="care_text">꺼진 설정이 있어요. 눌러서 다시 켜 주세요.</string>
+    <string name="care_voice">마이크가 꺼져서 부르는 소리를 못 들어요. 눌러서 다시 켜 주세요.</string>
+    <string name="rest_title">폰 찾기를 한 번 눌러 주세요</string>
+    <string name="rest_text">폰이 새로 켜진 뒤라 부르는 소리를 아직 못 들어요. 한 번 누르면 다시 들어요.</string>
+
+    <string name="step_count">%1$d / %2$d</string>
+    <string name="step_family">찾아 줄 가족을 넣어 주세요</string>
+    <string name="step_family_why">이 사람이 두 번 이어서 전화하면 폰이 무음이어도 크게 울려요.</string>
+    <string name="step_calls">누가 전화했는지 알려 주세요</string>
+    <string name="step_calls_why">전화와 통화 기록을 물으면 \'허용\'을 눌러 주세요. 가족 번호인지 보는 데만 써요.</string>
+    <string name="step_calls_go">허용하러 가기</string>
+    <string name="step_notices">알림을 켜 주세요</string>
+    <string name="step_notices_why">울릴 때 화면에 \'찾았어요\' 버튼을 띄우는 데 써요.</string>
+    <string name="step_notices_go">알림 켜기</string>
+    <string name="step_awake">폰이 쉴 때도 깨어 있게 해 주세요</string>
+    <string name="step_awake_why">폰을 오래 안 만지면 앱이 잠들어 전화를 놓칠 수 있어요. 물으면 \'허용\'을 눌러 주세요.</string>
+    <string name="step_awake_go">허용하러 가기</string>
+    <string name="step_kept">몇 달 뒤에도 꺼지지 않게 해 주세요</string>
+    <string name="step_kept_why">오래 안 연 앱은 폰이 알아서 꺼 버려요. 다음 화면을 아래로 내려 \'사용하지 않는 앱\' 스위치를 꺼 주세요.</string>
+    <string name="step_kept_go">설정 열기</string>
+
+    <string name="ready_title">준비됐어요</string>
+    <string name="ready_text">아래 가족이 두 번 이어서 전화하면 무음이어도 크게 울려요.</string>
+    <string name="ready_try">지금 울려 보기</string>
+    <string name="ready_stop">울릴 때 화면이나 옆 버튼을 누르면 바로 꺼져요.</string>
+
+    <string name="family_title">전화하면 울리는 가족</string>
+    <string name="family_none">아직 없어요</string>
+    <string name="family_pick">연락처에서 고르기</string>
+    <string name="family_type">번호 직접 넣기</string>
+    <string name="family_name">이름 (예: 아들)</string>
+    <string name="family_number">전화번호</string>
+    <string name="save">넣기</string>
+    <string name="cancel">취소</string>
+    <string name="bad_number">전화번호를 다시 확인해 주세요</string>
+    <string name="remove">지우기</string>
+    <string name="remove_who">%s 지우기</string>
+    <string name="remove_ask">%s 전화로는 울리지 않게 할까요?</string>
+    <string name="keep">그대로 두기</string>
+
+    <string name="voice_title">혼자 있을 때</string>
+    <string name="voice_what">\"내 폰 어디 있어?\" 하고 부르면 울리기</string>
+    <string name="voice_how">폰이 무음이고 화면이 꺼져 있을 때만 들어요. 충전 중에는 쉬어요. 들은 소리는 저장하지 않고 밖으로 보내지도 않아요.</string>
+
+    <string name="disturb_title">방해금지에서 알람까지 막아 두셨다면</string>
+    <string name="disturb_text">그때도 울리려면 이것까지 허용해 주세요.</string>
+    <string name="disturb_go">허용하러 가기</string>
+
+    <string name="past_title">최근에 울린 때</string>
+    <string name="past_time">M월 d일 a h:mm</string>
+    <string name="past_call">%s 전화</string>
+    <string name="past_voice">부르는 소리</string>
+</resources>

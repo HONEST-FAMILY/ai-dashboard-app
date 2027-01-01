@@ -1,0 +1,251 @@
+import html
+from lib import *
+
+SON, AUNT, STRANGER = "01000001234", "01000005678", "01000009999"
+API = 0
+HUSHED = {}
+
+
+def sdk():
+    return int(shell("getprop ro.build.version.sdk") or 0)
+
+
+def start(korean=True, root=True):
+    global API
+    check("가상 폰이 켜짐", boot_wait(), shell("getprop ro.build.version.release"))
+    API = sdk()
+    if root:
+        adb("root")
+        time.sleep(2)
+        adb("wait-for-device", timeout=60)
+    if korean:
+        shell("setprop persist.sys.locale ko-KR; settings put system system_locales ko-KR; setprop ctl.restart zygote")
+        time.sleep(6)
+        until(lambda: shell("getprop sys.boot_completed") == "1", 120, 2)
+        boot_wait(120)
+        time.sleep(4)
+    shell("dumpsys battery unplug; dumpsys battery set level 80")
+    shell("svc power stayon false; input keyevent 224; wm dismiss-keyguard")
+    return API
+
+
+def install(path="app.apk", grant=True):
+    said = adb("install", "-r", *(["-g"] if grant else []), path, timeout=240)
+    return check("앱이 깔림", "Success" in said, said[-200:])
+
+
+def shelf(family=((("아들"), SON),), voice=False):
+    people = json.dumps([{"name": n, "number": m} for n, m in family], ensure_ascii=False)
+    body = f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"family\">{html.escape(people)}</string>\n    <boolean name=\"voice\" value=\"{'true' if voice else 'false'}\" />\n</map>\n"
+    with open(OUT + "finder.xml", "w") as f:
+        f.write(body)
+    home_dir = f"/data/user_de/0/{APP}"
+    shell(f"am force-stop {APP}")
+    adb("push", OUT + "finder.xml", "/data/local/tmp/finder.xml")
+    shell(f"mkdir -p {home_dir}/shared_prefs; cp /data/local/tmp/finder.xml {home_dir}/shared_prefs/finder.xml; chown -R $(stat -c %u:%g {home_dir}) {home_dir}/shared_prefs; chmod 771 {home_dir}/shared_prefs; chmod 660 {home_dir}/shared_prefs/finder.xml; restorecon -R {home_dir}")
+
+
+def saved(key=None):
+    text = shell(f"cat /data/user_de/0/{APP}/shared_prefs/finder.xml")
+    got = {}
+    for kind, name, value, inner in re.findall(r'<(\w+) name="([^"]+)"(?: value="([^"]*)")?\s*/?>(?:([^<]*)</\1>)?', text):
+        got[name] = html.unescape(inner) if kind == "string" else value
+    return got.get(key) if key else got
+
+
+def free(on=True):
+    shell(f"dumpsys deviceidle whitelist {'+' if on else '-'}{APP}")
+    return f"{APP}" in shell("dumpsys deviceidle whitelist")
+
+
+def launch():
+    shell(f"am start -W -n {APP}/.MainActivity")
+    time.sleep(1.5)
+
+
+def home():
+    shell("input keyevent 3")
+    time.sleep(0.8)
+
+
+def dark():
+    shell("input keyevent 223")
+    until(lambda: not awake(), 5)
+    time.sleep(0.5)
+
+
+def light():
+    shell("input keyevent 224; wm dismiss-keyguard")
+    time.sleep(0.8)
+
+
+def awake():
+    return "mWakefulness=Awake" in shell("dumpsys power | grep mWakefulness=")
+
+
+def top():
+    raw = shell("dumpsys activity activities | grep -E 'ResumedActivity'")
+    found = re.findall(r"u\d+ ([\w.]+)/([\w.]+)", raw)
+    return found[0][1].split(".")[-1] if found else ""
+
+
+def phone_state():
+    return (re.findall(r"mCallState=(\d)", shell("dumpsys telephony.registry")) or ["0"])
+
+
+def gsm(what, number=SON):
+    return adb("emu", "gsm", what, number)
+
+
+def ring_in(number=SON):
+    gsm("call", number)
+    return until(lambda: "1" in phone_state(), 8, 0.15)
+
+
+def hang(number=SON):
+    gsm("cancel", number)
+    return until(lambda: set(phone_state()) == {"0"}, 8, 0.15)
+
+
+def loud():
+    return service("RingService")["up"]
+
+
+def twice(number=SON, apart=1.5, hold=2.5):
+    ring_in(number)
+    time.sleep(hold)
+    early = loud()
+    hang(number)
+    time.sleep(apart)
+    ring_in(number)
+    went = until(loud, 6, 0.1)
+    return bool(went), bool(early)
+
+
+def forget():
+    ring_in(SON)
+    gsm("accept", SON)
+    until(lambda: "2" in phone_state(), 6, 0.15)
+    hang(SON)
+    time.sleep(0.6)
+
+
+def volume(stream, to=None):
+    if to is not None:
+        for command in (f"cmd audio set-volume {stream} {to}", f"cmd media_session volume --stream {stream} --set {to}", f"media volume --stream {stream} --set {to}"):
+            shell(command)
+            if volume(stream) == to:
+                break
+    for command in (f"cmd audio get-stream-volume {stream}", f"cmd media_session volume --stream {stream} --get", f"media volume --stream {stream} --get"):
+        got = re.search(r"(?:volume is|-> ?|: ?)(\d+)", shell(command))
+        if got:
+            return int(got[1])
+    return None
+
+
+def ringer():
+    got = re.search(r"mode \(external\) = (\w+)", shell("dumpsys audio"))
+    return got[1] if got else ""
+
+
+def dnd():
+    got = re.search(r"mInterruptionFilter=(\d)", shell("dumpsys notification | grep -m1 mInterruptionFilter"))
+    zen = shell("settings get global zen_mode")
+    return zen if zen in "0123" else (got[1] if got else "")
+
+
+def set_dnd(kind):
+    shell(f"cmd notification set_dnd {kind}")
+    time.sleep(0.6)
+    return dnd()
+
+
+def normal():
+    if set(phone_state()) != {"0"}:
+        for number in (SON, AUNT, STRANGER):
+            gsm("cancel", number)
+    shell("cmd notification set_dnd off")
+    shell("cmd audio set-ringer-mode NORMAL")
+    if ringer() != "NORMAL":
+        shell("input keyevent 224")
+        volume(2, 5)
+    volume(2, 7)
+    volume(4, 4)
+    time.sleep(0.5)
+    return ringer(), dnd(), volume(2), volume(4)
+
+
+def hush(kind):
+    if kind == "silent":
+        shell("cmd audio set-ringer-mode SILENT")
+        if ringer() == "NORMAL":
+            volume(2, 0)
+    elif kind == "vibrate":
+        shell("cmd audio set-ringer-mode VIBRATE")
+        if ringer() == "NORMAL":
+            volume(2, 0)
+    elif kind == "faint":
+        volume(2, 1)
+    else:
+        set_dnd(kind)
+    time.sleep(0.5)
+    return ringer(), dnd(), volume(2)
+
+
+def allow_dnd(on):
+    return shell(f"cmd notification {'allow' if on else 'disallow'}_dnd {APP}")
+
+
+def decibel(x, a, b):
+    part = x[int(a * RATE):int(b * RATE)]
+    if len(part) < RATE // 4:
+        return -99.0
+    return round(float(20 * np.log10(np.sqrt(np.mean((part / 32768) ** 2)) + 1e-6)), 1)
+
+
+def ours(x):
+    found = clips(x, {"here": HERE_WAV}, 0.3)
+    return found
+
+
+def begins(x, floor=-34.0):
+    step = RATE // 10
+    for i in range(0, len(x) - step, step):
+        if 20 * np.log10(np.sqrt(np.mean((x[i:i + step] / 32768) ** 2)) + 1e-6) > floor:
+            return round(i / RATE, 1)
+    return None
+
+
+def ends(x, floor=-34.0):
+    step = RATE // 10
+    for i in range(len(x) - step, 0, -step):
+        if 20 * np.log10(np.sqrt(np.mean((x[i:i + step] / 32768) ** 2)) + 1e-6) > floor:
+            return round(i / RATE + 0.1, 1)
+    return None
+
+
+def still_off(seconds=4):
+    return not until(loud, seconds, 0.2)
+
+
+def ready(family=(("아들", SON),), voice=False, grant=True):
+    install(grant=grant)
+    shelf(family, voice)
+    free()
+    launch()
+    home()
+
+
+def scene(name):
+    def wrap(act):
+        try:
+            act()
+        except Exception as e:
+            check(f"{name} 장면이 끝까지 감", False, f"{type(e).__name__}: {e}")
+        for number in (SON, AUNT, STRANGER):
+            gsm("cancel", number)
+        if loud():
+            shell("input keyevent 25")
+            until(lambda: not loud(), 4)
+        return act
+    return wrap

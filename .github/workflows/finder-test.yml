@@ -1,0 +1,98 @@
+name: 폰 찾기 가상 폰 시험
+
+on:
+  push:
+    branches: ['ci/finder**']
+
+concurrency:
+  group: finder-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - id: apk
+        uses: actions/cache@v4
+        with:
+          path: app.apk
+          key: finder-apk-${{ hashFiles('finder/**') }}
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: false
+      - if: steps.apk.outputs.cache-hit != 'true'
+        name: 앱 만들기
+        working-directory: finder
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          gradle :testDebugUnitTest :assembleDebug -PvirtualPhone --console=plain
+          cp build/outputs/apk/debug/finder-debug.apk ../app.apk
+          ls -l ../app.apk
+
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      phones: ${{ steps.read.outputs.phones }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "phones=$(python3 -c "import json;print(json.dumps(json.load(open('qa/finder/phones.json'))))")" >> "$GITHUB_OUTPUT"
+
+  phone:
+    needs: [build, plan]
+    name: ${{ matrix.phone.part }} ${{ matrix.phone.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+      IMAGE: system-images;android-${{ matrix.phone.api }};google_apis;x86_64
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJSON(needs.plan.outputs.phones) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: app.apk
+          key: finder-apk-${{ hashFiles('finder/**') }}
+          fail-on-cache-miss: true
+      - name: 준비
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$S/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$S/sdkmanager" --channel=0 "emulator" "platform-tools" "$IMAGE" > /dev/null
+          pip install -q numpy grpcio==1.86.1 protobuf==7.37.1
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: 가상 폰 켜기
+        run: |
+          mkdir -p "$HOME/.android/avd" out
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n p -k "$IMAGE" -d pixel_7 --force
+          printf 'hw.audioInput=yes\nhw.audioOutput=yes\nhw.ramSize=4096\nhw.keyboard=yes\nhw.sensors.orientation=yes\nhw.accelerometer=yes\ndisk.dataPartition.size=6G\n' >> "$HOME/.android/avd/p.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd p -port 5554 -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -cores 4 -audio none -grpc 8580 > out/emulator.log 2>&1 &
+          for i in $(seq 1 60); do adb devices | grep -q emulator && break; sleep 1; done
+          adb devices
+      - name: 시험
+        env:
+          OUT: ${{ github.workspace }}/out/
+        run: timeout -s INT -k 60 28m python3 qa/finder/${{ matrix.phone.part }}.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: ${{ matrix.phone.part }}-${{ matrix.phone.api }}
+          path: out
+          retention-days: 2
