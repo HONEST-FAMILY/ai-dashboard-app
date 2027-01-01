@@ -23,6 +23,7 @@ def step():
 
 API = start()
 put()
+shell(f"pm uninstall {APP}")
 install("given.apk", grant=False)
 launch()
 shot("given_first")
