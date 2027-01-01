@@ -7,6 +7,9 @@ info("처음", (API, normal(), saved()))
 check("정리 명령이 먹음", ringer() == "NORMAL" and volume(4) == 4, (ringer(), dnd(), volume(2), volume(4)))
 
 
+BARE = API in (31, 32)
+
+
 @scene("소리가 켜져 있을 때")
 def heard():
     went, early = twice()
@@ -19,6 +22,8 @@ def heard():
 @scene("무음")
 def silent():
     info("무음으로", hush("silent"))
+    if BARE:
+        info("번호로 잠금", secure(True))
     dark()
     rec = Recorder()
     time.sleep(1)
@@ -63,6 +68,9 @@ def silent():
     check("찾은 뒤에는 다시 두 번이 필요함", still_off(0.5) and (ring_in() or True) and still_off(3))
     hang()
     forget()
+    if BARE:
+        info("잠금 번호 지움", secure(False))
+        light()
     normal()
 
 
@@ -91,6 +99,8 @@ def vibrate():
 @scene("방해금지")
 def disturb():
     lock(True)
+    if BARE:
+        info("번호로 잠금", secure(True))
     info("방해금지로", hush("priority"))
     dark()
     rec = Recorder()
@@ -108,6 +118,8 @@ def disturb():
     x = rec.stop("disturb")
     level("방해금지에서도 크게 들림", decibel(x, at + 3.3, at + 5.5) > -12, decibel(x, at + 3.3, at + 5.5))
     check("방해금지는 그대로", dnd() == "1", dnd())
+    if BARE:
+        secure(False)
     light()
     forget()
     normal()
@@ -141,7 +153,13 @@ def faint():
     time.sleep(2)
     hang()
     time.sleep(2)
-    quit_ring()
+    light()
+    home()
+    shell("input keyevent 24")
+    up = until(lambda: not loud(), 3, 0.1)
+    (info if 31 <= API <= 34 else check)("소리 키우는 단추를 눌러도 꺼짐", up)
+    if not up:
+        quit_ring()
     forget()
     normal()
 

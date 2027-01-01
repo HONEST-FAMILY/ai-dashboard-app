@@ -17,10 +17,12 @@ object Before {
         val shelf = Shelf.of(context)
         if (!shelf.contains(VOLUME)) return
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val stream = shelf.getInt(STREAM, AudioManager.STREAM_ALARM)
+        val volume = shelf.getInt(VOLUME, 0)
         try {
-            audio.setStreamVolume(shelf.getInt(STREAM, AudioManager.STREAM_ALARM), shelf.getInt(VOLUME, 0), 0)
+            audio.setStreamVolume(stream, volume, 0)
         } catch (e: SecurityException) {
         }
-        shelf.edit().remove(STREAM).remove(VOLUME).commit()
+        if (audio.getStreamVolume(stream) == volume) shelf.edit().remove(STREAM).remove(VOLUME).commit()
     }
 }

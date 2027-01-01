@@ -49,6 +49,10 @@ def lock(on):
     return shell("locksettings get-disabled")
 
 
+def secure(on):
+    return shell("locksettings set-pin 1234" if on else "locksettings clear --old 1234")
+
+
 def crashes():
     said = shell("logcat -d -s AndroidRuntime:E", 60)
     return [b[:900] for b in said.split("FATAL EXCEPTION")[1:] if f"Process: {APP}" in b[:400]]

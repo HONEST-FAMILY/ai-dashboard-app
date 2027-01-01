@@ -35,16 +35,19 @@ launch()
 shot("s1_family")
 check("처음 열면 가족 넣기부터", "가족" in step()[1], step())
 info("첫 화면", texts())
-tap(find(rid="button_pick"))
-until(lambda: find("아들"), 30, 1)
-shot("s1_pick")
-picked = press("아들")
-time.sleep(2)
-if top() != "MainActivity":
-    info("고르는 화면", texts()[:12])
-    press("010-0000-1234", "01000001234", "모바일", "휴대전화", "완료", "추가", "선택")
+for turn in range(2):
+    tap(find(rid="button_pick"))
+    until(lambda: find("아들"), 30, 1)
+    info("고르는 화면", (top(), texts()[:12]))
+    picked = press("아들")
     time.sleep(2)
-info("고른 뒤", (picked, top(), shell("logcat -d -s finder-probe:I | tail -5")))
+    if top() != "MainActivity":
+        info("한 번 더 고르는 화면", texts()[:12])
+        press("010-0000-1234", "01000001234", "모바일", "휴대전화", "완료", "추가", "선택")
+        time.sleep(2)
+    info("고른 뒤", (turn + 1, picked, top(), step()))
+    if "가족" not in step()[1]:
+        break
 if "가족" in step()[1]:
     check("연락처에서 고른 사람이 그대로 들어감", False, (picked, top(), texts()[:8]))
     shell("input keyevent 4")
@@ -117,9 +120,11 @@ if API >= 30:
     info("맨 아래 말", [n.get("text") for n in rows if n.get("text")])
     switches = [n for n in rows if n.get("checkable") == "true" or "Switch" in n.get("class", "")]
     info("스위치", [(n.get("class"), n.get("checked"), n.get("bounds"), n.get("content-desc")) for n in switches])
-    words = [n for n in rows if re.search("사용하지 않|사용되지 않", n.get("text") or "")]
-    check("앱이 알려 주는 대로 맨 아래에 스위치가 있음", switches or words, [n.get("text") for n in words])
-    tap(switches[-1] if switches else words[-1] if words else None)
+    said = [n.get("text") for n in rows if re.search("권한 삭제" if API == 30 else "사용하지 않을 때|사용하지 않는 앱", n.get("text") or "")]
+    check("앱이 알려 주는 말이 설정 화면에 그대로 있음", said, [n.get("text") for n in rows if n.get("text")][-8:])
+    words = [n for n in rows if re.search("사용하지 않을 때|사용하지 않는 앱 관리|권한을 삭제하고|사용되지 않는 경우", n.get("text") or "")]
+    check("끌 스위치가 있음", words, [n.get("text") for n in words])
+    tap(words[-1] if words else switches[-1] if switches else None)
     time.sleep(1.2)
     shot("s5_off")
     for _ in range(3):

@@ -119,10 +119,10 @@ class RingService : Service() {
             .apply { acquire(LENGTH_MS + 5_000) }
         EarService.running?.look()
         Past.add(this, why, who)
-        loudly.start()
+        val sound = loudly.start()
         light.start()
         lift.start()
-        keys.start()
+        keys.start(sound)
         if (why == Why.TRY) startActivity(FoundActivity.intent(this))
     }
 

@@ -36,7 +36,7 @@
     <string name="step_awake_why">폰을 오래 안 만지면 앱이 잠들어 전화를 놓칠 수 있어요. 물으면 \'허용\'을 눌러 주세요.</string>
     <string name="step_awake_go">허용하러 가기</string>
     <string name="step_kept">몇 달 뒤에도 꺼지지 않게 해 주세요</string>
-    <string name="step_kept_why">오래 안 연 앱은 폰이 알아서 꺼 버려요. 다음 화면 맨 아래에서 \'사용하지 않을 때 앱 활동 일시중지\'를 꺼 주세요. 안 보이면 \'권한\'을 누른 화면 맨 아래에 있어요.</string>
+    <string name="step_kept_why">오래 안 연 앱은 폰이 알아서 꺼 버려요. 다음 화면 아래쪽에서 \'사용하지 않을 때\' 또는 \'사용하지 않는 앱\' 스위치를 꺼 주세요. 안 보이면 \'권한\'을 누른 화면 맨 아래에 있어요.</string>
     <string name="step_kept_why_11">오래 안 연 앱은 폰이 알아서 권한을 지워 버려요. 다음 화면에서 \'권한\'을 누르고 맨 아래 \'권한 삭제\' 스위치를 꺼 주세요.</string>
     <string name="step_kept_go">설정 열기</string>
 

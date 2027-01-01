@@ -19,13 +19,24 @@ def mute(mode):
 
 def high():
     got = re.search(r"- STREAM_ALARM:.*?Current: (.*?)\n", shell("dumpsys audio"), re.S)
-    return got[1] if got else ""
+    levels = dict(re.findall(r"\((\w+)\): (\d+)", got[1])) if got else {}
+    return levels.get("speaker") or levels.get("default")
+
+
+def press_down():
+    shell("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
+    time.sleep(1)
+    for _ in range(14):
+        shell("input keyevent 25")
+        time.sleep(0.3)
+    time.sleep(1)
+    return ringer()
 
 
 API = start(korean=False)
 ready()
 info("넣은 것", (saved(), shell(f"ls -laZ /data/user_de/0/{APP} /data/user_de/0/{APP}/shared_prefs")))
-check("폰이 무음으로 바뀜", mute(0) not in ("NORMAL", ""), ringer())
+check("폰이 무음으로 바뀜", (press_down() if API < 28 else mute(0)) not in ("NORMAL", ""), ringer())
 before = high()
 home()
 ring_in()
@@ -66,6 +77,8 @@ went, early = twice(STRANGER)
 check("넣지 않은 번호는 두 번 걸려도 안 울림", not went and not early)
 hang(STRANGER)
 time.sleep(1)
+if API == 30:
+    shell(f"appops set {APP} AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore")
 launch()
 shot("main")
 check("앱 화면이 열림", top() == "MainActivity", texts()[:6])

@@ -37,14 +37,6 @@ class MainActivity : AppCompatActivity() {
     private val screens = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { render() }
 
     private val contact = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        android.util.Log.i("finder-probe", "code ${result.resultCode} uri ${result.data?.data} flags ${result.data?.flags} type ${result.data?.type} extras ${result.data?.extras?.keySet()}")
-        result.data?.data?.let { uri ->
-            try {
-                contentResolver.query(uri, null, null, null, null)?.use { rows -> android.util.Log.i("finder-probe", "rows ${rows.count} columns ${rows.columnNames.take(60)}") } ?: android.util.Log.i("finder-probe", "no cursor")
-            } catch (e: Exception) {
-                android.util.Log.i("finder-probe", "failed $e")
-            }
-        }
         if (result.resultCode == Activity.RESULT_OK) picked(result.data)
         render()
     }

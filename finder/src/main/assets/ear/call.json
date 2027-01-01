@@ -4,9 +4,9 @@
  "watch": {
   "quietest": 3,
   "loudest": 40,
-  "over": 1.3,
+  "over": 1.4,
   "louder": 30,
-  "speech": 0.25,
+  "speech": 0.08,
   "everyMs": 1120,
   "afterMs": 400,
   "enoughMs": 96

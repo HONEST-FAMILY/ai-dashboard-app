@@ -31,7 +31,7 @@ class Loudly(private val context: Context) {
     private var gentle = true
     private var raised = 0
 
-    fun start() {
+    fun start(): AudioAttributes {
         gentle = true
         held = false
         val barred = audio.isStreamMute(AudioManager.STREAM_ALARM)
@@ -55,6 +55,7 @@ class Loudly(private val context: Context) {
             gentle = false
             level()
         }, GENTLE_MS)
+        return attributes
     }
 
     fun soften(on: Boolean) {
