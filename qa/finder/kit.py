@@ -346,14 +346,27 @@ def bell_ends(x, floor=-34.0):
 LOOP = 3.45
 
 
-def cuts():
-    pid = shell(f"pidof {APP}")
+def sound_rows():
+    pid, head, rows = shell(f"pidof {APP}"), "", []
     for line in shell("dumpsys media.audio_flinger", 60).splitlines():
+        if "SRate" in line and "dB" in line:
+            head = line
+        elif " 24000 " in line and re.search(rf"(?<!\d){pid}(?!\d)", line):
+            rows.append((head, line))
+    return rows
+
+
+def cuts():
+    for head, line in sound_rows():
         row = line.split()
-        if "yes" in row and pid in row and "24000" in row:
+        if "yes" in row:
             at = row.index("24000") + 4
-            return row[at:at + 4]
+            return row[at:at + (5 if "PortVol" in head else 4)]
     return []
+
+
+def whole(cut):
+    return len(cut) >= 4 and {c.lstrip("-") for c in cut} == {"0"}
 
 
 def steady(x, begin):

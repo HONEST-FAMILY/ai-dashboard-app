@@ -127,7 +127,7 @@ def lifted():
     x = rec.stop("lifted")
     a, b = decibel(x, at + 0.5, at + 0.5 + LOOP), decibel(x, up + 0.3, up + 0.3 + LOOP)
     level("집어 들거나 기울어도 소리가 줄지 않음", took and still and a > -8 and abs(a - b) < 1.5, (a, b))
-    check("기운 뒤에도 폰이 소리를 하나도 안 줄임(0dB)", cut == ["0"] * 4, cut)
+    check("기운 뒤에도 폰이 소리를 하나도 안 줄임(0dB)", whole(cut), cut)
     flat()
     light()
     normal()
