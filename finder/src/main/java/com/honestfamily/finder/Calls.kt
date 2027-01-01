@@ -1,6 +1,7 @@
 package com.honestfamily.finder
 
 import android.content.Context
+import android.media.AudioManager
 import android.provider.CallLog
 
 object Calls {
@@ -8,15 +9,16 @@ object Calls {
 
     fun rang(context: Context, number: String) {
         val person = Family.find(context, number) ?: return
+        if (talking(context)) return
         val before = now(context)
-        val kept = if (!before.open && before.times.isNotEmpty() && refused(context, before.times.last())) CallRun() else before
+        val kept = if (!before.open && before.times.isNotEmpty() && refused(context, before.times.last())) before.forget() else before
         val next = kept.rang(System.currentTimeMillis())
         keep(context, next)
-        if (next !== kept && next.enough && Quiet.now(context)) Ring.start(context, Why.CALL, person.name)
+        if (next.last != before.last && next.enough && Quiet.now(context)) Ring.start(context, Why.CALL, person.name)
     }
 
     fun answered(context: Context) {
-        keep(context, CallRun())
+        keep(context, now(context).answered())
         Ring.stop(context)
     }
 
@@ -34,6 +36,11 @@ object Calls {
         } ?: false
     } catch (e: Exception) {
         false
+    }
+
+    private fun talking(context: Context): Boolean {
+        val mode = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
     }
 
     private fun now(context: Context): CallRun = CallRun.of(Shelf.of(context).getString(KEY, null))

@@ -2,14 +2,11 @@ package com.honestfamily.finder
 
 import android.Manifest
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
-import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -53,7 +50,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.button_add_type).setOnClickListener { type() }
         findViewById<View>(R.id.button_next).setOnClickListener { asked?.let { ask(it) } }
         findViewById<View>(R.id.button_try).setOnClickListener { Ring.start(this, Why.TRY) }
-        findViewById<View>(R.id.button_disturb).setOnClickListener { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         findViewById<View>(R.id.row_voice).setOnClickListener { voice(!Voice.on(this)) }
         Care.plan(this)
     }
@@ -74,8 +70,6 @@ class MainActivity : AppCompatActivity() {
         asked?.let { step(it) }
         people()
         findViewById<SwitchCompat>(R.id.switch_voice).isChecked = Voice.on(this) && Voice.allowed(this)
-        val notices = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        show(R.id.row_disturb, asked == null && !notices.isNotificationPolicyAccessGranted)
         past()
     }
 

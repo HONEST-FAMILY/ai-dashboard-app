@@ -1,6 +1,5 @@
 package com.honestfamily.finder
 
-import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -18,23 +17,16 @@ import android.os.VibratorManager
 
 class Loudly(private val context: Context) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val notices = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= 31) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
     } else {
         @Suppress("DEPRECATION")
         context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ALARM)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { }
-        .build()
     private val handler = Handler(Looper.getMainLooper())
+    private var focus: AudioFocusRequest? = null
     private var track: AudioTrack? = null
+    private var stream = AudioManager.STREAM_ALARM
     private var held = false
     private var gentle = true
     private var raised = 0
@@ -42,14 +34,23 @@ class Loudly(private val context: Context) {
     fun start() {
         gentle = true
         held = false
-        Before.keep(context, audio.getStreamVolume(AudioManager.STREAM_ALARM), notices.currentInterruptionFilter)
-        openUp()
-        raised = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        val barred = audio.isStreamMute(AudioManager.STREAM_ALARM)
+        stream = if (barred) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_ALARM
+        val attributes = AudioAttributes.Builder()
+            .setUsage(if (barred) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        Before.keep(context, stream, audio.getStreamVolume(stream))
+        raised = audio.getStreamMaxVolume(stream)
         volume(raised)
-        audio.requestAudioFocus(focus)
-        track = sound()
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener { }
+            .build()
+            .also { audio.requestAudioFocus(it) }
+        track = sound(attributes)
         track?.play()
-        vibrate()
+        vibrate(attributes, barred)
         handler.postDelayed({
             gentle = false
             level()
@@ -61,7 +62,7 @@ class Loudly(private val context: Context) {
         level()
     }
 
-    fun touched(stream: Int, value: Int): Boolean = stream != AudioManager.STREAM_ALARM || value != raised
+    fun touched(stream: Int, value: Int): Boolean = stream != this.stream || value != raised
 
     fun stop() {
         handler.removeCallbacksAndMessages(null)
@@ -75,7 +76,8 @@ class Loudly(private val context: Context) {
         }
         track = null
         vibrator.cancel()
-        audio.abandonAudioFocusRequest(focus)
+        focus?.let { audio.abandonAudioFocusRequest(it) }
+        focus = null
         Before.back(context)
     }
 
@@ -83,25 +85,14 @@ class Loudly(private val context: Context) {
         track?.setVolume(if (held) HELD else if (gentle) GENTLE else 1f)
     }
 
-    private fun openUp() {
-        if (!notices.isNotificationPolicyAccessGranted) return
-        val filter = notices.currentInterruptionFilter
-        val barred = filter == NotificationManager.INTERRUPTION_FILTER_NONE ||
-            filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY && !alarmsAllowed()
-        if (barred) notices.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
-    }
-
-    private fun alarmsAllowed(): Boolean =
-        Build.VERSION.SDK_INT < 28 || notices.notificationPolicy.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS != 0
-
     private fun volume(to: Int) {
         try {
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, to, 0)
+            audio.setStreamVolume(stream, to, 0)
         } catch (e: SecurityException) {
         }
     }
 
-    private fun sound(): AudioTrack? = try {
+    private fun sound(attributes: AudioAttributes): AudioTrack? = try {
         val samples = Tone.read(context)
         AudioTrack.Builder()
             .setAudioAttributes(attributes)
@@ -128,11 +119,12 @@ class Loudly(private val context: Context) {
     private fun speaker(): AudioDeviceInfo? =
         audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
 
-    private fun vibrate() {
+    private fun vibrate(attributes: AudioAttributes, barred: Boolean) {
         if (!vibrator.hasVibrator()) return
         val effect = VibrationEffect.createWaveform(BUZZ, 0)
         if (Build.VERSION.SDK_INT >= 33) {
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            val usage = if (barred) VibrationAttributes.USAGE_ACCESSIBILITY else VibrationAttributes.USAGE_ALARM
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(usage))
         } else {
             @Suppress("DEPRECATION")
             vibrator.vibrate(effect, attributes)

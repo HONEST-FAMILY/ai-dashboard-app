@@ -1,25 +1,28 @@
 from kit import *
 
-start(korean=False)
+API = start(korean=False)
 ready()
+settle()
 normal()
 info("무음으로", hush("vibrate"))
 
 
-def rings(name, seconds=5.5, loudly=True):
+def rings(name, seconds=5.5, late=0):
     rec = Recorder()
     time.sleep(0.5)
     went, early = twice()
+    if not went and late:
+        went = bool(until(loud, late, 0.1))
     at = rec.now()
     time.sleep(seconds)
+    hang()
+    time.sleep(2.2)
     seen = (top(), [r["title"] for r in notices()])
-    shell("input keyevent 25")
-    gone = until(lambda: not loud(), 5, 0.1)
+    gone = quit_ring()
     time.sleep(0.4)
     x = rec.stop(name)
-    hang()
     forget()
-    return went and not early, decibel(x, at + 3.3, at + seconds - 0.2) if loudly else None, gone, seen
+    return went and not early, decibel(x, at + 3.3, at + seconds - 0.2), gone, seen
 
 
 @scene("앱이 꺼져 있을 때")
@@ -65,11 +68,11 @@ def tied():
     dark()
     shell(f"am set-standby-bucket {APP} rare")
     time.sleep(1)
-    went, db, gone, seen = rings("tied")
+    went, db, gone, seen = rings("tied", late=6)
     check("배터리 제한이 걸려 있어도 알람으로 돌아가 울림", went and db > -12, (db, seen))
     light()
     launch()
-    check("그때는 앱이 다시 켜 달라고 함", find(rid="card_step") is not None and (API < 23 or "쉴 때" in " ".join(texts())), texts()[:4])
+    check("그때는 앱이 다시 켜 달라고 함", find(rid="card_step") is not None and "쉴 때" in " ".join(texts()), texts()[:4])
     free(True)
     home()
 
@@ -97,34 +100,17 @@ def barred():
     shell(f"appops set {APP} USE_FULL_SCREEN_INTENT default")
 
 
-@scene("방해금지에서 알람까지 막았을 때")
-def sealed():
-    info("모두 막음", (hush("none"), volume(4)))
-    went, db, gone, seen = rings("sealed")
-    info("허락 없이 모두 막은 폰", (went, db))
-    info("허락", allow_dnd(True))
-    time.sleep(1)
-    went, db, gone, seen = rings("sealed_allowed")
-    check("방해금지에서 알람까지 막았어도, 허락했으면 울림", went and db > -12, (db, seen))
-    time.sleep(1)
-    check("울린 뒤 방해금지가 원래대로 돌아옴", dnd() == "2", dnd())
-    allow_dnd(False)
-    normal()
-    hush("vibrate")
-
-
 @scene("앱이 울리다 죽었을 때")
 def crashed():
     went, _ = twice()
     time.sleep(3)
     high = volume(4)
     shell(f"kill -9 $(pidof {APP})")
-    time.sleep(2)
-    hang()
+    time.sleep(1)
     left = volume(4)
-    launch()
-    check("울리다 앱이 죽어도 다음에 열면 소리 크기가 돌아옴", went and high == 7 and volume(4) == 4, (high, left, volume(4)))
-    home()
+    hang()
+    time.sleep(2)
+    check("울리다 앱이 죽어도 전화가 끊기면 소리 크기가 돌아옴", went and high == 7 and volume(4) == 4, (high, left, volume(4)))
     forget()
 
 

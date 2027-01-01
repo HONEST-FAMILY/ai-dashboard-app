@@ -20,7 +20,7 @@ results = []
 
 
 def run(args, timeout=60):
-    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    p = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
     return (p.stdout + p.stderr).strip()
 
 
@@ -52,7 +52,8 @@ def finish():
 
 @atexit.register
 def keep_log():
-    open(OUT + "logcat.txt", "w").write(shell("logcat -d -v time", 120))
+    with open(OUT + "logcat.txt", "w") as f:
+        f.write(shell("logcat -d -v time", 120))
 
 
 def until(test, seconds, step=0.3):

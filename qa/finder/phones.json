@@ -1,16 +1,20 @@
 [
-  {"part": "ring", "api": "28"},
   {"part": "ring", "api": "31"},
+  {"part": "ring", "api": "33"},
   {"part": "ring", "api": "34"},
+  {"part": "ring", "api": "35"},
   {"part": "ring", "api": "36"},
   {"part": "ring", "api": "37.0"},
+  {"part": "old", "api": "26"},
+  {"part": "old", "api": "28"},
+  {"part": "old", "api": "30"},
   {"part": "setup", "api": "30"},
   {"part": "setup", "api": "34"},
+  {"part": "setup", "api": "36"},
   {"part": "setup", "api": "37.0"},
   {"part": "deep", "api": "31"},
   {"part": "deep", "api": "34"},
   {"part": "deep", "api": "37.0"},
   {"part": "boot", "api": "34"},
-  {"part": "boot", "api": "37.0"},
-  {"part": "looks", "api": "36"}
+  {"part": "boot", "api": "37.0"}
 ]

@@ -26,7 +26,7 @@ def fits(name, width, height):
     return check(f"{name}: 글자가 화면 밖으로 안 나감", not cut, cut)
 
 
-start()
+API = start()
 ready(family=(("아들", SON), ("둘째 이모네 가게", AUNT)))
 normal()
 shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")

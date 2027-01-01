@@ -25,6 +25,22 @@ class CallRunTest {
     }
 
     @Test
+    fun `news of one short call that comes late is not a second call`() {
+        val once = CallRun().rang(start).ended().rang(start + 1_500)
+        assertEquals(1, once.times.size)
+        assertEquals(start, once.last)
+        assertTrue(once.ended().rang(start + 7_000).enough)
+    }
+
+    @Test
+    fun `an answered call starts the count over even when its ringing is told late`() {
+        val answered = CallRun().call(start).rang(start + 30_000).answered()
+        assertEquals(0, answered.times.size)
+        assertEquals(0, answered.rang(start + 31_000).times.size)
+        assertFalse(answered.rang(start + 60_000).enough)
+    }
+
+    @Test
     fun `calls far apart do not add up`() {
         assertFalse(CallRun().call(start).rang(start + CallRun.WINDOW_MS).enough)
         assertTrue(CallRun().call(start).rang(start + CallRun.WINDOW_MS - 1).enough)
@@ -58,6 +74,7 @@ class CallRunTest {
         val read = CallRun.of(kept.text())
         assertEquals(kept.times, read.times)
         assertEquals(kept.open, read.open)
+        assertEquals(kept.last, read.last)
         listOf(null, "", "nonsense", "open", "open x").forEach {
             assertEquals("$it", 0, CallRun.of(it).times.size)
             assertFalse("$it", CallRun.of(it).open)

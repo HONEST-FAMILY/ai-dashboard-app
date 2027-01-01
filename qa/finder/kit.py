@@ -26,12 +26,34 @@ def start(korean=True, root=True):
         time.sleep(4)
     shell("dumpsys battery unplug; dumpsys battery set level 80")
     shell("svc power stayon false; input keyevent 224; wm dismiss-keyguard")
+    shell("logcat -G 8M")
+    settle()
     return API
+
+
+def settle():
+    began = time.time()
+    try:
+        said = shell("am wait-for-broadcast-idle", 150)
+    except subprocess.TimeoutExpired:
+        said = "timeout"
+    if "nknown command" in said or "Error" in said[:40]:
+        time.sleep(60)
+    info("밀린 일이 끝날 때까지", (round(time.time() - began, 1), said[-80:]))
 
 
 def install(path="app.apk", grant=True):
     said = adb("install", "-r", *(["-g"] if grant else []), path, timeout=240)
     return check("앱이 깔림", "Success" in said, said[-200:])
+
+
+def install_from_web(path="app.apk"):
+    adb("push", path, "/data/local/tmp/app.apk", timeout=240)
+    said = shell("pm install --package-source 4 /data/local/tmp/app.apk", 240)
+    if "Success" in said:
+        return check("인터넷에서 받은 파일로 설치됨", True, shell(f"dumpsys package {APP} | grep -i -m3 packageSource"))
+    info("내려받은 파일 표시는 안 됨", said[-160:])
+    return install(path, False)
 
 
 def shelf(family=((("아들"), SON),), voice=False):
@@ -124,6 +146,7 @@ def twice(number=SON, apart=1.5, hold=2.5):
 
 def forget():
     ring_in(SON)
+    time.sleep(1.5)
     gsm("accept", SON)
     until(lambda: "2" in phone_state(), 6, 0.15)
     hang(SON)
@@ -137,7 +160,7 @@ def volume(stream, to=None):
             if volume(stream) == to:
                 break
     for command in (f"cmd audio get-stream-volume {stream}", f"cmd media_session volume --stream {stream} --get", f"media volume --stream {stream} --get"):
-        got = re.search(r"(?:volume is|-> ?|: ?)(\d+)", shell(command))
+        got = re.search(r"(?:volume is |-> ?|: ?)(\d+)", shell(command))
         if got:
             return int(got[1])
     return None
@@ -224,6 +247,17 @@ def ends(x, floor=-34.0):
     return None
 
 
+def quit_ring():
+    if top() == "FoundActivity":
+        shell("input keyevent 66")
+    else:
+        shell("input keyevent 25")
+    if until(lambda: not loud(), 3, 0.1) is None:
+        shell("input keyevent 24")
+        return until(lambda: not loud(), 3, 0.1)
+    return True
+
+
 def still_off(seconds=4):
     return not until(loud, seconds, 0.2)
 
@@ -245,7 +279,7 @@ def scene(name):
         for number in (SON, AUNT, STRANGER):
             gsm("cancel", number)
         if loud():
-            shell("input keyevent 25")
-            until(lambda: not loud(), 4)
+            time.sleep(1)
+            quit_ring()
         return act
     return wrap

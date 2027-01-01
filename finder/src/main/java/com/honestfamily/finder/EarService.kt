@@ -43,6 +43,7 @@ class EarService : Service() {
         try {
             ServiceCompat.startForeground(this, Notices.EAR, Notices(this).listening(), type)
         } catch (e: Exception) {
+            running = null
             Care.check(this)
             stopSelf()
             return START_NOT_STICKY

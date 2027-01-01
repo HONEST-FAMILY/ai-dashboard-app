@@ -20,13 +20,13 @@
     <string name="care_text">꺼진 설정이 있어요. 눌러서 다시 켜 주세요.</string>
     <string name="care_voice">마이크가 꺼져서 부르는 소리를 못 들어요. 눌러서 다시 켜 주세요.</string>
     <string name="rest_title">폰 찾기를 한 번 눌러 주세요</string>
-    <string name="rest_text">폰이 새로 켜진 뒤라 부르는 소리를 아직 못 들어요. 한 번 누르면 다시 들어요.</string>
+    <string name="rest_text">지금은 부르는 소리를 못 들어요. 한 번 누르면 다시 들어요.</string>
 
     <string name="step_count">%1$d / %2$d</string>
     <string name="step_family">찾아 줄 가족을 넣어 주세요</string>
     <string name="step_family_why">이 사람이 두 번 이어서 전화하면 폰이 무음이어도 크게 울려요.</string>
     <string name="step_calls">누가 전화했는지 알려 주세요</string>
-    <string name="step_calls_why">전화와 통화 기록을 물으면 \'허용\'을 눌러 주세요. 가족 번호인지 보는 데만 써요.</string>
+    <string name="step_calls_why">두 번 물어요. 둘 다 \'허용\'을 눌러 주세요. 가족 번호인지 보는 데만 쓰고, 전화를 걸지는 않아요.</string>
     <string name="step_calls_go">허용하러 가기</string>
     <string name="step_notices">알림을 켜 주세요</string>
     <string name="step_notices_why">울릴 때 화면에 \'찾았어요\' 버튼을 띄우는 데 써요.</string>
@@ -39,9 +39,9 @@
     <string name="step_kept_go">설정 열기</string>
 
     <string name="ready_title">준비됐어요</string>
-    <string name="ready_text">아래 가족이 두 번 이어서 전화하면 무음이어도 크게 울려요.</string>
+    <string name="ready_text">아래 가족이 두 번 이어서 전화하면 무음이어도 크게 울려요. 카톡 통화 말고 일반 전화로 걸어야 해요.</string>
     <string name="ready_try">지금 울려 보기</string>
-    <string name="ready_stop">울릴 때 화면이나 옆 버튼을 누르면 바로 꺼져요.</string>
+    <string name="ready_stop">전화를 받거나 화면의 \'찾았어요\'를 누르면 바로 꺼져요. 집어 들면 소리가 작아져요.</string>
 
     <string name="family_title">전화하면 울리는 가족</string>
     <string name="family_none">아직 없어요</string>
@@ -60,10 +60,6 @@
     <string name="voice_title">혼자 있을 때</string>
     <string name="voice_what">\"내 폰 어디 있어?\" 하고 부르면 울리기</string>
     <string name="voice_how">폰이 무음이고 화면이 꺼져 있을 때만 들어요. 충전 중에는 쉬어요. 들은 소리는 저장하지 않고 밖으로 보내지도 않아요.</string>
-
-    <string name="disturb_title">방해금지에서 알람까지 막아 두셨다면</string>
-    <string name="disturb_text">그때도 울리려면 이것까지 허용해 주세요.</string>
-    <string name="disturb_go">허용하러 가기</string>
 
     <string name="past_title">최근에 울린 때</string>
     <string name="past_time">M월 d일 a h:mm</string>

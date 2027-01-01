@@ -9,10 +9,12 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 
 object Voice {
     private const val KEY = "voice"
+    private const val REST_MS = 15_000L
 
     fun on(context: Context): Boolean = Shelf.of(context).getBoolean(KEY, false)
 
@@ -22,7 +24,9 @@ object Voice {
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun wanted(context: Context): Boolean =
-        on(context) && allowed(context) && RingService.running == null && Quiet.now(context) && !inHand(context) && !charging(context) && !talking(context)
+        on(context) && allowed(context) && RingService.running == null && rested() && Quiet.now(context) && !inHand(context) && !charging(context) && !talking(context)
+
+    private fun rested(): Boolean = RingService.endedAt == 0L || SystemClock.elapsedRealtime() - RingService.endedAt > REST_MS
 
     private fun inHand(context: Context): Boolean {
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager

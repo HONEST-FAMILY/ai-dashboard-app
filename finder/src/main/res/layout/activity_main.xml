@@ -181,27 +181,5 @@
                 style="@style/Words"
                 android:layout_marginTop="8dp" />
         </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/row_disturb"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                style="@style/Words.Part"
-                android:text="@string/disturb_title" />
-
-            <TextView
-                style="@style/Words.Soft"
-                android:layout_marginTop="6dp"
-                android:text="@string/disturb_text" />
-
-            <Button
-                android:id="@+id/button_disturb"
-                style="@style/Press.Line"
-                android:layout_marginTop="14dp"
-                android:text="@string/disturb_go" />
-        </LinearLayout>
     </LinearLayout>
 </ScrollView>

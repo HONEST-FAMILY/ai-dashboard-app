@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -53,6 +54,7 @@ class FoundActivity : AppCompatActivity() {
 
     override fun onPause() {
         shown = false
+        leftAt = SystemClock.elapsedRealtime()
         glow?.cancel()
         super.onPause()
     }
@@ -79,8 +81,13 @@ class FoundActivity : AppCompatActivity() {
 
     companion object {
         private const val GLOW_MS = 700L
+        private const val JUST_MS = 1_000L
 
         @Volatile private var here: FoundActivity? = null
+
+        @Volatile private var leftAt = 0L
+
+        val shownJustNow: Boolean get() = shown || leftAt != 0L && SystemClock.elapsedRealtime() - leftAt < JUST_MS
 
         @Volatile
         var shown = false

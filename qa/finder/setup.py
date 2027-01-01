@@ -27,22 +27,22 @@ def press(*words):
     return None
 
 
-start()
+API = start()
 info("말", shell("getprop persist.sys.locale"))
 person("아들", "010-0000-1234")
-install(grant=False)
+install_from_web()
 launch()
 shot("s1_family")
 check("처음 열면 가족 넣기부터", "가족" in step()[1], step())
 info("첫 화면", texts())
 tap(find(rid="button_pick"))
-time.sleep(3)
+until(lambda: find("아들"), 30, 1)
 shot("s1_pick")
 picked = press("아들")
 time.sleep(2)
 if top() != "MainActivity":
     info("고르는 화면", texts()[:12])
-    press("010-0000-1234", "01000001234", "모바일", "휴대전화")
+    press("010-0000-1234", "01000001234", "모바일", "휴대전화", "완료", "추가", "선택")
     time.sleep(2)
 if "가족" in step()[1]:
     info("연락처 앱이 안 열려 직접 넣음", (picked, top(), texts()[:8]))

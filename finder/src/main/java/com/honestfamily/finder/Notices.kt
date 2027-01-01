@@ -112,6 +112,7 @@ class Notices(private val context: Context) {
     companion object {
         const val RING = 11
         const val EAR = 12
+        const val RING_AGAIN = 15
         private const val CARE_ID = 13
         private const val ALONE_ID = 14
         private const val RINGING = "ringing"

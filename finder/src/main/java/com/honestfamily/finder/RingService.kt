@@ -1,5 +1,6 @@
 package com.honestfamily.finder
 
+import android.app.KeyguardManager
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,7 +23,10 @@ class RingService : Service() {
     private lateinit var lift: Lift
     private var wake: PowerManager.WakeLock? = null
     private var why = Why.TRY
+    private var who = ""
+    private var place = Notices.RING
     private var startedAt = 0L
+    private var locked = false
     private var ringing = false
 
     var words = ""
@@ -33,8 +37,8 @@ class RingService : Service() {
             if (!ringing || SystemClock.elapsedRealtime() - startedAt < UNTOUCHED_MS) return
             when (intent.action) {
                 VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop(true)
-                Intent.ACTION_USER_PRESENT -> stop(true)
-                Intent.ACTION_SCREEN_OFF -> if (FoundActivity.shown) stop(true)
+                Intent.ACTION_USER_PRESENT -> if (locked) stop(true)
+                Intent.ACTION_SCREEN_OFF -> if (FoundActivity.shownJustNow) stop(true)
             }
         }
     }
@@ -57,11 +61,10 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         why = Why.entries.firstOrNull { it.name == intent?.getStringExtra(Ring.WHY) } ?: Why.TRY
-        val who = intent?.getStringExtra(Ring.WHO).orEmpty()
+        who = intent?.getStringExtra(Ring.WHO).orEmpty()
         words = Notices(this).reason(why, who)
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         try {
-            ServiceCompat.startForeground(this, Notices.RING, Notices(this).ringing(why, who), type)
+            show()
         } catch (e: Exception) {
             Notices(this).alone()
             stopSelf()
@@ -69,7 +72,7 @@ class RingService : Service() {
         }
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ stop(false) }, LENGTH_MS)
-        if (!ringing) begin(who)
+        if (!ringing) begin()
         return START_NOT_STICKY
     }
 
@@ -82,9 +85,9 @@ class RingService : Service() {
     }
 
     fun callEnded() {
-        if (why != Why.CALL || !ringing) return
+        if (!ringing) return
         val since = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - startedAt)
-        handler.postDelayed({ if (Calls.refused(this, since)) stop(true) }, WRITTEN_MS)
+        handler.postDelayed({ if (why == Why.CALL && Calls.refused(this, since)) stop(true) else showAgain() }, WRITTEN_MS)
     }
 
     fun stop(found: Boolean) {
@@ -94,9 +97,21 @@ class RingService : Service() {
         stopSelf()
     }
 
-    private fun begin(who: String) {
+    private fun show() {
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        ServiceCompat.startForeground(this, place, Notices(this).ringing(why, who), type)
+    }
+
+    private fun showAgain() {
+        if (!ringing || FoundActivity.shown) return
+        place = if (place == Notices.RING) Notices.RING_AGAIN else Notices.RING
+        show()
+    }
+
+    private fun begin() {
         ringing = true
         startedAt = SystemClock.elapsedRealtime()
+        locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "finder:ring")
             .apply { acquire(LENGTH_MS + 5_000) }
@@ -115,6 +130,7 @@ class RingService : Service() {
         lift.stop()
         light.stop()
         loudly.stop()
+        endedAt = SystemClock.elapsedRealtime()
         wake?.let { if (it.isHeld) it.release() }
         wake = null
         FoundActivity.close()
@@ -130,6 +146,10 @@ class RingService : Service() {
 
         @Volatile
         var running: RingService? = null
+            private set
+
+        @Volatile
+        var endedAt = 0L
             private set
     }
 }
