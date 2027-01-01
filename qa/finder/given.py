@@ -40,7 +40,7 @@ check("허락을 마치면 준비됐어요", find("준비됐어요"), texts()[:4
 home()
 settle()
 normal()
-hush("vibrate")
+info("진동으로", hush("vibrate"))
 took = once(AUNT)
 check("미리 들어 있던 번호로 한 번 걸면 바로 울림", took, took)
 info("알림에 나오는 말", [r["text"] for r in notices()])

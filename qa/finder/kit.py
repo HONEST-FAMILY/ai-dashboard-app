@@ -205,6 +205,10 @@ def hang(number=SON):
     return until(lambda: set(phone_state()) == {"0"}, 8, 0.15)
 
 
+def refuse():
+    return until(lambda: shell("input keyevent 6") and False or set(phone_state()) == {"0"}, 6, 0.3)
+
+
 def loud():
     return service("RingService")["up"]
 
@@ -283,6 +287,8 @@ def hush(kind):
         shell("cmd audio set-ringer-mode VIBRATE")
         if ringer() == "NORMAL":
             volume(2, 0)
+        if ringer() == "NORMAL":
+            press_down()
     elif kind == "faint":
         volume(2, 1)
     else:
@@ -321,6 +327,31 @@ def ends(x, floor=-34.0):
         if 20 * np.log10(np.sqrt(np.mean((x[i:i + step] / 32768) ** 2)) + 1e-6) > floor:
             return round(i / RATE + 0.1, 1)
     return None
+
+
+BELLS = (880, 1175, 1480, 1760)
+
+
+def bell_ends(x, floor=-34.0):
+    step = RATE // 5
+    window = np.hanning(step)
+    tones = np.fft.rfftfreq(step, 1 / RATE)
+    near = np.any([abs(tones - bell) <= 15 for bell in BELLS], axis=0)
+    for i in range(len(x) - step, 0, -step // 2):
+        part = np.abs(np.fft.rfft(x[i:i + step] / 32768 * window))
+        if 20 * np.log10(np.sqrt(2 * np.sum(part[near] ** 2) / step / np.sum(window ** 2)) + 1e-6) > floor:
+            return round((i + step) / RATE, 1)
+    return None
+
+
+def press_down():
+    shell("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
+    time.sleep(1)
+    for _ in range(14):
+        shell("input keyevent 25")
+        time.sleep(0.3)
+    time.sleep(1)
+    return ringer()
 
 
 def quit_ring():

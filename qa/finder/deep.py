@@ -78,7 +78,7 @@ def tied():
     launch()
     check("그때는 앱이 다시 켜 달라고 함", find(rid="card_step") is not None and "쉴 때" in " ".join(texts()), texts()[:4])
     home()
-    for name, act in (("받으면", lambda: gsm("accept", SON)), ("거절하면", lambda: shell("input keyevent 6")), ("끊으면", hang)):
+    for name, act in (("받으면", lambda: gsm("accept", SON)), ("거절하면", refuse), ("끊으면", hang)):
         time.sleep(12)
         shell(f"am kill {APP}; am set-standby-bucket {APP} rare")
         ring_in()

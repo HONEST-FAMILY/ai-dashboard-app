@@ -23,16 +23,6 @@ def high():
     return levels.get("speaker") or levels.get("default")
 
 
-def press_down():
-    shell("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
-    time.sleep(1)
-    for _ in range(14):
-        shell("input keyevent 25")
-        time.sleep(0.3)
-    time.sleep(1)
-    return ringer()
-
-
 API = start(korean=False)
 if API < 28:
     install()
