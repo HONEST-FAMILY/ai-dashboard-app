@@ -346,9 +346,14 @@ def bell_ends(x, floor=-34.0):
 LOOP = 3.45
 
 
-def full():
-    x = load(HERE_WAV)
-    return decibel(np.concatenate([x, x]), 0, LOOP)
+def cuts():
+    pid = shell(f"pidof {APP}")
+    for line in shell("dumpsys media.audio_flinger", 60).splitlines():
+        row = line.split()
+        if "yes" in row and pid in row and "24000" in row:
+            at = row.index("24000") + 4
+            return row[at:at + 4]
+    return []
 
 
 def steady(x, begin):

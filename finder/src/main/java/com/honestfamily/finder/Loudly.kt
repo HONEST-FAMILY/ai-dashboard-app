@@ -28,17 +28,16 @@ class Loudly(private val context: Context) {
     private var music = 0
 
     fun start(): AudioAttributes {
-        open(AudioManager.STREAM_ALARM)
         val barred = audio.isStreamMute(AudioManager.STREAM_ALARM)
-        if (barred) {
-            Before.back(context)
-            open(AudioManager.STREAM_VOICE_CALL)
-        }
+        stream = if (barred) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_ALARM
         val attributes = AudioAttributes.Builder()
             .setUsage(if (barred) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
+        Before.keep(context, stream, audio.getStreamVolume(stream))
+        raised = audio.getStreamMaxVolume(stream)
         music = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        raise()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attributes)
             .setOnAudioFocusChangeListener { }
@@ -74,13 +73,6 @@ class Loudly(private val context: Context) {
         focus?.let { audio.abandonAudioFocusRequest(it) }
         focus = null
         Before.back(context)
-    }
-
-    private fun open(stream: Int) {
-        this.stream = stream
-        raised = audio.getStreamMaxVolume(stream)
-        Before.keep(context, stream, audio.getStreamVolume(stream))
-        raise()
     }
 
     private fun raise() {
