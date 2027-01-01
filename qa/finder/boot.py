@@ -49,20 +49,24 @@ check("잠긴 화면 위에 '찾았어요'가 뜨고 눌러 끔", seen and butto
 check("소리 크기가 돌아옴", volume(4) == 4, volume(4))
 
 
+def barred():
+    return "deviceLocked=1" in shell("dumpsys trust | grep deviceLocked").replace(" ", "")
+
+
 def unlock():
-    for _ in range(4):
+    for turn in range(4):
         shell("input keyevent 224; wm dismiss-keyguard")
-        time.sleep(1.5)
+        time.sleep(1.5 + turn)
         shell("input text 1234")
         time.sleep(0.5)
         shell("input keyevent 66")
-        time.sleep(3)
-        if "RUNNING_UNLOCKED" in shell("dumpsys user") and "mDreamingLockscreen=false" in shell("dumpsys window | grep mDreamingLockscreen").replace(" ", ""):
+        if until(lambda: not barred(), 4, 0.3) and "RUNNING_UNLOCKED" in shell("dumpsys user"):
             return True
-    return "RUNNING_UNLOCKED" in shell("dumpsys user")
+        shell("input keyevent --longpress 67")
+    return False
 
 
-check("잠금을 풂", unlock(), shell("dumpsys user | grep -m2 State"))
+check("잠금을 풂", unlock(), (shell("dumpsys user | grep -m2 State"), shell("dumpsys trust | grep deviceLocked")[-160:]))
 settle()
 home()
 dark()
@@ -72,16 +76,19 @@ hang()
 seen = until(lambda: top() == "FoundActivity", 7, 0.2)
 time.sleep(1)
 shot("secure")
-check("번호로 잠긴 화면에서도 울리고 화면이 뜸", went and not early and seen, top())
+check("번호로 잠긴 화면에서도 울리고 화면이 뜸", went and not early and seen, (top(), went, early))
+notice = service("RingService")["notice"]
+check("끊은 뒤 화면을 한 번만 다시 띄움", notice == "15", notice)
 shell("input keyevent 66")
-until(lambda: not loud(), 4)
+info("눌러 끔", until(lambda: not loud(), 4))
+time.sleep(1.5)
 dark()
 went, early = twice()
 hang()
 time.sleep(2.5)
-on = loud()
-unlock()
-check("번호를 눌러 잠금을 풀면 꺼짐", went and on and until(lambda: not loud(), 5, 0.1), (went, early, on))
+on = loud() and barred()
+opened = unlock()
+check("번호를 눌러 잠금을 풀면 꺼짐", went and on and opened and until(lambda: not loud(), 5, 0.1), (went, early, on, opened))
 shell("locksettings clear --old 1234")
 check("죽은 적 없음", not crashes(), crashes()[:1])
 finish()

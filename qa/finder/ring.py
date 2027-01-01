@@ -48,6 +48,8 @@ def silent():
     hang()
     seen = until(lambda: top() == "FoundActivity", 7, 0.2)
     check("건 사람이 끊어도 계속 울리고 '찾았어요' 화면이 뜸", loud() and seen, top())
+    notice = service("RingService")["notice"]
+    check("끊은 뒤 화면을 한 번만 다시 띄움", notice == "15", notice)
     time.sleep(1)
     shot("silent")
     button = find(rid="button_found")

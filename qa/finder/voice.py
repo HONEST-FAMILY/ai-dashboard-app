@@ -150,8 +150,14 @@ def revived():
 def blocked():
     if not listening():
         quiet_again()
+    since = shell("date '+%m-%d %H:%M:%S.000'")
     stop = hissing()
-    check("마이크에 소리가 들어오면 눌러 달라는 알림이 없음", until(lambda: not asks(), 12, 1) and not until(asks, 36, 1), asks())
+    still = until(lambda: not asks(), 12, 1) and not until(asks, 36, 1)
+    broken = 0 if still else holes(since)
+    if broken > 20:
+        info("마이크에 소리가 들어오면 눌러 달라는 알림이 없음 — 가상 폰 마이크가 끊겨 못 봄", broken)
+    else:
+        check("마이크에 소리가 들어오면 눌러 달라는 알림이 없음", still, (asks(), broken))
     stop.set()
     time.sleep(1)
     shell("cmd sensor_privacy enable 0 microphone")

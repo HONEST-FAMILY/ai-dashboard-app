@@ -5,7 +5,7 @@ on:
     branches: ['ci/finder**']
 
 concurrency:
-  group: finder-test-${{ github.ref }}
+  group: finder-test-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:

@@ -34,6 +34,9 @@ class RingService : Service() {
     var words = ""
         private set
 
+    private val written = Runnable { if (refused()) stop(true) else showAgain() }
+    private val writtenLate = Runnable { if (refused()) stop(true) else if (covered()) showAgain() }
+
     private val pressed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             android.util.Log.i("finder-probe", "told ${intent.action?.substringAfterLast('.')} stream ${intent.getIntExtra(STREAM, -1)} value ${intent.getIntExtra(VALUE, -1)} ringing $ringing lifted $lifted shown ${FoundActivity.shownJustNow}")
@@ -98,8 +101,10 @@ class RingService : Service() {
 
     fun callEnded() {
         if (!ringing) return
-        handler.postDelayed({ if (refused()) stop(true) else showAgain() }, WRITTEN_MS)
-        handler.postDelayed({ if (refused()) stop(true) }, WRITTEN_LATE_MS)
+        handler.removeCallbacks(written)
+        handler.removeCallbacks(writtenLate)
+        handler.postDelayed(written, WRITTEN_MS)
+        handler.postDelayed(writtenLate, WRITTEN_LATE_MS)
     }
 
     fun stop(found: Boolean) {
@@ -112,6 +117,9 @@ class RingService : Service() {
 
     private fun refused(): Boolean =
         why == Why.CALL && Calls.refused(this, System.currentTimeMillis() - (SystemClock.elapsedRealtime() - startedAt))
+
+    private fun covered(): Boolean =
+        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked || !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
     private fun show() {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0

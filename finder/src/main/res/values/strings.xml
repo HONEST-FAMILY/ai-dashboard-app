@@ -15,7 +15,7 @@
     <string name="channel_care">다시 켜야 할 것이 있을 때</string>
     <string name="channel_alone">화면을 못 띄우고 울릴 때</string>
     <string name="listening_title">부르면 울려요</string>
-    <string name="listening_text">\"내 폰 어디 있어?\" 하고 불러 보세요</string>
+    <string name="listening_text">\"내 폰 찾아줘\" 하고 두 번 불러 보세요</string>
     <string name="alone_text">폰을 찾고 있어요</string>
     <string name="care_title">폰 찾기가 지금은 못 울려요</string>
     <string name="care_text">꺼진 설정이 있어요. 눌러서 다시 켜 주세요.</string>
@@ -64,8 +64,8 @@
     <string name="keep">그대로 두기</string>
 
     <string name="voice_title">혼자 있을 때</string>
-    <string name="voice_what">\"내 폰 어디 있어?\" 하고 두 번 부르면 울리기</string>
-    <string name="voice_how">옆방이나 이불 속에 있으면 몇 번 더 불러 주세요. 폰이 무음이고 화면이 꺼져 있을 때만 듣고, 충전 중에는 쉬어요. 텔레비전 소리에 드물게 잘못 울릴 수 있어요. 들은 소리는 저장하지 않고 밖으로 보내지도 않아요.</string>
+    <string name="voice_what">\"내 폰 찾아줘\" 하고 두 번 부르면 울리기</string>
+    <string name="voice_how">옆방이나 이불 속에 있으면 몇 번 더 불러 주세요. 폰이 무음이고 화면이 꺼져 있을 때만 듣고, 충전 중에는 쉬어요. 텔레비전을 오래 켜 두면 일주일에 한 번쯤 잘못 울릴 수 있어요. 들은 소리는 저장하지 않고 밖으로 보내지도 않아요.</string>
 
     <string name="past_title">최근에 울린 때</string>
     <string name="past_time">M월 d일 a h:mm</string>
