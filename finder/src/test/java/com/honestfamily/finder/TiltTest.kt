@@ -10,14 +10,14 @@ import kotlin.math.sin
 class TiltTest {
     private val tilt = Tilt()
     private var now = 0L
-    private val turns = mutableListOf<Pair<Long, Boolean>>()
+    private val turns = mutableListOf<Long>()
 
     private fun lie(degrees: Double, ms: Long, shake: Double = 0.0) {
         val end = now + ms
         while (now < end) {
             val wobble = if ((now / 20) % 2 == 0L) shake else -shake
             val angle = Math.toRadians(degrees)
-            if (tilt.feel((9.81 * sin(angle) + wobble).toFloat(), 0f, (9.81 * cos(angle) - wobble).toFloat(), now)) turns += now to tilt.held
+            if (tilt.feel((9.81 * sin(angle) + wobble).toFloat(), 0f, (9.81 * cos(angle) - wobble).toFloat(), now)) turns += now
             now += 20
         }
     }
@@ -36,7 +36,7 @@ class TiltTest {
         lie(55.0, 1_500)
         assertEquals(1, turns.size)
         assertTrue(tilt.held)
-        assertTrue(turns.first().first - lifted < 1_000)
+        assertTrue(turns.first() - lifted < 1_000)
     }
 
     @Test
@@ -48,15 +48,14 @@ class TiltTest {
     }
 
     @Test
-    fun `put down again it gets loud again after five seconds`() {
+    fun `once picked up it stays picked up and is told only once`() {
         lie(0.0, 2_000)
         lie(70.0, 1_000)
         lie(10.0, 800)
-        lie(0.0, 4_000)
+        lie(0.0, 9_000)
+        lie(70.0, 1_000)
         assertTrue(tilt.held)
-        lie(0.0, 3_000)
-        assertFalse(tilt.held)
-        assertEquals(listOf(true, false), turns.map { it.second })
+        assertEquals(1, turns.size)
     }
 
     @Test

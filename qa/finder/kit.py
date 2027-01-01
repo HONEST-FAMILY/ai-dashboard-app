@@ -343,6 +343,18 @@ def bell_ends(x, floor=-34.0):
     return None
 
 
+LOOP = 3.45
+
+
+def full():
+    x = load(HERE_WAV)
+    return decibel(np.concatenate([x, x]), 0, LOOP)
+
+
+def steady(x, begin):
+    return [decibel(x, begin + k * LOOP, begin + k * LOOP + 1.2) for k in range(2)]
+
+
 def press_down():
     shell("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
     time.sleep(1)

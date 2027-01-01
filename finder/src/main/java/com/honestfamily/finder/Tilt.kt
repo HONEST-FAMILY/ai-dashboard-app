@@ -11,9 +11,9 @@ class Tilt {
     private val rest = DoubleArray(3)
     private var count = 0
     private var turnedAt = NEVER
-    private var stillAt = NEVER
 
     fun feel(x: Float, y: Float, z: Float, ms: Long): Boolean {
+        if (held) return false
         val weight = if (count == 0) 1.0 else SHARE
         now[0] += (x - now[0]) * weight
         now[1] += (y - now[1]) * weight
@@ -22,34 +22,13 @@ class Tilt {
             now.copyInto(rest)
             return false
         }
-        val angle = angle()
-        return if (held) laid(angle, ms) else lifted(angle, ms)
-    }
-
-    private fun lifted(angle: Double, ms: Long): Boolean {
-        if (angle < TURNED) {
+        if (angle() < TURNED) {
             turnedAt = NEVER
             return false
         }
         if (turnedAt == NEVER) turnedAt = ms
-        if (ms - turnedAt < TURNED_MS) return false
-        now.copyInto(rest)
-        held = true
-        stillAt = ms
-        return true
-    }
-
-    private fun laid(angle: Double, ms: Long): Boolean {
-        if (angle > STILL) {
-            now.copyInto(rest)
-            stillAt = ms
-            return false
-        }
-        if (ms - stillAt < STILL_MS) return false
-        now.copyInto(rest)
-        held = false
-        turnedAt = NEVER
-        return true
+        held = ms - turnedAt >= TURNED_MS
+        return held
     }
 
     private fun angle(): Double {
@@ -67,7 +46,5 @@ class Tilt {
         const val SETTLE = 15
         const val TURNED = 25.0
         const val TURNED_MS = 250L
-        const val STILL = 5.0
-        const val STILL_MS = 5_000L
     }
 }

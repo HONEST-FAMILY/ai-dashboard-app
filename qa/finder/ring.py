@@ -32,7 +32,11 @@ def silent():
     notice = [r for r in notices() if r["id"] == "11"]
     check("우리 알림은 조용히 뜨고 이름이 나옴", notice and notice[0]["channel"] == "calling" and "아들 전화가 왔어요" in notice[0]["text"], notice)
     check("알림에 '소리 끄기'가 있음", "소리 끄기" in actions("11"), actions("11"))
-    time.sleep(6)
+    time.sleep(2)
+    low = volume(4, 2)
+    time.sleep(1)
+    check("울리는 동안 알람 소리 크기가 내려가도 곧바로 다시 끝까지 올리고 계속 울림", volume(4) == 7 and loud(), (low, volume(4), loud()))
+    time.sleep(4)
     check("전화가 울리는 내내 계속 울림", loud() and playing(), loud())
     over = rec.now()
     hang()
@@ -43,7 +47,10 @@ def silent():
     here = ours(x)
     info("들린 소리", (began, at, begins(x), over, ends(x), here, [decibel(x, at + a, at + a + 1.5) for a in (0.3, 3.2, 5, 7)]))
     level("첫 소리까지 3초 안", begins(x) is not None and begins(x) - began < 3, (begins(x), began))
-    level("처음에는 작게, 2.5초 뒤부터 아주 크게", decibel(x, at + 3.5, at + 7) > -12 and decibel(x, at + 0.3, at + 1.8) < decibel(x, at + 3.5, at + 7) - 6, [decibel(x, at + 0.3, at + 1.8), decibel(x, at + 3.5, at + 7)])
+    first = begins(x) or at
+    early, later = steady(x, first)
+    level("첫 소리부터 끝까지 올린 크기 그대로(뒤에 더 커지지 않음)", early > -8 and abs(early - later) < 1.5, (early, later))
+    level("소리 파일 크기가 하나도 안 깎이고 나옴", abs(decibel(x, first, first + LOOP) - full()) < 1.5, (decibel(x, first, first + LOOP), full()))
     level("들린 것이 우리 종소리와 '여기 있어요'", here and here[0][2] >= 0.5, here)
     level("끊으면 1초 안에 조용해짐", ends(x) is not None and ends(x) < over + 1.5, (ends(x), over))
     check("알람 소리 크기가 원래대로 돌아옴", volume(4) == 4, volume(4))
@@ -94,6 +101,32 @@ def vibrate():
         check("알림이 지워지면 소리도 꺼짐(알림만 사라지고 소리가 남지 않음)", off or left, (off, left))
     hang()
     lock(True)
+    normal()
+
+
+@scene("알람 소리를 꺼 둔 폰")
+def muted():
+    if API < 34:
+        return
+    hush("silent")
+    shell("cmd audio adj-mute 4")
+    before = volume(4)
+    dark()
+    rec = Recorder()
+    time.sleep(0.5)
+    took = once()
+    at = rec.now()
+    time.sleep(3)
+    now, rows = volume(4), player()
+    hang()
+    off = hushed(2)
+    time.sleep(1)
+    x = rec.stop("muted")
+    check("알람 소리를 꺼 둔 폰도 알람 소리를 끝까지 올려 울림", took and before == 0 and now == 7 and "USAGE_ALARM" in " ".join(rows), (took, before, now, rows[:1]))
+    level("꺼 둔 폰에서도 똑같이 큼", decibel(x, at, at + 2.5) > -9, decibel(x, at, at + 2.5))
+    check("끊으면 꺼지고 알람 소리는 꺼 둔 그대로", off and volume(4) == 0, (off, volume(4)))
+    shell("cmd audio adj-unmute 4")
+    light()
     normal()
 
 
