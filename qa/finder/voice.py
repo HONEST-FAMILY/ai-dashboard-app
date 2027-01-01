@@ -36,11 +36,27 @@ def called(name, tries=3):
     return 0
 
 
+def holes(since):
+    return int(shell(f"logcat -d -T '{since}' | grep -cE 'late delivering frames|pcm_readi? failed'", 60) or 0)
+
+
+def rings_when_called(name, said):
+    since = shell("date '+%m-%d %H:%M:%S.000'")
+    went = called(name)
+    broken = 0 if went else holes(since)
+    if broken > 20:
+        info(said + " — 가상 폰 마이크가 끊겨 못 봄", broken)
+    else:
+        check(said, went, (went, broken))
+    return went
+
+
 CALLS = sorted(f[:-4] for f in os.listdir(SOUNDS) if f.startswith("call") and f.endswith(".wav"))
 
 
 API = start(korean=False)
 ready(voice=True)
+shell(f"appops set {APP} AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore")
 settle()
 normal()
 launch()
@@ -57,12 +73,11 @@ info("듣는 중 메모리", memory())
 @scene("부르기")
 def calls():
     for name in CALLS:
-        went = called(name)
+        went = rings_when_called(name, f"두 번 이어 부르면 울림: {name}")
         rec = Recorder()
         time.sleep(5)
         x = rec.stop(name)
-        check(f"두 번 이어 부르면 울림: {name}", went, went)
-        if name.endswith("1"):
+        if name.endswith("1") and went:
             level("불러서 울린 소리도 크게 들림", decibel(x, 3, 4.5) > -12, decibel(x, 3, 4.5))
             check("꺼져 있던 화면에 '찾았어요'가 뜸", top() == "FoundActivity", top())
             shot("voice")
@@ -102,9 +117,8 @@ def opened():
 def asleep():
     shell("dumpsys deviceidle force-idle deep")
     time.sleep(3)
-    still = listening()
-    went = called(CALLS[0])
-    check("깊이 잠든 폰도 부르면 울림", still and went, (still, went))
+    check("깊이 잠든 폰도 계속 듣고 있음", listening())
+    rings_when_called(CALLS[0], "깊이 잠든 폰도 부르면 울림")
     shell("dumpsys deviceidle unforce")
     quiet_again()
 
@@ -152,9 +166,8 @@ def blocked():
     check("앱을 열면 그 알림이 사라짐", until(lambda: not asks(), 6), asks())
     home()
     dark()
-    back = waits(True)
-    went = called(CALLS[0])
-    check("앱을 한 번 열면 다시 듣고 울림", back and went, (back, went))
+    check("앱을 한 번 열면 다시 들음", waits(True))
+    rings_when_called(CALLS[0], "그 뒤에 부르면 울림")
     quiet_again()
 
 

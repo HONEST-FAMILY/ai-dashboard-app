@@ -1,6 +1,7 @@
 import struct, zlib
 from kit import *
 
+chance = np.random.default_rng(5)
 VIEWS = [
     ("s25", 1080, 2340, 450, 1.0),
     ("s25_big", 1080, 2340, 450, 1.3),
@@ -70,6 +71,7 @@ def whole_screen_blinks(name, keep=None):
         frames.append((int(max(np.abs(a - b).max() for a in spots for b in spots)), int(spots[1][2])))
         if spots[1][2] < 90:
             yellow = x
+        time.sleep(float(chance.random()) * 0.7)
     if keep and yellow is not None:
         write(OUT + keep + ".png", yellow)
     blue = [b for _, b in frames]
