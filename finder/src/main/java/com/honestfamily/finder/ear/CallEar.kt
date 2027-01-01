@@ -43,7 +43,7 @@ class CallEar(read: (String) -> ByteArray) : AutoCloseable {
         val score = judge.score(facts.values)
         val from = start + facts.from * SoundModel.STEP
         val to = start + facts.to * SoundModel.STEP
-        return judge.judge(score, from, to, nowMs)?.let { Heard(it, score) }
+        return if (judge.twice(score, from, to, nowMs)) Heard(score) else null
     }
 
     companion object {

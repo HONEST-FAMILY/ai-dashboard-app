@@ -1,7 +1,6 @@
 package com.honestfamily.finder
 
 import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -16,7 +15,16 @@ import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 
 class FoundActivity : AppCompatActivity() {
-    private var glow: ValueAnimator? = null
+    private val blend = ArgbEvaluator()
+    private var shownAt = 0L
+
+    private val glow = object : Runnable {
+        override fun run() {
+            val turn = (SystemClock.uptimeMillis() - shownAt) % (2 * GLOW_MS) / GLOW_MS.toFloat()
+            paint(blend.evaluate(if (turn < 1) turn else 2 - turn, getColor(R.color.signal), getColor(R.color.paper)) as Int)
+            window.decorView.postDelayed(this, FRAME_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,19 +53,15 @@ class FoundActivity : AppCompatActivity() {
         }
         shown = true
         findViewById<TextView>(R.id.text_reason).text = Words.whole(ring.words)
-        glow = ValueAnimator.ofObject(ArgbEvaluator(), getColor(R.color.signal), getColor(R.color.paper)).apply {
-            duration = GLOW_MS
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { paint(it.animatedValue as Int) }
-            start()
-        }
+        shownAt = SystemClock.uptimeMillis()
+        window.decorView.removeCallbacks(glow)
+        glow.run()
     }
 
     override fun onPause() {
         shown = false
         leftAt = SystemClock.elapsedRealtime()
-        glow?.cancel()
+        window.decorView.removeCallbacks(glow)
         super.onPause()
     }
 
@@ -90,6 +94,7 @@ class FoundActivity : AppCompatActivity() {
 
     companion object {
         private const val GLOW_MS = 700L
+        private const val FRAME_MS = 40L
         private const val JUST_MS = 1_000L
 
         @Volatile private var here: FoundActivity? = null

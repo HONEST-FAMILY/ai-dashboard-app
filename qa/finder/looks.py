@@ -1,3 +1,4 @@
+import struct, zlib
 from kit import *
 
 VIEWS = [
@@ -47,15 +48,32 @@ def clear_of_bars(name, height, bottom_too):
     said = [(n["text"][:14], *map(int, re.findall(r"\d+", n["bounds"]))) for n in nodes() if n.get("text") and APP in n.get("package", "")]
     high = min((y1 for _, _, y1, _, _ in said), default=-1)
     low = max((y2 for _, _, _, _, y2 in said), default=height + 1)
-    return check(f"{name}: 위아래 막대에 글자가 안 가림", high >= top and (not bottom_too or low <= height - bottom), ((top, height - bottom), (high, low)))
+    return check(f"{name}: 위아래 막대에 글자가 안 가림", (bottom_too == "only" or high >= top) and (not bottom_too or low <= height - bottom), ((top, height - bottom), (high, low)))
 
 
-def whole_screen_blinks(name):
-    x = pixels()
+def write(path, x):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
     h, w = x.shape[:2]
-    spots = [x[y, w // 3] for y in (3, h // 2, h - 4)]
-    spread = int(max(np.abs(a - b).max() for a in spots for b in spots))
-    return check(f"{name}: 맨 위부터 맨 아래까지 한 색으로 깜빡임", spread <= 12, [list(map(int, v)) for v in spots])
+    lines = np.hstack([np.zeros((h, 1), np.uint8), x.astype(np.uint8).reshape(h, w * 3)]).tobytes()
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(lines, 6)) + chunk(b"IEND", b""))
+
+
+def whole_screen_blinks(name, keep=None):
+    frames, yellow = [], None
+    end = time.time() + 7
+    while time.time() < end and (len(frames) < 5 or (keep and yellow is None)):
+        x = pixels()
+        h, w = x.shape[:2]
+        spots = [x[y, w // 3] for y in (3, h // 2, h - 4)]
+        frames.append((int(max(np.abs(a - b).max() for a in spots for b in spots)), int(spots[1][2])))
+        if spots[1][2] < 90:
+            yellow = x
+    if keep and yellow is not None:
+        write(OUT + keep + ".png", yellow)
+    blue = [b for _, b in frames]
+    return check(f"{name}: 맨 위부터 맨 아래까지 한 색으로 깜빡임", max(s for s, _ in frames) <= 12 and max(blue) - min(blue) >= 50, frames)
 
 
 def turned(buttons):
@@ -87,7 +105,7 @@ for name, width, height, density, font in VIEWS:
     for _ in range(4):
         shell(f"input swipe {width // 2} {int(height * .8)} {width // 2} {int(height * .2)} 150")
     time.sleep(0.8)
-    clear_of_bars(f"{name} 맨 아래까지 내린 화면", height, True)
+    clear_of_bars(f"{name} 맨 아래까지 내린 화면", height, "only")
     shell(f"am force-stop {APP}")
     launch()
     tap(find(rid="button_try"))
@@ -95,7 +113,7 @@ for name, width, height, density, font in VIEWS:
     shot(f"{name}_found")
     fits(f"{name} 찾았어요 화면", width, height)
     clear_of_bars(f"{name} 찾았어요 화면", height, True)
-    whole_screen_blinks(f"{name} 찾았어요 화면")
+    whole_screen_blinks(f"{name} 찾았어요 화면", f"{name}_found")
     check(f"{name}: 단추가 화면 안에 다 보임", (lambda n: n and int(re.findall(r'\d+', n['bounds'])[3]) <= height)(find(rid="button_found")))
     shell("input keyevent 25")
     until(lambda: not loud(), 4)

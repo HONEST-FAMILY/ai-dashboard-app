@@ -30,9 +30,8 @@
    "spot": 0.1212,
    "call": 0.333
   },
-  "clear": 0.75,
-  "weak": -1.5,
-  "withinMs": 7000
+  "limit": 0.0,
+  "withinMs": 10000
  },
  "phrases": [
   {

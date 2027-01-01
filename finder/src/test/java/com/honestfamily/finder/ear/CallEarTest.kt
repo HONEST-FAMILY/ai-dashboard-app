@@ -1,8 +1,6 @@
 package com.honestfamily.finder.ear
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -38,27 +36,31 @@ class CallEarTest {
 
     private fun ear() = CallEar { File("src/main/assets", it).readBytes() }
 
+    private fun twice(name: String): ShortArray = quiet(2.0) + sound(name) + quiet(1.5) + sound(name) + quiet(1.5)
+
     @Test
-    fun `a call in a quiet room rings once, whatever the block size`() = ear().use { ear ->
+    fun `a call said twice in a quiet room rings once, whatever the block size`() = ear().use { ear ->
         for (block in listOf(1_280, 2_560, 777)) {
             ear.reset()
-            val heard = hear(ear, quiet(2.0) + sound("call") + quiet(1.5), block)
-            assertEquals("block $block", 1, heard.size)
-            assertEquals(Kind.CLEAR, heard[0].kind)
+            assertEquals("block $block", 1, hear(ear, twice("call"), block).size)
         }
     }
 
     @Test
-    fun `asking where it was bought does not ring`() = ear().use { assertEquals(0, hear(it, quiet(2.0) + sound("other") + quiet(1.5), 2_560).size) }
+    fun `a call said once does not ring`() = ear().use { assertEquals(0, hear(it, quiet(2.0) + sound("call") + quiet(12.0), 2_560).size) }
+
+    @Test
+    fun `asking twice where it was bought does not ring`() = ear().use { assertEquals(0, hear(it, twice("other"), 2_560).size) }
 
     @Test
     fun `a silent room does not ring`() = ear().use { assertEquals(0, hear(it, quiet(10.0), 2_560).size) }
 
     @Test
-    fun `it still hears after a pause in the microphone`() = ear().use { ear ->
-        assertEquals(0, hear(ear, quiet(1.0) + sound("call").copyOf(9_000), 1_280).size)
+    fun `a pause in the microphone starts the count again`() = ear().use { ear ->
+        assertEquals(0, hear(ear, quiet(2.0) + sound("call") + quiet(1.5), 1_280).size)
         ear.reset()
-        assertNotNull(hear(ear, quiet(2.0) + sound("call") + quiet(1.5), 1_280).firstOrNull())
-        assertNull(hear(ear, quiet(2.0), 1_280).firstOrNull())
+        assertEquals(0, hear(ear, quiet(2.0) + sound("call") + quiet(1.5), 1_280).size)
+        ear.reset()
+        assertEquals(1, hear(ear, twice("call"), 1_280).size)
     }
 }

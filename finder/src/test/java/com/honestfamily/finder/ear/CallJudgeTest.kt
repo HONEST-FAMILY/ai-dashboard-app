@@ -2,11 +2,12 @@ package com.honestfamily.finder.ear
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CallJudgeTest {
-    private val judge = CallJudge(JSONObject("""{"base": -1, "lead": 2, "weights": {"spot": 0.5}, "clear": 5, "weak": 2, "withinMs": 8000}"""))
+    private val judge = CallJudge(JSONObject("""{"base": -1, "lead": 2, "weights": {"spot": 0.5}, "limit": 3, "withinMs": 10000}"""))
 
     @Test
     fun `facts are weighed into one score`() {
@@ -14,46 +15,49 @@ class CallJudgeTest {
     }
 
     @Test
-    fun `a sentence that fits the other list as well never rings`() {
+    fun `a sentence that fits the other list as well never counts`() {
         val rival = CallProof.NAMES.indexOf("rival")
-        assertNull(judge.judge(judge.score(FloatArray(CallProof.NAMES.size) { if (it == rival) 1.9f else 99f }), 0, 10, 0))
-        assertEquals(Kind.CLEAR, judge.judge(judge.score(FloatArray(CallProof.NAMES.size) { if (it == rival) 2f else 99f }), 0, 10, 0))
+        assertEquals(CallLattice.NEVER, judge.score(FloatArray(CallProof.NAMES.size) { if (it == rival) 1.9f else 99f }), 0f)
+        assertTrue(judge.score(FloatArray(CallProof.NAMES.size) { if (it == rival) 2f else 99f }) > 3)
     }
 
     @Test
-    fun `a clear call rings at once`() = assertEquals(Kind.CLEAR, judge.judge(5f, 0, 10, 0))
+    fun `one call never rings, however clear it is`() = assertFalse(judge.twice(99f, 0, 100, 1_000))
 
     @Test
-    fun `one call rings once even when it is looked at twice`() {
-        assertEquals(Kind.CLEAR, judge.judge(6f, 0, 100, 1_000))
-        assertNull(judge.judge(7f, 10, 110, 2_000))
-        assertEquals(Kind.CLEAR, judge.judge(6f, 200, 300, 3_000))
+    fun `the second call rings and the third one starts over`() {
+        assertFalse(judge.twice(3f, 0, 100, 1_000))
+        assertTrue(judge.twice(3f, 200, 300, 11_000))
+        assertFalse(judge.twice(3f, 400, 500, 12_000))
+        assertTrue(judge.twice(3f, 600, 700, 13_000))
     }
 
     @Test
-    fun `two weak calls close together ring`() {
-        assertNull(judge.judge(3f, 0, 100, 1_000))
-        assertEquals(Kind.AGAIN, judge.judge(2f, 200, 300, 6_000))
-        assertNull(judge.judge(3f, 400, 500, 7_000))
+    fun `both calls must be good enough`() {
+        assertFalse(judge.twice(3f, 0, 100, 1_000))
+        assertFalse(judge.twice(2.9f, 200, 300, 3_000))
+        assertTrue(judge.twice(3f, 400, 500, 5_000))
     }
 
     @Test
     fun `the same call looked at twice counts once`() {
-        assertNull(judge.judge(3f, 0, 100, 1_000))
-        assertNull(judge.judge(3f, 50, 120, 2_000))
+        assertFalse(judge.twice(3f, 0, 100, 1_000))
+        assertFalse(judge.twice(9f, 50, 120, 2_000))
+        assertTrue(judge.twice(3f, 200, 300, 3_000))
+        assertFalse(judge.twice(9f, 250, 320, 4_000))
     }
 
     @Test
-    fun `weak calls far apart do not ring`() {
-        assertNull(judge.judge(3f, 0, 100, 1_000))
-        assertNull(judge.judge(3f, 200, 300, 9_500))
-        assertEquals(Kind.AGAIN, judge.judge(3f, 400, 500, 12_000))
+    fun `calls too far apart do not ring`() {
+        assertFalse(judge.twice(3f, 0, 100, 1_000))
+        assertFalse(judge.twice(3f, 200, 300, 11_001))
+        assertTrue(judge.twice(3f, 400, 500, 20_000))
     }
 
     @Test
-    fun `a pause in the microphone forgets the weak call`() {
-        assertNull(judge.judge(3f, 0, 100, 1_000))
+    fun `a pause in the microphone forgets the first call`() {
+        assertFalse(judge.twice(3f, 0, 100, 1_000))
         judge.reset()
-        assertNull(judge.judge(3f, 200, 300, 2_000))
+        assertFalse(judge.twice(3f, 200, 300, 2_000))
     }
 }

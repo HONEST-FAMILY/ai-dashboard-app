@@ -333,8 +333,14 @@ def feed(name, x, rate, stop=None):
                 time.sleep(late)
             yield pb.AudioPacket(format=form, timestamp=int(time.time() * 1e6), audio=x[i:i + step].tobytes())
 
+    going = stub.injectAudio.future(packets(), timeout=len(x) / rate + 20)
+    while not going.done():
+        if stop and stop.is_set():
+            going.cancel()
+            return True
+        time.sleep(0.05)
     try:
-        stub.injectAudio(packets(), timeout=len(x) / rate + 20)
+        going.result()
     except grpc.RpcError as e:
         info(f"{name} 소리가 폰에 안 들어감", f"{e.code()} {round(time.time() - begin, 1)}초")
         dropped.append(name)
