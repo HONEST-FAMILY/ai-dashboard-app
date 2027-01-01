@@ -370,7 +370,13 @@ def whole(cut):
 
 
 def steady(x, begin):
-    return [decibel(x, begin + k * LOOP, begin + k * LOOP + 1.2) for k in range(2)]
+    step, said = RATE // 20, []
+    for k in range(2):
+        at = int((begin + k * LOOP) * RATE)
+        part = (x[at:at + int(1.2 * RATE)] / 32768) ** 2
+        rows = [float(np.mean(part[i:i + step])) for i in range(0, len(part) - step + 1, step)]
+        said.append(round(float(10 * np.log10(np.percentile(rows, 75) + 1e-12)), 1) if len(rows) > 8 else -99.0)
+    return said
 
 
 def press_down():

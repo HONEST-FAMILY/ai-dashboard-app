@@ -63,8 +63,8 @@ def write(path, x):
 
 def whole_screen_blinks(name, keep=None):
     frames, yellow = [], None
-    end = time.time() + 7
-    while time.time() < end and (len(frames) < 5 or (keep and yellow is None)):
+    end = time.time() + 12
+    while time.time() < end and (len(frames) < 5 or max(f[1] for f in frames) - min(f[1] for f in frames) < 50 or (keep and yellow is None)):
         x = pixels()
         h, w = x.shape[:2]
         spots = [x[y, w // 3] for y in (3, h // 2, h - 4)]
