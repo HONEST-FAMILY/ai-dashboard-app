@@ -18,12 +18,26 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app.apk
-          key: finder-apk-released-${{ github.sha }}
-      - name: 공개된 설치 파일 받기
+          key: finder-apk-${{ hashFiles('finder/**') }}
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: false
+      - if: steps.apk.outputs.cache-hit != 'true'
+        name: 앱 만들기
+        working-directory: finder
         run: |
-          curl -fsSL -o app.apk https://github.com/HONEST-FAMILY/ai-dashboard-app/releases/download/finder-latest/finder.apk
-          ls -l app.apk
-          sha256sum app.apk
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          gradle :testDebugUnitTest :assembleDebug -PvirtualPhone --console=plain
+          cp build/outputs/apk/debug/finder-debug.apk ../app.apk
+          ls -l ../app.apk
 
   plan:
     runs-on: ubuntu-latest
@@ -52,7 +66,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: app.apk
-          key: finder-apk-released-${{ github.sha }}
+          key: finder-apk-${{ hashFiles('finder/**') }}
           fail-on-cache-miss: true
       - name: 준비
         run: |

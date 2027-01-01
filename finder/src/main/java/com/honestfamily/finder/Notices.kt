@@ -14,12 +14,12 @@ class Notices(private val context: Context) {
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun ringing(why: Why, who: String): Notification {
-        val trying = why == Why.TRY
-        val channel = if (trying) TRYING else RINGING
-        if (trying) {
-            channel(TRYING, R.string.channel_trying, NotificationManager.IMPORTANCE_LOW)
-        } else {
-            channel(RINGING, R.string.channel_ringing, NotificationManager.IMPORTANCE_HIGH)
+        val dark = why == Why.VOICE || why == Why.CALL && Quiet.undisturbed(context)
+        val channel = if (dark) RINGING else if (why == Why.CALL) CALLING else TRYING
+        when (channel) {
+            RINGING -> channel(RINGING, R.string.channel_ringing, NotificationManager.IMPORTANCE_HIGH)
+            CALLING -> channel(CALLING, R.string.channel_calling, NotificationManager.IMPORTANCE_LOW)
+            TRYING -> channel(TRYING, R.string.channel_trying, NotificationManager.IMPORTANCE_LOW)
         }
         val found = PendingIntent.getActivity(context, 3, FoundActivity.intent(context), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(context, channel)
@@ -32,10 +32,10 @@ class Notices(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
-            .setFullScreenIntent(found, true)
+            .setFullScreenIntent(if (dark) found else null, dark)
             .setContentIntent(Ring.stopIntent(context))
             .setDeleteIntent(Ring.stopIntent(context))
-            .addAction(0, context.getString(R.string.found), Ring.stopIntent(context))
+            .addAction(0, context.getString(if (why == Why.CALL) R.string.hush else R.string.found), Ring.stopIntent(context))
             .build()
     }
 
@@ -99,6 +99,8 @@ class Notices(private val context: Context) {
         manager.notify(ALONE_ID, notice)
     }
 
+    fun notAlone() = manager.cancel(ALONE_ID)
+
     fun reason(why: Why, who: String): String = when (why) {
         Why.CALL -> context.getString(R.string.ring_call, who)
         Why.VOICE -> context.getString(R.string.ring_voice)
@@ -122,10 +124,10 @@ class Notices(private val context: Context) {
     companion object {
         const val RING = 11
         const val EAR = 12
-        const val RING_AGAIN = 15
         private const val CARE_ID = 13
         private const val ALONE_ID = 14
         private const val RINGING = "ringing"
+        private const val CALLING = "calling"
         private const val TRYING = "trying"
         private const val LISTENING = "listening"
         private const val CARE = "care"

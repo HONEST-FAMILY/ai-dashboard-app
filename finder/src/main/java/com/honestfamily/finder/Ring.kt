@@ -27,16 +27,26 @@ object Ring {
     }
 
     fun stop(context: Context) {
-        turn(context, Why.CALL, "", PendingIntent.FLAG_NO_CREATE)?.cancel()
-        RingService.running?.stop(false)
+        callOver(context)
+        RingService.running?.stop()
+    }
+
+    fun callEnded(context: Context) {
+        callOver(context)
+        RingService.running?.callEnded()
     }
 
     fun due(context: Context, intent: Intent): Boolean =
         System.currentTimeMillis() - intent.getLongExtra(AT, 0L) < STALE_MS &&
-            (intent.getStringExtra(WHY) != Why.CALL.name || !Calls.settled(context))
+            (intent.getStringExtra(WHY) != Why.CALL.name || Calls.ringing(context))
 
     fun stopIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(context, 1, Intent(context, RingReceiver::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun callOver(context: Context) {
+        turn(context, Why.CALL, "", PendingIntent.FLAG_NO_CREATE)?.cancel()
+        Notices(context).notAlone()
+    }
 
     private fun later(context: Context, why: Why, who: String) {
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

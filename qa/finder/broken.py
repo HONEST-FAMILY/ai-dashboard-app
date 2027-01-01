@@ -30,19 +30,15 @@ def told():
 def rings(name):
     silence()
     dark()
-    went, _ = twice()
-    check(name, went, (shell(f"pidof {APP}"), len(crashes())))
-    if went:
+    took = once()
+    check(name, took, (took, shell(f"pidof {APP}"), len(crashes())))
+    if took:
         time.sleep(3)
         check("3초 뒤에도 계속 울림", loud() and (API < 30 or playing()), (loud(), playing()))
     hang()
-    if went:
-        check("끊긴 뒤 '찾았어요' 화면이 뜸", until(lambda: top() == "FoundActivity", 8, 0.3), top())
-    time.sleep(1)
-    if loud():
-        quit_ring()
+    if took:
+        check("끊으면 꺼짐", hushed(3))
     time.sleep(3)
-    forget()
 
 
 API = start(korean=False)
@@ -72,7 +68,7 @@ check("듣기를 껐다고 알림", until(lambda: "부르는 소리 듣기를 �
 check("듣는 일꾼은 사라짐", not service("EarService")["up"], service("EarService"))
 shot("broken_notice")
 for turn in range(1, 4):
-    rings(f"그래도 전화 두 번에 울림 ({turn}번째)")
+    rings(f"그래도 가족 전화에 울림 ({turn}번째)")
     time.sleep(4)
 check("울린 뒤에도 그 알림이 남아 있음", until(lambda: "부르는 소리 듣기를 껐어요" in told(), 6, 1), told())
 check("그사이 더 죽지 않음", len(crashes()) == 1, len(crashes()))
@@ -88,6 +84,6 @@ home()
 dark()
 check("다시 켜면 한 번 더 해 보고 죽음", until(lambda: len(crashes()) == 2, 25, 1), len(crashes()))
 check("다시 껐다고 알림", until(lambda: "부르는 소리 듣기를 껐어요" in told(), 20, 1), told())
-rings("그 뒤에도 전화 두 번에 울림")
+rings("그 뒤에도 가족 전화에 울림")
 check("모두 두 번만 죽음", len(crashes()) == 2, len(crashes()))
 finish()

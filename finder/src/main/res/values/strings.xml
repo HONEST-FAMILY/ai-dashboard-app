@@ -4,12 +4,14 @@
     <string name="here">여기 있어요</string>
     <string name="found">찾았어요</string>
     <string name="found_hint">아무 데나 눌러도 꺼져요</string>
+    <string name="hush">소리 끄기</string>
 
-    <string name="ring_call">%s 전화가 두 번 왔어요</string>
+    <string name="ring_call">%s 전화가 왔어요</string>
     <string name="ring_voice">부르는 소리를 들었어요</string>
     <string name="ring_try">무음이어도 이렇게 울려요</string>
 
     <string name="channel_ringing">크게 울릴 때</string>
+    <string name="channel_calling">가족 전화가 왔을 때</string>
     <string name="channel_trying">울려 볼 때</string>
     <string name="channel_listening">부르는 소리를 듣는 동안</string>
     <string name="channel_care">다시 켜야 할 것이 있을 때</string>
@@ -25,18 +27,18 @@
     <string name="last_text">오래 안 쓰면 폰이 이 앱을 꺼 버려요. 눌러서 마지막 단계를 마쳐 주세요.</string>
     <string name="care_voice">마이크가 꺼져서 부르는 소리를 못 들어요. 눌러서 다시 켜 주세요.</string>
     <string name="fell_title">부르는 소리 듣기를 껐어요</string>
-    <string name="fell_text">전화 두 번에는 그대로 크게 울려요. 이 폰에서는 듣는 동안 앱이 멈춰서 듣기만 껐어요.</string>
+    <string name="fell_text">가족 전화에는 그대로 크게 울려요. 이 폰에서는 듣는 동안 앱이 멈춰서 듣기만 껐어요.</string>
     <string name="rest_title">폰 찾기를 한 번 눌러 주세요</string>
     <string name="rest_text">지금은 부르는 소리를 못 들어요. 한 번 누르면 다시 들어요.</string>
 
     <string name="step_count">%1$d / %2$d</string>
     <string name="step_family">찾아 줄 가족을 넣어 주세요</string>
-    <string name="step_family_why">이 사람이 두 번 이어서 전화하면 폰이 무음이어도 크게 울려요.</string>
+    <string name="step_family_why">이 사람이 전화하면 폰이 무음이어도 바로 크게 울려요.</string>
     <string name="step_calls">누가 전화했는지 알려 주세요</string>
     <string name="step_calls_why">두 번 물어요. 둘 다 \'허용\'을 눌러 주세요. 가족 번호인지 보는 데만 쓰고, 전화를 걸지는 않아요.</string>
     <string name="step_calls_go">허용하러 가기</string>
     <string name="step_notices">알림을 켜 주세요</string>
-    <string name="step_notices_why">울릴 때 화면에 \'찾았어요\' 버튼을 띄우는 데 써요.</string>
+    <string name="step_notices_why">울릴 때 소리를 끄는 버튼을 띄우는 데 써요.</string>
     <string name="step_notices_go">알림 켜기</string>
     <string name="step_awake">폰이 쉴 때도 깨어 있게 해 주세요</string>
     <string name="step_awake_why">폰을 오래 안 만지면 앱이 잠들어 전화를 놓칠 수 있어요. 물으면 \'허용\'을 눌러 주세요.</string>
@@ -47,9 +49,9 @@
     <string name="step_kept_go">설정 열기</string>
 
     <string name="ready_title">준비됐어요</string>
-    <string name="ready_text">아래 가족이 두 번 이어서 전화하면 무음이어도 크게 울려요. 카톡 통화 말고 일반 전화로 걸어야 해요.</string>
+    <string name="ready_text">아래 가족이 전화하면 무음이어도 바로 크게 울려요. 카톡 통화 말고 일반 전화로 걸어야 해요.</string>
     <string name="ready_try">지금 울려 보기</string>
-    <string name="ready_stop">전화를 받거나 거절하거나, 화면의 \'찾았어요\'를 누르면 바로 꺼져요. 집어 들면 소리가 작아져요.</string>
+    <string name="ready_stop">전화를 받거나 거절하면 바로 꺼져요. 건 사람이 끊어도 꺼져요. 집어 들면 소리가 작아져요.</string>
 
     <string name="family_title">전화하면 울리는 가족</string>
     <string name="family_none">아직 없어요</string>

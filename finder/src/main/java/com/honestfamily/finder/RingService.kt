@@ -24,8 +24,6 @@ class RingService : Service() {
     private lateinit var keys: Keys
     private var wake: PowerManager.WakeLock? = null
     private var why = Why.TRY
-    private var who = ""
-    private var place = Notices.RING
     private var startedAt = 0L
     private var locked = false
     private var ringing = false
@@ -35,16 +33,19 @@ class RingService : Service() {
     var words = ""
         private set
 
-    private val written = Runnable { if (refused()) stop(true) else showAgain() }
-    private val writtenLate = Runnable { if (refused()) stop(true) else if (covered()) showAgain() }
+    private val line = object : Runnable {
+        override fun run() {
+            if (Calls.ringing(this@RingService)) handler.postDelayed(this, LOOK_MS) else callEnded()
+        }
+    }
 
     private val pressed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!ringing || SystemClock.elapsedRealtime() - startedAt < UNTOUCHED_MS) return
             when (intent.action) {
-                VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop(true)
-                Intent.ACTION_USER_PRESENT -> if (locked) stop(true)
-                Intent.ACTION_SCREEN_OFF -> if (lifted && FoundActivity.shownJustNow) stop(true)
+                VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop()
+                Intent.ACTION_USER_PRESENT -> if (locked) stop()
+                Intent.ACTION_SCREEN_OFF -> if (lifted && (why == Why.CALL || FoundActivity.shownJustNow)) stop()
             }
         }
     }
@@ -58,7 +59,7 @@ class RingService : Service() {
             if (held) lifted = true
             loudly.soften(held)
         }
-        keys = Keys(this) { stop(true) }
+        keys = Keys(this) { stop() }
         val events = IntentFilter().apply {
             addAction(VOLUME_CHANGED)
             addAction(Intent.ACTION_USER_PRESENT)
@@ -71,27 +72,28 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         why = Why.entries.firstOrNull { it.name == intent?.getStringExtra(Ring.WHY) } ?: Why.TRY
-        who = intent?.getStringExtra(Ring.WHO).orEmpty()
+        val who = intent?.getStringExtra(Ring.WHO).orEmpty()
         words = Notices(this).reason(why, who)
         if (Notices(this).caring()) {
             caring = true
             Notices(this).cared()
         }
         try {
-            show()
+            val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+            ServiceCompat.startForeground(this, Notices.RING, Notices(this).ringing(why, who), type)
         } catch (e: Exception) {
             Notices(this).alone()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!ringing && why == Why.CALL && Calls.settled(this)) {
-            stop(false)
+        if (why == Why.CALL && !Calls.ringing(this)) {
+            stop()
             return START_NOT_STICKY
         }
         handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ stop(false) }, LENGTH_MS)
-        if (!ringing) begin()
-        if (why == Why.CALL && !Calls.ringing(this)) callEnded()
+        handler.postDelayed(::stop, if (why == Why.CALL) CALL_MS else LENGTH_MS)
+        if (why == Why.CALL) handler.post(line)
+        if (!ringing) begin(who)
         return START_NOT_STICKY
     }
 
@@ -105,45 +107,23 @@ class RingService : Service() {
     }
 
     fun callEnded() {
-        if (!ringing) return
-        handler.removeCallbacks(written)
-        handler.removeCallbacks(writtenLate)
-        handler.postDelayed(written, WRITTEN_MS)
-        handler.postDelayed(writtenLate, WRITTEN_LATE_MS)
+        if (why == Why.CALL) stop()
     }
 
-    fun stop(found: Boolean) {
-        if (found) Calls.forget(this)
+    fun stop() {
         end()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun refused(): Boolean =
-        why == Why.CALL && Calls.refused(this, System.currentTimeMillis() - (SystemClock.elapsedRealtime() - startedAt))
-
-    private fun covered(): Boolean =
-        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked || !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-
-    private fun show() {
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, place, Notices(this).ringing(why, who), type)
-    }
-
-    private fun showAgain() {
-        if (!ringing || FoundActivity.shown) return
-        place = if (place == Notices.RING) Notices.RING_AGAIN else Notices.RING
-        show()
-    }
-
-    private fun begin() {
+    private fun begin(who: String) {
         ringing = true
         lifted = false
         startedAt = SystemClock.elapsedRealtime()
         locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "finder:ring")
-            .apply { acquire(LENGTH_MS + 5_000) }
+            .apply { acquire(CALL_MS + 5_000) }
         EarService.running?.look()
         Past.add(this, why, who)
         val sound = loudly.start()
@@ -169,9 +149,9 @@ class RingService : Service() {
 
     companion object {
         const val LENGTH_MS = 60_000L
+        private const val CALL_MS = 120_000L
+        private const val LOOK_MS = 200L
         private const val UNTOUCHED_MS = 1_200L
-        private const val WRITTEN_MS = 1_500L
-        private const val WRITTEN_LATE_MS = 4_000L
         private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE"
         private const val VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE"

@@ -209,31 +209,24 @@ def loud():
     return service("RingService")["up"]
 
 
-def twice(number=SON, apart=1.5, hold=2.5):
-    ring_in(number)
-    time.sleep(hold)
-    early = loud()
-    hang(number)
-    time.sleep(apart)
-    ring_in(number)
-    went = until(loud, 6, 0.1)
-    return bool(went), bool(early)
+def once(number=SON, wait=8):
+    began = time.time()
+    gsm("call", number)
+    return round(time.time() - began, 1) if until(loud, wait, 0.1) else 0
 
 
-def forget():
-    for _ in range(3):
-        until(lambda: set(phone_state()) == {"0"}, 6, 0.15)
-        time.sleep(1.2)
-        ring_in(SON)
-        time.sleep(1.5)
-        gsm("accept", SON)
-        talked = until(lambda: "2" in phone_state(), 6, 0.15)
-        time.sleep(1.6)
-        hang(SON)
-        time.sleep(2.2)
-        if talked:
-            return
-    info("가상 폰이 전화를 못 받음", phone_state())
+def hushed(seconds=3):
+    began = time.time()
+    return round(time.time() - began, 2) if until(lambda: not loud(), seconds, 0.05) else 0
+
+
+def called_out():
+    shell(f"am start-foreground-service -n {APP}/.RingService --es why VOICE")
+    return bool(until(loud, 6, 0.1))
+
+
+def call_screen():
+    return [w for w in texts() if re.search("answer|decline|incoming|calling|받|거절|전화", w, re.I)]
 
 
 def volume(stream, to=None):
@@ -343,6 +336,10 @@ def quit_ring():
 
 def still_off(seconds=4):
     return not until(loud, seconds, 0.2)
+
+
+def still_on(seconds=4):
+    return until(lambda: not loud(), seconds, 0.2) is None
 
 
 def ready(family=(("아들", SON),), voice=False, grant=True):
