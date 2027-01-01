@@ -45,7 +45,7 @@ def rings(name):
     forget()
 
 
-start(korean=False)
+API = start(korean=False)
 if API < 28:
     install()
     free()
