@@ -23,6 +23,11 @@ class EarService : Service() {
     private val mic = Mic(::fresh, ::hear)
     private var ear: CallEar? = null
     private var wake: PowerManager.WakeLock? = null
+    private var heardAt = 0L
+
+    @Volatile
+    var deaf = false
+        private set
 
     private val changed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = look()
@@ -83,18 +88,29 @@ class EarService : Service() {
 
     @Synchronized
     private fun fresh() {
+        heardAt = SystemClock.elapsedRealtime()
         ear = ear?.also { it.reset() } ?: CallEar { name -> assets.open(name).use { it.readBytes() } }
     }
 
     @Synchronized
     private fun hear(block: ShortArray, count: Int) {
+        notice(block, count)
         if (ear?.accept(block, count, SystemClock.elapsedRealtime()) == null) return
         mic.close()
         Ring.start(this, Why.VOICE)
         look()
     }
 
+    private fun notice(block: ShortArray, count: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if ((0 until count).any { block[it].toInt() != 0 }) heardAt = now
+        val before = deaf
+        deaf = now - heardAt > DEAF_MS
+        if (deaf != before) handler.post { Care.check(this) }
+    }
+
     companion object {
+        private const val DEAF_MS = 30_000L
         private const val AGAIN_MS = 20_000L
         private val EVENTS = listOf(
             Intent.ACTION_SCREEN_ON,

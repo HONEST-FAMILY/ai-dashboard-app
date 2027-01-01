@@ -192,6 +192,7 @@ def forget():
     time.sleep(1.5)
     gsm("accept", SON)
     until(lambda: "2" in phone_state(), 6, 0.15)
+    time.sleep(1.6)
     hang(SON)
     time.sleep(2.2)
 

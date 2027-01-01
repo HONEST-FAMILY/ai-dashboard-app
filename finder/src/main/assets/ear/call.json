@@ -23,14 +23,16 @@
   "aroundMs": 500
  },
  "limits": {
-  "maybe": -4,
-  "clear": 9,
-  "weak": 4,
-  "withinMs": 8000,
-  "base": 0,
+  "maybe": -2,
+  "lead": 3,
+  "base": -1.4,
   "weights": {
-   "spot": 1
-  }
+   "spot": 0.1212,
+   "call": 0.333
+  },
+  "clear": 0.75,
+  "weak": -1.5,
+  "withinMs": 7000
  },
  "phrases": [
   {

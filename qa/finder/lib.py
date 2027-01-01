@@ -175,7 +175,7 @@ def calm(seconds=120, most=0.55):
 
 def service(name):
     raw = shell(f"dumpsys activity services {APP}/.{name}", 40)
-    return {"up": f"{name}" in raw and "ServiceRecord{" in raw, "front": "isForeground=true" in raw, "type": (re.search(r"types=0x(\w+)", raw) or [0, ""])[1]}
+    return {"up": f"{name}" in raw and "app=ProcessRecord{" in raw, "front": "isForeground=true" in raw, "type": (re.search(r"types=0x(\w+)", raw) or [0, ""])[1]}
 
 
 class Recorder:

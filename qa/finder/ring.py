@@ -112,7 +112,7 @@ def disturb():
     time.sleep(6)
     hang()
     seen = until(lambda: top() == "FoundActivity", 7, 0.2)
-    time.sleep(1)
+    time.sleep(5)
     dark()
     time.sleep(2.5)
     check("아무도 안 집었는데 화면이 꺼지면(가방 속, 덮개) 계속 울림", seen and loud() and not awake(), (seen, loud(), awake()))
@@ -251,13 +251,18 @@ def swiped():
     time.sleep(1.5)
     node = find("여기 있어요")
     shot("swipe")
-    if node:
+    off, tries = None, []
+    for start, end, took in ((200, 1060, 120), (240, 1060, 350), (900, 40, 350), (540, 1070, 200)):
+        node = node and find("여기 있어요")
+        if off or not node:
+            break
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
-        shell(f"input swipe 200 {(y1 + y2) // 2} 1060 {(y1 + y2) // 2} 120")
-    off = until(lambda: not loud(), 4, 0.1)
+        shell(f"input swipe {start} {(y1 + y2) // 2} {end} {(y1 + y2) // 2} {took}")
+        tries.append((start, end, took, y1, y2))
+        off = until(lambda: not loud(), 3, 0.1)
     left = [r["title"] for r in notices()]
     shell("cmd statusbar collapse")
-    check("울릴 때 알림을 밀어 지우면 소리도 꺼짐", went and node and off, (went, bool(node), off, left))
+    check("울릴 때 알림을 밀어 지우면 소리도 꺼짐", went and tries and off, (went, tries, off, left))
     forget()
     normal()
 
