@@ -188,13 +188,19 @@ def twice(number=SON, apart=1.5, hold=2.5):
 
 
 def forget():
-    ring_in(SON)
-    time.sleep(1.5)
-    gsm("accept", SON)
-    until(lambda: "2" in phone_state(), 6, 0.15)
-    time.sleep(1.6)
-    hang(SON)
-    time.sleep(2.2)
+    for _ in range(3):
+        until(lambda: set(phone_state()) == {"0"}, 6, 0.15)
+        time.sleep(1.2)
+        ring_in(SON)
+        time.sleep(1.5)
+        gsm("accept", SON)
+        talked = until(lambda: "2" in phone_state(), 6, 0.15)
+        time.sleep(1.6)
+        hang(SON)
+        time.sleep(2.2)
+        if talked:
+            return
+    info("가상 폰이 전화를 못 받음", phone_state())
 
 
 def volume(stream, to=None):

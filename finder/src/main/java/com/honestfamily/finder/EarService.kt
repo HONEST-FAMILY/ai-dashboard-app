@@ -53,6 +53,7 @@ class EarService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        trust()
         look()
         return START_STICKY
     }
@@ -87,6 +88,12 @@ class EarService : Service() {
     }
 
     @Synchronized
+    private fun trust() {
+        deaf = false
+        heardAt = SystemClock.elapsedRealtime()
+    }
+
+    @Synchronized
     private fun fresh() {
         heardAt = SystemClock.elapsedRealtime()
         ear = ear?.also { it.reset() } ?: CallEar { name -> assets.open(name).use { it.readBytes() } }
@@ -103,9 +110,10 @@ class EarService : Service() {
 
     private fun notice(block: ShortArray, count: Int) {
         val now = SystemClock.elapsedRealtime()
-        if ((0 until count).any { block[it].toInt() != 0 }) heardAt = now
+        val sound = (0 until count).any { block[it].toInt() != 0 }
+        if (sound) heardAt = now
         val before = deaf
-        deaf = now - heardAt > DEAF_MS
+        deaf = !sound && (deaf || now - heardAt > DEAF_MS)
         if (deaf != before) handler.post { Care.check(this) }
     }
 

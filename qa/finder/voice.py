@@ -93,6 +93,36 @@ def asleep():
     quiet_again()
 
 
+def asks():
+    return [r for r in notices() if r["id"] == "13"]
+
+
+@scene("마이크가 막혔을 때")
+def blocked():
+    if not listening():
+        quiet_again()
+    stop = threading.Event()
+    hiss = np.random.default_rng(2).normal(0, 40, 150 * 16000).astype(np.int16)
+    threading.Thread(target=feed, args=["hiss", hiss, 16000, stop], daemon=True).start()
+    check("마이크에 소리가 들어오면 눌러 달라는 알림이 없음", until(lambda: not asks(), 12, 1) and not until(asks, 36, 1), asks())
+    shell(f"kill -9 $(pidof {APP})")
+    rows = until(asks, 75, 1)
+    check("앱이 죽었다 살아나 못 들으면 한 번 눌러 달라는 알림이 뜸", rows and "한 번 눌러" in rows[0]["title"], (rows, service("EarService")))
+    shot("deaf")
+    light()
+    launch()
+    check("앱을 열면 그 알림이 사라짐", until(lambda: not asks(), 6), asks())
+    home()
+    dark()
+    check("앱을 한 번 열면 다시 들음", waits(True) and not until(asks, 36, 1), asks())
+    stop.set()
+    time.sleep(1)
+    names = sorted(f[:-4] for f in os.listdir(SOUNDS) if f.startswith("call") and f.endswith(".wav"))
+    threading.Thread(target=mic, args=[names[0]], daemon=True).start()
+    check("그 뒤에 부르면 울림", until(loud, 14, 0.1))
+    quiet_again()
+
+
 @scene("껐을 때")
 def off():
     light()

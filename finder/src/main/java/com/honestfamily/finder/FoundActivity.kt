@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 
 class FoundActivity : AppCompatActivity() {
@@ -31,6 +32,7 @@ class FoundActivity : AppCompatActivity() {
         setContentView(R.layout.activity_found)
         Words.whole(findViewById<View>(R.id.found))
         findViewById<View>(R.id.button_found).setOnClickListener { found() }
+        onBackPressedDispatcher.addCallback(this) { found() }
         here = this
     }
 
