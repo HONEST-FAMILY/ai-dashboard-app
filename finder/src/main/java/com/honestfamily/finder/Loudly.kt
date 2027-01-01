@@ -8,8 +8,6 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -23,18 +21,13 @@ class Loudly(private val context: Context) {
         @Suppress("DEPRECATION")
         context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
-    private val handler = Handler(Looper.getMainLooper())
     private var focus: AudioFocusRequest? = null
     private var track: AudioTrack? = null
     private var stream = AudioManager.STREAM_ALARM
-    private var held = false
-    private var gentle = true
     private var raised = 0
     private var music = 0
 
     fun start(): AudioAttributes {
-        gentle = true
-        held = false
         val barred = audio.isStreamMute(AudioManager.STREAM_ALARM)
         stream = if (barred) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_ALARM
         val attributes = AudioAttributes.Builder()
@@ -44,7 +37,7 @@ class Loudly(private val context: Context) {
         Before.keep(context, stream, audio.getStreamVolume(stream))
         raised = audio.getStreamMaxVolume(stream)
         music = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        volume(raised)
+        raise()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attributes)
             .setOnAudioFocusChangeListener { }
@@ -53,16 +46,11 @@ class Loudly(private val context: Context) {
         track = sound(attributes)
         track?.play()
         vibrate(attributes, barred)
-        handler.postDelayed({
-            gentle = false
-            level()
-        }, GENTLE_MS)
         return attributes
     }
 
-    fun soften(on: Boolean) {
-        held = on
-        level()
+    fun keep() {
+        if (audio.getStreamVolume(stream) < raised) raise()
     }
 
     fun touched(stream: Int, value: Int): Boolean = when (stream) {
@@ -72,7 +60,6 @@ class Loudly(private val context: Context) {
     }
 
     fun stop() {
-        handler.removeCallbacksAndMessages(null)
         track?.let {
             try {
                 it.pause()
@@ -88,13 +75,9 @@ class Loudly(private val context: Context) {
         Before.back(context)
     }
 
-    private fun level() {
-        track?.setVolume(if (held) HELD else if (gentle) GENTLE else 1f)
-    }
-
-    private fun volume(to: Int) {
+    private fun raise() {
         try {
-            audio.setStreamVolume(stream, to, 0)
+            audio.setStreamVolume(stream, raised, 0)
         } catch (e: SecurityException) {
         }
     }
@@ -116,7 +99,6 @@ class Loudly(private val context: Context) {
             .apply {
                 write(samples, 0, samples.size)
                 setLoopPoints(0, samples.size, -1)
-                setVolume(GENTLE)
                 speaker()?.let { preferredDevice = it }
             }
     } catch (e: Exception) {
@@ -139,9 +121,6 @@ class Loudly(private val context: Context) {
     }
 
     private companion object {
-        const val GENTLE_MS = 2_500L
-        const val GENTLE = 0.25f
-        const val HELD = 0.1f
         val BUZZ = longArrayOf(0, 500, 300)
     }
 }

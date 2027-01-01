@@ -35,7 +35,12 @@ class RingService : Service() {
 
     private val line = object : Runnable {
         override fun run() {
-            if (Calls.ringing(this@RingService)) handler.postDelayed(this, LOOK_MS) else callEnded()
+            if (!Calls.ringing(this@RingService)) {
+                callEnded()
+                return
+            }
+            loudly.keep()
+            handler.postDelayed(this, LOOK_MS)
         }
     }
 
@@ -43,7 +48,7 @@ class RingService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!ringing || SystemClock.elapsedRealtime() - startedAt < UNTOUCHED_MS) return
             when (intent.action) {
-                VOLUME_CHANGED -> if (loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop()
+                VOLUME_CHANGED -> if (why != Why.CALL && loudly.touched(intent.getIntExtra(STREAM, -1), intent.getIntExtra(VALUE, -1))) stop()
                 Intent.ACTION_USER_PRESENT -> if (locked) stop()
                 Intent.ACTION_SCREEN_OFF -> if (lifted && (why == Why.CALL || FoundActivity.shownJustNow)) stop()
             }
@@ -55,10 +60,7 @@ class RingService : Service() {
         running = this
         loudly = Loudly(this)
         light = Light(this)
-        lift = Lift(this) { held ->
-            if (held) lifted = true
-            loudly.soften(held)
-        }
+        lift = Lift(this) { lifted = true }
         keys = Keys(this) { stop() }
         val events = IntentFilter().apply {
             addAction(VOLUME_CHANGED)
