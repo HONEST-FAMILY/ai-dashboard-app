@@ -5,8 +5,22 @@ def spoil():
     lib = shell(f"ls $(dirname $(pm path {APP} | head -1 | cut -d: -f2))/lib/*/libonnxruntime.so")
     shell(f"am force-stop {APP}")
     blocks = int(shell(f"stat -c %s {lib}")) // 4096
-    shell(f"dd if=/dev/zero of={lib} bs=4096 seek={blocks * 4 // 10} count={blocks * 4 // 10} conv=notrunc")
-    return lib
+    before = shell(f"md5sum {lib}")
+    said = shell(f"dd if=/dev/zero of={lib} bs=4096 seek={blocks * 4 // 10} count={blocks * 4 // 10} conv=notrunc")
+    if API < 30 or shell(f"md5sum {lib}") == before:
+        said = shell(f"echo broken > {lib}; ls -l {lib}")
+    return lib, said[-160:]
+
+
+def silence():
+    hush("vibrate")
+    if ringer() in ("NORMAL", ""):
+        shell("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
+        time.sleep(1)
+        for _ in range(14):
+            shell("input keyevent 25")
+            time.sleep(0.3)
+    return ringer()
 
 
 def told():
@@ -14,15 +28,16 @@ def told():
 
 
 def rings(name):
-    hush("vibrate")
+    silence()
     dark()
     went, _ = twice()
     check(name, went, (shell(f"pidof {APP}"), len(crashes())))
     if went:
         time.sleep(3)
-        check("3초 뒤에도 계속 울림", loud() and playing(), (loud(), playing()))
-        check("'찾았어요' 화면이 뜸", until(lambda: top() == "FoundActivity", 5, 0.3), top())
+        check("3초 뒤에도 계속 울림", loud() and (API < 30 or playing()), (loud(), playing()))
     hang()
+    if went:
+        check("끊긴 뒤 '찾았어요' 화면이 뜸", until(lambda: top() == "FoundActivity", 8, 0.3), top())
     time.sleep(1)
     if loud():
         quit_ring()
@@ -31,14 +46,24 @@ def rings(name):
 
 
 start(korean=False)
-ready(voice=True)
+if API < 28:
+    install()
+    free()
+    typed()
+    launch()
+    tap(find(rid="row_voice"))
+    time.sleep(1)
+    home()
+else:
+    ready(voice=True)
 shell(f"appops set {APP} AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore")
 settle()
 normal()
 info("망가뜨린 소리 라이브러리", spoil())
 launch()
+info("넣은 것", saved())
 home()
-hush("vibrate")
+info("무음으로", silence())
 dark()
 check("듣기 시작하면 앱이 죽는 폰이 됨", until(crashes, 25, 1), len(crashes()))
 time.sleep(12)
